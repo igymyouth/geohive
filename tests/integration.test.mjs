@@ -74,6 +74,11 @@ describe("GeoHive Built Worker + D1 Integration", () => {
         BOOTSTRAP_ADMIN_EMAILS: { type: "secret_text", value: "admin@i-gymyouth.org" },
         TURNSTILE_SECRET_KEY: { type: "secret_text", value: "" },
         PUBLIC_TURNSTILE_SITE_KEY: { type: "secret_text", value: "" },
+        GMAIL_CLIENT_ID: { type: "secret_text", value: "" },
+        GMAIL_CLIENT_SECRET: { type: "secret_text", value: "" },
+        GMAIL_REFRESH_TOKEN: { type: "secret_text", value: "" },
+        BREVO_API_KEY: { type: "secret_text", value: "" },
+        RESEND_API_KEY: { type: "secret_text", value: "" },
       },
       dev: {
         persist: persistDir,
@@ -177,6 +182,24 @@ describe("GeoHive Built Worker + D1 Integration", () => {
       headers: { authorization: "Bearer integration-runner-secret-32-chars" },
     });
     assert.equal(validJobCheck.status, 404);
+
+    const unauthKeepalive = await worker.fetch("http://geohive.local/api/email/keepalive", {
+      method: "POST",
+    });
+    assert.equal(unauthKeepalive.status, 401);
+
+    const runnerKeepalive = await worker.fetch("http://geohive.local/api/email/keepalive", {
+      method: "POST",
+      headers: { authorization: "Bearer integration-runner-secret-32-chars" },
+    });
+    assert.equal(runnerKeepalive.status, 503);
+    const keepaliveJson = await runnerKeepalive.json();
+    assert.equal(keepaliveJson.ok, false);
+    assert.equal(keepaliveJson.configuredCount, 0);
+    assert.deepEqual(
+      keepaliveJson.results.map((r) => r.provider),
+      ["gmail", "brevo", "resend"],
+    );
   });
 
   it("enforces authenticated RBAC boundaries (403), config schema (400), optimistic lock (409), and TLM quizzes", async () => {
@@ -195,6 +218,12 @@ describe("GeoHive Built Worker + D1 Integration", () => {
       headers: { cookie: coordCookie },
     });
     assert.equal(coordUsers.status, 403);
+
+    const coordKeepalive = await worker.fetch("http://geohive.local/api/email/keepalive", {
+      method: "POST",
+      headers: { cookie: coordCookie },
+    });
+    assert.equal(coordKeepalive.status, 403);
 
     const coordOtherChap = await worker.fetch("http://geohive.local/api/chapters/ca/members", {
       method: "POST",

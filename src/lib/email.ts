@@ -7,7 +7,8 @@ export type EmailCategory =
   | "events-broadcast"
   | "applications"
   | "tlm"
-  | "transactional";
+  | "transactional"
+  | "keepalive";
 
 export interface EmailMessage {
   to: string;
@@ -25,6 +26,7 @@ const CATEGORY_TAGS: Record<EmailCategory, string> = {
   applications: "[GeoHive · Applications]",
   tlm: "[GeoHive · TLM]",
   transactional: "[GeoHive · Transactional]",
+  keepalive: "[GeoHive · Keepalive]",
 };
 
 export function formatEmailSubject(category: EmailCategory, subject: string): string {
@@ -264,6 +266,104 @@ export function resolveProviderOrder(
   return mode === "broadcast" ? ["brevo", "resend"] : ["gmail", "brevo", "resend"];
 }
 
+export const ALL_EMAIL_PROVIDERS: readonly EmailProviderName[] = ["gmail", "brevo", "resend"];
+
+export function isProviderConfigured(env: Partial<GeoHiveEnv>, provider: EmailProviderName): boolean {
+  if (provider === "gmail") {
+    return Boolean(env.GMAIL_CLIENT_ID && env.GMAIL_CLIENT_SECRET && env.GMAIL_REFRESH_TOKEN);
+  }
+  if (provider === "brevo") {
+    return Boolean(env.BREVO_API_KEY);
+  }
+  return Boolean(env.RESEND_API_KEY);
+}
+
+export interface ProviderKeepaliveResult {
+  provider: EmailProviderName;
+  configured: boolean;
+  ok: boolean;
+  skipped?: boolean;
+  messageId?: string;
+  error?: string;
+}
+
+export interface KeepaliveSummary {
+  to: string;
+  results: ProviderKeepaliveResult[];
+  configuredCount: number;
+  succeededCount: number;
+  failedCount: number;
+}
+
+async function sendViaProvider(
+  provider: EmailProviderName,
+  env: Partial<GeoHiveEnv>,
+  msg: EmailMessage,
+): Promise<EmailAttempt> {
+  if (provider === "gmail") return sendWithGmailApi(env, msg);
+  if (provider === "brevo") return sendWithBrevo(env, msg);
+  return sendWithResend(env, msg);
+}
+
+export async function sendProviderKeepalives(
+  env: Partial<GeoHiveEnv>,
+  options?: { to?: string; providers?: EmailProviderName[] },
+): Promise<KeepaliveSummary> {
+  const to = (options?.to || env.EMAIL_REPLY_TO || "igymyouth@gmail.com").trim();
+  const providers = options?.providers?.length ? options.providers : [...ALL_EMAIL_PROVIDERS];
+  const timestamp = new Date().toISOString();
+  const dateTag = timestamp.slice(0, 10);
+  const results: ProviderKeepaliveResult[] = [];
+
+  for (const provider of providers) {
+    if (!isProviderConfigured(env, provider)) {
+      results.push({ provider, configured: false, ok: false, skipped: true });
+      continue;
+    }
+
+    const label = provider.toUpperCase();
+    const msg: EmailMessage = {
+      to,
+      category: "keepalive",
+      subject: formatEmailSubject("keepalive", `${label} credential & sender heartbeat (${dateTag})`),
+      text: [
+        `GeoHive scheduled email provider keepalive`,
+        `Provider: ${label}`,
+        `Sender: ${env.EMAIL_FROM_ADDRESS || "geohive@i-gymyouth.org"}`,
+        `Timestamp (UTC): ${timestamp}`,
+        ``,
+        `This ping keeps API keys/OAuth tokens active (e.g., Brevo 90-day idle window) and verifies delivery.`,
+      ].join("\n"),
+      html: `<div style="font-family: Figtree, Arial, sans-serif; color: #2B1D12; max-width: 560px; padding: 18px; background: #FFFBF3; border: 1px solid #D8BE9C;">
+        <h3 style="margin-top: 0;">GeoHive Provider Keepalive (${label})</h3>
+        <p><strong>Provider:</strong> ${label}<br><strong>From:</strong> ${env.EMAIL_FROM_ADDRESS || "geohive@i-gymyouth.org"}<br><strong>Timestamp (UTC):</strong> ${timestamp}</p>
+        <p style="font-size: 13px; color: #5C4432;">Automated heartbeat to prevent idle credential expiry and verify delivery.</p>
+      </div>`,
+    };
+
+    const attempt = await sendViaProvider(provider, env, msg);
+    results.push({
+      provider,
+      configured: true,
+      ok: attempt.ok,
+      ...(attempt.messageId ? { messageId: attempt.messageId } : {}),
+      ...(attempt.error ? { error: attempt.error } : {}),
+    });
+  }
+
+  const configuredCount = results.filter((r) => r.configured).length;
+  const succeededCount = results.filter((r) => r.ok).length;
+  const failedCount = results.filter((r) => r.configured && !r.ok).length;
+
+  return {
+    to,
+    results,
+    configuredCount,
+    succeededCount,
+    failedCount,
+  };
+}
+
 export async function sendEmail(
   env: Partial<GeoHiveEnv>,
   msg: EmailMessage,
@@ -280,12 +380,7 @@ export async function sendEmail(
   const attempts: EmailAttempt[] = [];
 
   for (const provider of order) {
-    const attempt =
-      provider === "gmail"
-        ? await sendWithGmailApi(env, normalizedMsg)
-        : provider === "brevo"
-          ? await sendWithBrevo(env, normalizedMsg)
-          : await sendWithResend(env, normalizedMsg);
+    const attempt = await sendViaProvider(provider, env, normalizedMsg);
 
     attempts.push(attempt);
     if (attempt.ok) {

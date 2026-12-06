@@ -146,6 +146,7 @@ describe("GeoHive Core Libraries", () => {
     assert.equal(emailLib.formatEmailSubject("applications", "New"), "[GeoHive · Applications] New");
     assert.equal(emailLib.formatEmailSubject("tlm", "Quiz"), "[GeoHive · TLM] Quiz");
     assert.equal(emailLib.formatEmailSubject("transactional", "Reset"), "[GeoHive · Transactional] Reset");
+    assert.equal(emailLib.formatEmailSubject("keepalive", "Heartbeat"), "[GeoHive · Keepalive] Heartbeat");
     assert.equal(emailLib.formatEmailSubject("events", "[GeoHive · Events] Workshop"), "[GeoHive · Events] Workshop");
 
     const originalFetch = globalThis.fetch;
@@ -187,6 +188,46 @@ describe("GeoHive Core Libraries", () => {
       assert.equal(res.attempts[1].ok, true);
       assert.equal(brevoPayload?.sender?.email, "geohive@i-gymyouth.org");
       assert.equal(brevoPayload?.subject, "[GeoHive · Transactional] Test");
+
+      // Multi-provider keepalive hits Gmail, Brevo, and Resend independently
+      const seenSubjects = [];
+      globalThis.fetch = async (url, init) => {
+        const target = String(url);
+        if (target.includes("oauth2.googleapis.com")) {
+          return new Response(JSON.stringify({ access_token: "atok" }), { status: 200 });
+        }
+        if (target.includes("gmail.googleapis.com")) {
+          return new Response(JSON.stringify({ id: "gmail-ka-1" }), { status: 200 });
+        }
+        if (target.includes("api.brevo.com")) {
+          const p = JSON.parse(String(init?.body ?? "{}"));
+          seenSubjects.push(p.subject);
+          return new Response(JSON.stringify({ messageId: "<brevo-ka-1>" }), { status: 201 });
+        }
+        if (target.includes("api.resend.com")) {
+          const p = JSON.parse(String(init?.body ?? "{}"));
+          seenSubjects.push(p.subject);
+          return new Response(JSON.stringify({ id: "resend-ka-1" }), { status: 200 });
+        }
+        throw new Error(`Unexpected URL: ${target}`);
+      };
+
+      const ka = await emailLib.sendProviderKeepalives({
+        GMAIL_CLIENT_ID: "cid",
+        GMAIL_CLIENT_SECRET: "csec",
+        GMAIL_REFRESH_TOKEN: "rtok",
+        BREVO_API_KEY: "bkey",
+        RESEND_API_KEY: "",
+      });
+      assert.equal(ka.to, "igymyouth@gmail.com");
+      assert.equal(ka.configuredCount, 2);
+      assert.equal(ka.succeededCount, 2);
+      assert.equal(ka.failedCount, 0);
+      assert.equal(ka.results.length, 3);
+      assert.equal(ka.results[0].ok, true);
+      assert.equal(ka.results[1].ok, true);
+      assert.equal(ka.results[2].skipped, true);
+      assert.ok(seenSubjects.some((s) => s.startsWith("[GeoHive · Keepalive] BREVO")));
     } finally {
       globalThis.fetch = originalFetch;
     }

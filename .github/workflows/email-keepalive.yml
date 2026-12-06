@@ -1,0 +1,24 @@
+name: Email Provider Keepalive
+
+on:
+  schedule:
+    # Twice a month (1st & 15th at 04:00 UTC / 09:30 IST) — stays well inside Brevo's 90-day idle key expiry
+    - cron: "0 4 1,15 * *"
+  workflow_dispatch:
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    env:
+      HAS_TOKEN: ${{ secrets.GEOHIVE_CRON_TOKEN != '' }}
+    steps:
+      - name: Ping Gmail, Brevo, and Resend via GeoHive
+        if: env.HAS_TOKEN == 'true'
+        env:
+          RUNNER_TOKEN: ${{ secrets.GEOHIVE_CRON_TOKEN }}
+        run: |
+          curl --fail-with-body -sS -X POST \
+            -H "Authorization: Bearer $RUNNER_TOKEN" \
+            -H "Content-Type: application/json" \
+            -d '{}' \
+            "https://geohive.i-gymyouth.org/api/email/keepalive"
