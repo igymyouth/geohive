@@ -40,7 +40,7 @@
 - [x] Built **Calendar Management** UI ([EventCalendar.tsx](src/components/EventCalendar.tsx)) with timezone switcher in `/events` and `/dashboard`, live `.ics` subscription feed (`GET /api/public/events.ics`), and per-event `.ics` downloads (`GET /api/events/[slug]/ics`).
 - [x] Added coordinator **Registration Triage API & UI** ([registrations/[id].ts](src/pages/api/events/%5Bslug%5D/registrations/%5Bid%5D.ts)): confirm, check in, waitlist, cancel with atomic seat count sync, and resend pass emails.
 - [x] Added **Event Broadcast / Reminder Emailer** ([broadcast.ts](src/pages/api/events/%5Bslug%5D/broadcast.ts)) forced through `mode="broadcast"` (`brevo` -> `resend`) to protect `igymyouth@gmail.com` from bulk limits.
-- [ ] Add optional weekly calendar view & Cloudflare cache purge hook when events are published/edited (currently uses 30s/60s `s-maxage` SWR edge caching).
+- [x] Added **Week | Month** toggle in [EventCalendar.tsx](src/components/EventCalendar.tsx) alongside 30s/60s `s-maxage` SWR edge caching (optional: add Cloudflare zone cache purge hook later).
 
 ---
 
@@ -50,10 +50,10 @@
   - [x] Built **Chapters & Members List** APIs ([chapters/index.ts](src/pages/api/chapters/index.ts), [members.ts](src/pages/api/chapters/%5Bcode%5D/members.ts), [public/chapters.ts](src/pages/api/public/chapters.ts)), one-time Firestore `Chapters` importer, and [ChaptersPanel.tsx](src/components/ChaptersPanel.tsx).
 - [x] **Applications Monitor:**
   - [x] Built **Applications Explorer** ([ApplicationsBridgePanel.tsx](src/components/ApplicationsBridgePanel.tsx) + [triage.ts](src/pages/api/igymweb/triage.ts)): filterable Firestore `Applications` list, D1-backed triage status & notes, CSV export, and 1-click **"Approve + Add"** to public chapter members.
-  - [x] Added **Applications Digest Check** endpoint ([notify-new.ts](src/pages/api/igymweb/notify-new.ts)) emailing Core Admins for unseen submissions; still optional: wire a Cloudflare Worker `scheduled` Cron Trigger to run this check automatically without clicking in `/dashboard`.
+  - [x] Added **Applications Digest Check** endpoint ([notify-new.ts](src/pages/api/igymweb/notify-new.ts)) and scheduled workflow ([applications-digest.yml](.github/workflows/applications-digest.yml)) emailing Core Admins for unseen submissions (set `GEOHIVE_CRON_TOKEN` GitHub secret to `DEPLOY_CALLBACK_SECRET` to enable the 6-hour schedule).
 - [x] **CMS Work (`igymweb` Content & Audit):**
-  - [x] Built [cms/content.ts](src/pages/api/cms/content.ts) & UI in [ChaptersPanel.tsx](src/components/ChaptersPanel.tsx) for `outreach_items` and `past_events`, plus [audit.ts](src/pages/api/audit.ts) Audit Log Viewer for Core Admins.
-  - [ ] Add media upload/WebP pipeline (GitHub repo commit or Backblaze B2) and per-country custom showcase HTML editor UI.
+  - [x] Built [cms/content.ts](src/pages/api/cms/content.ts), per-country showcase HTML editor in [ChaptersPanel.tsx](src/components/ChaptersPanel.tsx), JSON schema validation for known `cms_configs` keys, and [audit.ts](src/pages/api/audit.ts) Audit Log Viewer for Core Admins.
+  - [ ] Add media upload/WebP pipeline (GitHub repo commit or Backblaze B2) when binary uploads are needed.
 - [x] **TLM Management (Teaching & Learning Materials / Lightweight LMS):**
   - [x] Migrated D1 schema [0004_tlm_lms.sql](migrations/0004_tlm_lms.sql) (`tlm_collections`, `tlm_items`, `tlm_grants`, `tlm_progress`).
   - [x] Built fine-grained TLM access resolver & quiz grader ([tlm.ts](src/lib/tlm.ts)) supporting both **GeoHive RBAC users** and **external event participants** (via `/events/[slug]/pass` token).
@@ -80,7 +80,7 @@
 ## Milestone 6 — Hardening, End-to-End Tests & WASM Preview Stack
 - [x] Added Astro security middleware ([src/middleware.ts](src/middleware.ts)) + static [public/_headers](public/_headers) with strict CSP (`challenges.cloudflare.com`, `apis.google.com`, `igym-geohive.firebaseapp.com`, `fonts.googleapis.com`), `X-Content-Type-Options: nosniff`, `Referrer-Policy`, and `X-Frame-Options: SAMEORIGIN`.
 - [x] Added Wrangler/Workerd + local D1 HTTP integration tests ([tests/integration.test.mjs](tests/integration.test.mjs)) verifying `/api/health`, security headers/CSP, JSON & ICS feeds, atomic capacity + duplicate rejection + waitlist overflow + pass cancellation, and `401`/`302` auth enforcement.
-- [ ] Expand integration tests for authenticated `cms_configs` `409` optimistic lock conflict and `403` coordinator role boundary checks (using mocked Firebase JWK or seeded session cookie).
+- [x] Expanded Workerd + local D1 integration tests ([tests/integration.test.mjs](tests/integration.test.mjs)) to cover authenticated `403` coordinator role boundaries, `400` config schema validation, `409` optimistic lock conflicts, and TLM quiz auto-grading.
 - [ ] **WASM Live Preview Stack (v2 Studio):**
   - [ ] Add `ASTRO_PREVIEW_MODE=1` support in `igymweb` (`vite.build.cssMinify: false` to bypass native-only `lightningcss`, `passthroughImageService()` to skip `sharp` WASM).
   - [ ] Set up browser WASM runner (`@webcontainer/api` or OSS Node/WASI-threads shim) with `COOP`/`COEP` headers (and vendored fonts/SVGs for iOS Safari `require-corp` compatibility).

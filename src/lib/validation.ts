@@ -93,3 +93,41 @@ export function formatSimpleMarkdown(md: string): string {
   closeList();
   return blocks.join("\n");
 }
+
+export function validateKnownConfigPayload(
+  key: string,
+  parsed: unknown,
+): { ok: true } | { ok: false; error: string } {
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return { ok: false, error: "Config JSON must be a plain object." };
+  }
+  const obj = parsed as Record<string, unknown>;
+
+  if (key === "igymweb.feature_flags") {
+    for (const boolKey of ["eventsApiShimEnabled", "applicationsInboxEnabled"]) {
+      if (obj[boolKey] !== undefined && typeof obj[boolKey] !== "boolean") {
+        return { ok: false, error: `${boolKey} must be a boolean.` };
+      }
+    }
+    if (obj.publicBannerText !== undefined && typeof obj.publicBannerText !== "string") {
+      return { ok: false, error: "publicBannerText must be a string." };
+    }
+  } else if (key === "igymweb.redirects") {
+    for (const [from, to] of Object.entries(obj)) {
+      if (!from.startsWith("/") || typeof to !== "string" || !to.startsWith("/")) {
+        return { ok: false, error: `Redirect "${from}" -> "${String(to)}" must map "/from" to "/to".` };
+      }
+    }
+  } else if (key === "geohive.email_routing") {
+    const allowed = new Set(["gmail", "brevo", "resend"]);
+    for (const field of ["transactionalOrder", "broadcastOrder"]) {
+      if (obj[field] !== undefined) {
+        if (!Array.isArray(obj[field]) || obj[field].some((p) => !allowed.has(String(p)))) {
+          return { ok: false, error: `${field} must only contain gmail, brevo, or resend.` };
+        }
+      }
+    }
+  }
+
+  return { ok: true };
+}

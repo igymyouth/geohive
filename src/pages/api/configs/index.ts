@@ -2,6 +2,7 @@ import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../lib/cf-env";
 import { getSessionUser } from "../../../lib/session";
 import { canManageConfigs } from "../../../lib/rbac";
+import { validateKnownConfigPayload } from "../../../lib/validation";
 import { writeAuditLog } from "../../../lib/audit";
 import type { CmsConfigRecord } from "../../../lib/types";
 
@@ -37,7 +38,12 @@ export const PUT: APIRoute = async ({ request }) => {
 
   let normalizedJson = "";
   try {
-    normalizedJson = JSON.stringify(JSON.parse(body.valueJson || "{}"));
+    const parsed = JSON.parse(body.valueJson || "{}") as unknown;
+    const check = validateKnownConfigPayload(key, parsed);
+    if (!check.ok) {
+      return Response.json({ error: check.error }, { status: 400 });
+    }
+    normalizedJson = JSON.stringify(parsed);
   } catch {
     return Response.json({ error: "valueJson must be valid JSON." }, { status: 400 });
   }

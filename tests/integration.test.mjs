@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -9,6 +10,24 @@ import { unstable_startWorker } from "wrangler";
 const ROOT = process.cwd();
 const BUILT_WRANGLER_CONFIG = path.join(ROOT, "dist", "server", "wrangler.json");
 const WRANGLER_BIN = path.join(ROOT, "node_modules", "wrangler", "bin", "wrangler.js");
+const TEST_TICKET_SECRET = "integration-test-secret-32-chars-min";
+
+function createSignedSessionCookie(uid, email) {
+  const payload = { uid, email, exp: Math.floor(Date.now() / 1000) + 3600 };
+  const body = Buffer.from(JSON.stringify(payload), "utf8")
+    .toString("base64")
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+  const sig = crypto
+    .createHmac("sha256", TEST_TICKET_SECRET)
+    .update(body)
+    .digest("base64")
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+  return `geohive_session=${encodeURIComponent(`${body}.${sig}`)}`;
+}
 
 function runWranglerD1(persistDir, args) {
   execFileSync(
@@ -31,13 +50,18 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     persistDir = fs.mkdtempSync(path.join(os.tmpdir(), "geohive-it-"));
     runWranglerD1(persistDir, ["migrations", "apply", "geohive-db"]);
 
-    // Seed a 1-capacity event to verify atomic waitlist overflow in real D1
+    // Seed a 1-capacity event, RBAC users, and chapters for authenticated RBAC/concurrency tests
     runWranglerD1(persistDir, [
       "execute",
       "geohive-db",
       "--command",
       `INSERT INTO events (id, slug, title, summary, event_type, location_text, is_virtual, starts_at, timezone, registration_mode, capacity, registered_count, published)
-       VALUES ('evt_cap1', 'one-seat-lab', 'One Seat Lab', 'Capacity test', 'workshop', 'Online', 1, '2026-12-29T12:00:00.000Z', 'UTC', 'open', 1, 0, 1);`,
+       VALUES ('evt_cap1', 'one-seat-lab', 'One Seat Lab', 'Capacity test', 'workshop', 'Online', 1, '2026-12-29T12:00:00.000Z', 'UTC', 'open', 1, 0, 1);
+       INSERT INTO users (id, email, display_name, role, chapter_code, status)
+       VALUES ('usr_admin', 'admin@i-gymyouth.org', 'Core Admin', 'core_admin', NULL, 'active'),
+              ('usr_coord_in', 'coord-in@i-gymyouth.org', 'India Lead', 'chapter_coordinator', 'in', 'active');
+       INSERT INTO chapters (code, name, flag, published)
+       VALUES ('in', 'India', 'IN', 1), ('ca', 'Canada', 'CA', 1);`,
     ]);
 
     worker = await unstable_startWorker({
@@ -45,7 +69,7 @@ describe("GeoHive Built Worker + D1 Integration", () => {
       entrypoint: path.join(ROOT, "dist", "server", "entry.mjs"),
       envFiles: [],
       bindings: {
-        TICKET_SIGNING_SECRET: { type: "secret_text", value: "integration-test-secret-32-chars-min" },
+        TICKET_SIGNING_SECRET: { type: "secret_text", value: TEST_TICKET_SECRET },
         DEPLOY_CALLBACK_SECRET: { type: "secret_text", value: "integration-runner-secret-32-chars" },
         BOOTSTRAP_ADMIN_EMAILS: { type: "secret_text", value: "admin@i-gymyouth.org" },
         TURNSTILE_SECRET_KEY: { type: "secret_text", value: "" },
@@ -153,5 +177,117 @@ describe("GeoHive Built Worker + D1 Integration", () => {
       headers: { authorization: "Bearer integration-runner-secret-32-chars" },
     });
     assert.equal(validJobCheck.status, 404);
+  });
+
+  it("enforces authenticated RBAC boundaries (403), config schema (400), optimistic lock (409), and TLM quizzes", async () => {
+    const adminCookie = createSignedSessionCookie("usr_admin", "admin@i-gymyouth.org");
+    const coordCookie = createSignedSessionCookie("usr_coord_in", "coord-in@i-gymyouth.org");
+
+    // 1. Coordinator blocked from Core Admin routes and other chapters (403)
+    const coordConfigs = await worker.fetch("http://geohive.local/api/configs", {
+      method: "PUT",
+      headers: { "content-type": "application/json", cookie: coordCookie },
+      body: JSON.stringify({ key: "igymweb.feature_flags", valueJson: "{}" }),
+    });
+    assert.equal(coordConfigs.status, 403);
+
+    const coordUsers = await worker.fetch("http://geohive.local/api/users", {
+      headers: { cookie: coordCookie },
+    });
+    assert.equal(coordUsers.status, 403);
+
+    const coordOtherChap = await worker.fetch("http://geohive.local/api/chapters/ca/members", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: coordCookie },
+      body: JSON.stringify({ fullName: "Blocked User" }),
+    });
+    assert.equal(coordOtherChap.status, 403);
+
+    // 2. Coordinator allowed within assigned chapter 'in' (201)
+    const coordOwnChap = await worker.fetch("http://geohive.local/api/chapters/in/members", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: coordCookie },
+      body: JSON.stringify({ fullName: "Asha Sharma", roleTitle: "Coordinator" }),
+    });
+    assert.equal(coordOwnChap.status, 201);
+
+    // 3. Config schema validation (400) & optimistic concurrency conflict (409)
+    const badRedirect = await worker.fetch("http://geohive.local/api/configs", {
+      method: "PUT",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({
+        key: "igymweb.redirects",
+        scope: "igymweb",
+        valueJson: '{"bad-no-slash":"gb"}',
+      }),
+    });
+    assert.equal(badRedirect.status, 400);
+
+    const okSave = await worker.fetch("http://geohive.local/api/configs", {
+      method: "PUT",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({
+        key: "igymweb.redirects",
+        scope: "igymweb",
+        valueJson: '{"/uk":"/gb"}',
+        expectedVersion: 1,
+      }),
+    });
+    assert.equal(okSave.status, 200);
+
+    const staleSave = await worker.fetch("http://geohive.local/api/configs", {
+      method: "PUT",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({
+        key: "igymweb.redirects",
+        scope: "igymweb",
+        valueJson: '{"/uk":"/gb","/usa":"/us"}',
+        expectedVersion: 1,
+      }),
+    });
+    assert.equal(staleSave.status, 409);
+
+    // 4. TLM collection + quiz creation + auto-grading
+    const colRes = await worker.fetch("http://geohive.local/api/tlm/collections", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({
+        title: "Earth Systems Quiz Pack",
+        visibility: "members",
+        published: true,
+      }),
+    });
+    assert.equal(colRes.status, 201);
+    const colJson = await colRes.json();
+
+    const itemRes = await worker.fetch("http://geohive.local/api/tlm/collections", {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({
+        action: "upsert_item",
+        collectionId: colJson.collection.id,
+        item: {
+          title: "Rocks Quiz",
+          itemType: "quiz",
+          quizJson: JSON.stringify([
+            { prompt: "Igneous rock?", options: ["Granite", "Limestone"], correctIndex: 0 },
+          ]),
+        },
+      }),
+    });
+    assert.equal(itemRes.status, 200);
+    const itemJson = await itemRes.json();
+
+    const gradeRes = await worker.fetch("http://geohive.local/api/tlm/progress", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: coordCookie },
+      body: JSON.stringify({
+        itemId: itemJson.itemId,
+        answers: [0],
+      }),
+    });
+    assert.equal(gradeRes.status, 200);
+    const gradeJson = await gradeRes.json();
+    assert.equal(gradeJson.quizScore, 100);
   });
 });

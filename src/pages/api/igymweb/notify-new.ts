@@ -2,6 +2,7 @@ import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../lib/cf-env";
 import { getSessionUser } from "../../../lib/session";
 import { canReadApplications } from "../../../lib/rbac";
+import { verifyRunnerSecret } from "../../../lib/github";
 import { fetchFirestoreCollection } from "../../../lib/firestore";
 import { sendEmail } from "../../../lib/email";
 import { escapeHtml } from "../../../lib/validation";
@@ -11,9 +12,10 @@ export const prerender = false;
 
 export const POST: APIRoute = async ({ request, url }) => {
   const env = await getRuntimeEnv();
-  const user = await getSessionUser(request, env);
-  if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
-  if (!canReadApplications(user)) return Response.json({ error: "Forbidden" }, { status: 403 });
+  const isRunner = await verifyRunnerSecret(request, env);
+  const user = isRunner ? null : await getSessionUser(request, env);
+  if (!isRunner && !user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  if (!isRunner && !canReadApplications(user)) return Response.json({ error: "Forbidden" }, { status: 403 });
 
   const saRaw = env.FIREBASE_SERVICE_ACCOUNT?.trim();
   if (!saRaw) {
@@ -96,8 +98,8 @@ export const POST: APIRoute = async ({ request, url }) => {
   }
 
   await writeAuditLog(env, {
-    actorId: user.id,
-    actorEmail: user.email,
+    actorId: user?.id ?? null,
+    actorEmail: user?.email ?? "cron@geohive",
     action: "applications.digest_checked",
     targetType: "application_triage",
     targetId: "digest",

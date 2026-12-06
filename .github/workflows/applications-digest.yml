@@ -1,0 +1,21 @@
+name: Applications Digest Monitor
+
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+jobs:
+  check_applications:
+    runs-on: ubuntu-latest
+    env:
+      HAS_TOKEN: ${{ secrets.GEOHIVE_CRON_TOKEN != '' }}
+    steps:
+      - name: Trigger GeoHive Unseen Applications Digest
+        if: env.HAS_TOKEN == 'true'
+        env:
+          RUNNER_TOKEN: ${{ secrets.GEOHIVE_CRON_TOKEN }}
+        run: |
+          curl -fsSL -X POST \
+            -H "Authorization: Bearer $RUNNER_TOKEN" \
+            "https://geohive.i-gymyouth.org/api/igymweb/notify-new"

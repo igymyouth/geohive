@@ -24,6 +24,7 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
   const [chCode, setChCode] = useState("");
   const [chName, setChName] = useState("");
   const [chFlag, setChFlag] = useState("");
+  const [showcaseHtml, setShowcaseHtml] = useState("");
 
   // Member add
   const [memName, setMemName] = useState("");
@@ -76,8 +77,29 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
   }, [loadChapters, loadCms]);
 
   useEffect(() => {
-    if (selectedCode) loadMembers(selectedCode);
-  }, [selectedCode, loadMembers]);
+    if (selectedCode) {
+      loadMembers(selectedCode);
+      const ch = chapters.find((c) => c.code === selectedCode);
+      setShowcaseHtml(ch?.custom_html || "");
+    }
+  }, [selectedCode, chapters, loadMembers]);
+
+  const handleSaveShowcase = async (e: React.SyntheticEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!selectedCode) return;
+    const res = await fetch("/api/chapters", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ code: selectedCode, customHtml: showcaseHtml }),
+    });
+    const data = (await res.json().catch(() => ({}))) as { error?: string };
+    if (!res.ok) {
+      onBanner({ kind: "err", text: data.error || "Failed to save chapter showcase." });
+      return;
+    }
+    onBanner({ kind: "ok", text: `Saved showcase HTML for ${selectedCode.toUpperCase()}.` });
+    await loadChapters();
+  };
 
   const handleImportFirestore = async () => {
     const res = await fetch("/api/chapters?action=import_firestore", { method: "POST" });
@@ -382,6 +404,26 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
                   </label>
                   <button type="submit" className="btn btn-primary btn-sm">
                     Add Member
+                  </button>
+                </form>
+              )}
+
+              {canEditSelected && (
+                <form onSubmit={handleSaveShowcase} className="card" style={{ marginTop: "1rem", background: "var(--stone)" }}>
+                  <h4 style={{ marginTop: 0 }}>Chapter Custom Showcase (HTML)</h4>
+                  <div className="field">
+                    <label htmlFor="ch-showcase">Custom HTML / Embed</label>
+                    <textarea
+                      id="ch-showcase"
+                      className="mono"
+                      style={{ fontSize: "0.8rem" }}
+                      value={showcaseHtml}
+                      onChange={(e) => setShowcaseHtml(e.target.value)}
+                      placeholder="Optional custom showcase markup for /<iso2> page"
+                    />
+                  </div>
+                  <button type="submit" className="btn btn-ghost btn-sm">
+                    Save Showcase
                   </button>
                 </form>
               )}

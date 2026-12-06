@@ -66,6 +66,14 @@ export default function EventCalendar({ events, icsHref = "/api/public/events.ic
   }, [events]);
 
   const [cursor, setCursor] = useState(initialFocus);
+  const [viewMode, setViewMode] = useState<"month" | "week">("month");
+  const [weekAnchor, setWeekAnchor] = useState(() => {
+    const upcoming = events.find((e) => new Date(e.starts_at).getTime() >= Date.now());
+    const ref = upcoming ? new Date(upcoming.starts_at) : new Date();
+    const d = new Date(Date.UTC(ref.getUTCFullYear(), ref.getUTCMonth(), ref.getUTCDate()));
+    d.setUTCDate(d.getUTCDate() - d.getUTCDay());
+    return d.toISOString();
+  });
   const [timeZone, setTimeZone] = useState("UTC");
 
   const tzOptions = useMemo(() => {
@@ -81,16 +89,16 @@ export default function EventCalendar({ events, icsHref = "/api/public/events.ic
   const cells = useMemo(() => {
     const firstWeekday = new Date(Date.UTC(cursor.year, cursor.month, 1)).getUTCDay();
     const daysInMonth = new Date(Date.UTC(cursor.year, cursor.month + 1, 0)).getUTCDate();
-    const list: Array<{ day: number | null; items: Array<{ event: EventRecord; time: string }> }> = [];
+    const list: Array<{ label: string | null; items: Array<{ event: EventRecord; time: string }> }> = [];
 
     for (let i = 0; i < firstWeekday; i++) {
-      list.push({ day: null, items: [] });
+      list.push({ label: null, items: [] });
     }
     for (let day = 1; day <= daysInMonth; day++) {
-      list.push({ day, items: [] });
+      list.push({ label: String(day), items: [] });
     }
     while (list.length % 7 !== 0) {
-      list.push({ day: null, items: [] });
+      list.push({ label: null, items: [] });
     }
 
     for (const ev of events) {
@@ -107,12 +115,42 @@ export default function EventCalendar({ events, icsHref = "/api/public/events.ic
     return list;
   }, [cursor, events, timeZone]);
 
-  const shiftMonth = (delta: number) => {
+  const shiftPeriod = (delta: number) => {
+    if (viewMode === "week") {
+      const d = new Date(weekAnchor);
+      d.setUTCDate(d.getUTCDate() + delta * 7);
+      setWeekAnchor(d.toISOString());
+      return;
+    }
     setCursor((prev) => {
       const d = new Date(Date.UTC(prev.year, prev.month + delta, 1));
       return { year: d.getUTCFullYear(), month: d.getUTCMonth() };
     });
   };
+
+  const weekCells = useMemo(() => {
+    const start = new Date(weekAnchor);
+    const days: Array<{ label: string; year: number; month: number; day: number; items: Array<{ event: EventRecord; time: string }> }> = [];
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(start);
+      d.setUTCDate(start.getUTCDate() + i);
+      days.push({
+        label: new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" }).format(d),
+        year: d.getUTCFullYear(),
+        month: d.getUTCMonth() + 1,
+        day: d.getUTCDate(),
+        items: [],
+      });
+    }
+    for (const ev of events) {
+      const dt = new Date(ev.starts_at);
+      if (Number.isNaN(dt.getTime())) continue;
+      const p = getDatePartsInTz(dt, timeZone);
+      const match = days.find((d) => d.year === p.year && d.month === p.month && d.day === p.day);
+      if (match) match.items.push({ event: ev, time: p.time });
+    }
+    return days;
+  }, [weekAnchor, events, timeZone]);
 
   return (
     <div className="card" style={{ padding: compact ? "1rem" : "1.5rem" }}>
@@ -127,14 +165,30 @@ export default function EventCalendar({ events, icsHref = "/api/public/events.ic
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => shiftMonth(-1)}>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => shiftPeriod(-1)}>
             &larr;
           </button>
-          <strong style={{ fontFamily: "var(--font-display)", fontSize: "1.2rem", minWidth: "160px", textAlign: "center" }}>
-            {monthLabel}
+          <strong style={{ fontFamily: "var(--font-display)", fontSize: "1.15rem", minWidth: "160px", textAlign: "center" }}>
+            {viewMode === "week"
+              ? `Week of ${weekCells[0]?.label || ""}`
+              : monthLabel}
           </strong>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => shiftMonth(1)}>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => shiftPeriod(1)}>
             &rarr;
+          </button>
+          <button
+            type="button"
+            className={`btn btn-sm ${viewMode === "month" ? "btn-primary" : "btn-ghost"}`}
+            onClick={() => setViewMode("month")}
+          >
+            Month
+          </button>
+          <button
+            type="button"
+            className={`btn btn-sm ${viewMode === "week" ? "btn-primary" : "btn-ghost"}`}
+            onClick={() => setViewMode("week")}
+          >
+            Week
           </button>
         </div>
 
@@ -194,13 +248,13 @@ export default function EventCalendar({ events, icsHref = "/api/public/events.ic
           </div>
         ))}
 
-        {cells.map((cell, idx) => (
+        {(viewMode === "week" ? weekCells : cells).map((cell, idx) => (
           <div
             key={idx}
             style={{
               minHeight: compact ? "82px" : "104px",
               padding: "0.38rem",
-              background: cell.day ? "var(--paper)" : "rgba(43, 29, 18, 0.03)",
+              background: cell.label ? "var(--paper)" : "rgba(43, 29, 18, 0.03)",
               borderRight: "1px solid var(--line)",
               borderBottom: "1px solid var(--line)",
               display: "flex",
@@ -208,9 +262,9 @@ export default function EventCalendar({ events, icsHref = "/api/public/events.ic
               gap: "0.28rem",
             }}
           >
-            {cell.day && (
+            {cell.label && (
               <span className="mono" style={{ fontSize: "0.75rem", color: "var(--ink-soft)" }}>
-                {cell.day}
+                {cell.label}
               </span>
             )}
             {cell.items.map(({ event, time }) =>
