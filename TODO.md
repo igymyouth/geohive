@@ -56,12 +56,16 @@
   - [x] Added **Applications Digest Check** endpoint ([notify-new.ts](src/pages/api/igymweb/notify-new.ts)) and scheduled workflow ([applications-digest.yml](.github/workflows/applications-digest.yml)) with `GEOHIVE_CRON_TOKEN` secret configured.
 - [x] **CMS Work (`igymweb` Content & Audit):**
   - [x] Built [cms/content.ts](src/pages/api/cms/content.ts), per-country showcase HTML editor in [ChaptersPanel.tsx](src/components/ChaptersPanel.tsx), JSON schema validation for known `cms_configs` keys, and [audit.ts](src/pages/api/audit.ts) Audit Log Viewer for Core Admins.
-  - [ ] Add media upload/WebP pipeline (GitHub repo commit or Backblaze B2) when binary uploads are needed.
+  - [ ] **Backblaze B2 Media & Storage Layer (`EU Central`, Private bucket, Object Lock disabled):**
+    - [ ] Configure B2 bucket (`geohive-media` Private, Object Lock off, CORS for `https://geohive.i-gymyouth.org` + `http://localhost:4321`), scoped `Read & Write` App Key, and `B2_ENDPOINT` / `B2_BUCKET` / `B2_KEY_ID` / `B2_APP_KEY` in `.dev.vars` + `.secrets.prod.json`.
+    - [ ] Add D1 migration `migrations/0006_media_b2.sql` (`media_assets` table tracking `object_key`, `filename`, `content_type`, `bytes`, `visibility`, `uploaded_by`).
+    - [ ] Build WebCrypto S3 SigV4 signer (`src/lib/b2.ts`) and upload/serve APIs (`POST /api/media/upload-url`, `POST /api/media/complete`, `DELETE /api/media/[id]`, and Cloudflare Cache API + Bandwidth Alliance proxy `GET /api/media/public/[...key]`).
+    - [ ] Add browser WebP optimization (`<canvas>`) + Media Uploader / Library UI in Dashboard.
 - [x] **TLM Management (Teaching & Learning Materials / Lightweight LMS):**
   - [x] Migrated D1 schema [0004_tlm_lms.sql](migrations/0004_tlm_lms.sql) (`tlm_collections`, `tlm_items`, `tlm_grants`, `tlm_progress`).
   - [x] Built fine-grained TLM access resolver & quiz grader ([tlm.ts](src/lib/tlm.ts)) supporting both **GeoHive RBAC users** and **external event participants** (via `/events/[slug]/pass` token).
   - [x] Built **TLM Manager** ([TlmManagerPanel.tsx](src/components/TlmManagerPanel.tsx) + [collections/index.ts](src/pages/api/tlm/collections/index.ts)) and **TLM Reader & LMS Portal** ([TlmPortal.tsx](src/components/TlmPortal.tsx), [/learn](src/pages/learn/index.astro), [/events/[slug]/materials](src/pages/events/%5Bslug%5D/materials.astro), [progress.ts](src/pages/api/tlm/progress.ts)).
-  - [ ] Wire gated binary file storage for private TLM PDFs/datasets (Backblaze B2 + signed `/api/tlm/items/[id]/download` route) when private binaries are uploaded.
+  - [ ] Wire gated binary file storage for private TLM PDFs/datasets/videos in Backblaze B2 + signed `GET /api/tlm/items/[id]/download` route (RBAC + event `/pass` token + drip-release gated, `Cache-Control: private, no-store`).
 
 ---
 
