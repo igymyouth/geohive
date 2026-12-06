@@ -17,7 +17,7 @@
     }
   ],
   "vars": {
-    "EMAIL_PROVIDER": "auto",
+    "EMAIL_PROVIDER": "brevo",
     "FIREBASE_AUTH_PROJECT_ID": "igym-geohive",
     "EMAIL_FROM_NAME": "I-GYM GeoHive",
     "EMAIL_FROM_ADDRESS": "geohive@i-gymyouth.org",

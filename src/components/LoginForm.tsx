@@ -59,7 +59,7 @@ export default function LoginForm() {
     setLoading(true);
     try {
       await requestPasswordReset(email);
-      setInfo("Password reset link sent if an account exists for that email.");
+      setInfo("Password reset link sent if an account exists for that email (check your spam folder if you don't see it).");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not send reset email.");
     } finally {

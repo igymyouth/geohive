@@ -103,9 +103,17 @@ export default function RegistrationForm({
         <p style={{ color: "inherit" }}>
           Ticket Code: <strong className="mono">{result.ticketCode}</strong>
           <br />
-          {result.emailSent
-            ? "A confirmation email with your personal event pass link has been sent."
-            : "Confirmation recorded. Save your personal event pass link below."}
+          {result.emailSent ? (
+            <>
+              A confirmation email with your personal event pass link has been sent from{" "}
+              <span className="mono">geohive@i-gymyouth.org</span>.
+              <span style={{ display: "block", fontSize: "0.84rem", marginTop: "0.35rem", opacity: 0.85 }}>
+                If it isn&apos;t in your primary inbox within a minute, please check your spam or promotions folder.
+              </span>
+            </>
+          ) : (
+            "Confirmation recorded. Save your personal event pass link below."
+          )}
         </p>
         <a href={result.passUrl} className="btn btn-primary btn-sm">
           Open My Event Pass
@@ -165,7 +173,8 @@ export default function RegistrationForm({
     <form onSubmit={handleSubmit} className="card">
       <h3 style={{ marginTop: 0 }}>Register for this Event</h3>
       <p style={{ fontSize: "0.9rem" }}>
-        No GeoHive account required. You will receive a personal event pass link via email.
+        No GeoHive account required. You will receive a personal event pass link from{" "}
+        <span className="mono">geohive@i-gymyouth.org</span> (check your spam or promotions folder if needed).
       </p>
 
       {error && (
