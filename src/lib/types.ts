@@ -114,9 +114,34 @@ export interface ChapterMemberRecord {
   role_title: string;
   bio: string;
   contact: string;
+  slug: string | null;
+  user_id: string | null;
+  institution: string;
+  photo_url: string;
+  bio_md: string;
+  research_interests: string;
+  links_json: string;
   is_lead: number;
   published: number;
   sort_order: number;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CmsPageRecord {
+  id: string;
+  slug: string;
+  title: string;
+  eyebrow: string;
+  summary: string;
+  body_md: string;
+  hero_image_url: string;
+  seo_title: string;
+  seo_description: string;
+  sections_json: string;
+  published: number;
+  version: number;
   updated_by: string | null;
   created_at: string;
   updated_at: string;

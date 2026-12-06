@@ -1,0 +1,152 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import { getRuntimeEnv } from "../../lib/cf-env";
+import { getSessionUser } from "../../lib/session";
+import { formatSimpleMarkdown, normalizeSlug } from "../../lib/validation";
+import { parseMemberLinksSafe } from "../../lib/members";
+
+export const prerender = false;
+
+const env = await getRuntimeEnv();
+const user = await getSessionUser(Astro.request, env);
+const rawSlug = Astro.params.slug || "";
+const cleanSlug = normalizeSlug(rawSlug);
+
+interface MemberDetailRow {
+  id: string;
+  slug: string | null;
+  chapter_code: string;
+  chapter_name: string;
+  flag: string;
+  full_name: string;
+  role_title: string;
+  institution: string;
+  photo_url: string;
+  bio: string;
+  bio_md: string;
+  research_interests: string;
+  links_json: string;
+  is_lead: number;
+}
+
+const member = cleanSlug
+  ? await env.DB.prepare(
+      `SELECT m.id, m.slug, m.chapter_code, c.name AS chapter_name, c.flag,
+              m.full_name, m.role_title, m.institution, m.photo_url,
+              m.bio, m.bio_md, m.research_interests, m.links_json, m.is_lead
+       FROM chapter_members m
+       JOIN chapters c ON c.code = m.chapter_code
+       WHERE (m.slug = ?1 OR m.id = ?1) AND m.published = 1 AND c.published = 1
+       LIMIT 1`,
+    )
+      .bind(cleanSlug)
+      .first<MemberDetailRow>()
+  : null;
+
+if (!member) {
+  Astro.response.status = 404;
+}
+
+const links = member ? parseMemberLinksSafe(member.links_json) : {};
+const initials = member
+  ? member.full_name
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((w) => w[0])
+      .filter((_, i, a) => i === 0 || i === a.length - 1)
+      .join("")
+      .toUpperCase()
+  : "";
+const bodyHtml = member
+  ? member.bio_md
+    ? formatSimpleMarkdown(member.bio_md)
+    : member.bio
+      ? formatSimpleMarkdown(member.bio)
+      : ""
+  : "";
+---
+
+<Layout
+  title={member ? `${member.full_name} · ${member.chapter_name}` : "Member Not Found"}
+  description={member?.bio || member?.institution || "I-GYM Member Profile"}
+  user={user}
+>
+  {!member ? (
+    <section class="intro">
+      <div class="container">
+        <span class="eyebrow">Directory</span>
+        <h1>Member Profile Not Found</h1>
+        <p><a href="/events">Browse Events</a> · <a href="/learn">Learning Hub</a></p>
+      </div>
+    </section>
+  ) : (
+    <>
+      <section class="intro">
+        <div class="container" style="display: flex; gap: 1.5rem; align-items: center; flex-wrap: wrap;">
+          {member.photo_url ? (
+            <img
+              src={member.photo_url}
+              alt={member.full_name}
+              style="width: 96px; height: 96px; object-fit: cover; border: 1px solid var(--line); background: var(--stone);"
+            />
+          ) : (
+            <div
+              class="mono"
+              style="width: 88px; height: 88px; display: grid; place-items: center; font-size: 1.5rem; font-weight: 700; border: 1px solid var(--line); background: var(--stone); color: var(--rust);"
+            >
+              {initials}
+            </div>
+          )}
+          <div>
+            <span class="eyebrow">
+              {member.flag ? `${member.flag} ` : ""}{member.chapter_name} ({member.chapter_code.toUpperCase()})
+              {member.is_lead === 1 ? " · Chapter Lead" : ""}
+            </span>
+            <h1 style="margin-bottom: 0.3rem;">{member.full_name}</h1>
+            <p style="margin: 0;">
+              <strong>{member.role_title}</strong>
+              {member.institution ? ` · ${member.institution}` : ""}
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section style="padding-block: 2.5rem;">
+        <div class="container" style="max-width: 780px; display: flex; flex-direction: column; gap: 1.25rem;">
+          {member.research_interests && (
+            <div class="card" style="background: var(--stone);">
+              <span class="mono" style="font-size: 0.76rem; text-transform: uppercase; color: var(--ink-soft);">
+                Geoscience Interests
+              </span>
+              <p style="margin: 0.35rem 0 0; font-weight: 600;">{member.research_interests}</p>
+            </div>
+          )}
+
+          {bodyHtml && (
+            <div class="card">
+              <div set:html={bodyHtml} />
+            </div>
+          )}
+
+          {Object.keys(links).length > 0 && (
+            <div class="card">
+              <h3 style="margin-top: 0;">Links &amp; Profiles</h3>
+              <div style="display: flex; gap: 0.65rem; flex-wrap: wrap;">
+                {Object.entries(links).map(([key, href]) => (
+                  <a href={href} target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">
+                    {key.toUpperCase()} &#8599;
+                  </a>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <p class="mono" style="font-size: 0.78rem; color: var(--ink-soft);">
+            Member ID: {member.id} · Handle: {member.slug || member.id}
+          </p>
+        </div>
+      </section>
+    </>
+  )}
+</Layout>

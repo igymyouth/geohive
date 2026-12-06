@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
+import NormalPagesCmsPanel from "./NormalPagesCmsPanel";
 import type {
   ChapterMemberRecord,
   ChapterRecord,
+  DbUser,
   OutreachItemRecord,
   PastEventRecord,
   SessionUser,
@@ -19,6 +21,7 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
   const [members, setMembers] = useState<ChapterMemberRecord[]>([]);
   const [outreach, setOutreach] = useState<OutreachItemRecord[]>([]);
   const [pastEvents, setPastEvents] = useState<PastEventRecord[]>([]);
+  const [rosterUsers, setRosterUsers] = useState<DbUser[]>([]);
 
   // Chapter create/edit
   const [chCode, setChCode] = useState("");
@@ -26,14 +29,19 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
   const [chFlag, setChFlag] = useState("");
   const [showcaseHtml, setShowcaseHtml] = useState("");
 
-  // Member add
+  // Member add/edit
+  const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
   const [memName, setMemName] = useState("");
   const [memRole, setMemRole] = useState("Youth Leader");
+  const [memSlug, setMemSlug] = useState("");
+  const [memUserId, setMemUserId] = useState("");
+  const [memInstitution, setMemInstitution] = useState("");
   const [memBio, setMemBio] = useState("");
   const [memContact, setMemContact] = useState("");
   const [memLead, setMemLead] = useState(false);
 
   // CMS Outreach / Past Event
+  const [editingCmsId, setEditingCmsId] = useState<string | null>(null);
   const [cmsKind, setCmsKind] = useState<"outreach" | "past_event">("outreach");
   const [cmsTitle, setCmsTitle] = useState("");
   const [cmsDateLabel, setCmsDateLabel] = useState("");
@@ -74,7 +82,13 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
   useEffect(() => {
     loadChapters();
     loadCms();
-  }, [loadChapters, loadCms]);
+    if (isCoreAdmin) {
+      fetch("/api/users")
+        .then((r) => (r.ok ? r.json() : { users: [] }))
+        .then((d: unknown) => setRosterUsers(((d as { users?: DbUser[] }).users) || []))
+        .catch(() => {});
+    }
+  }, [loadChapters, loadCms, isCoreAdmin]);
 
   useEffect(() => {
     if (selectedCode) {
@@ -140,15 +154,43 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
     await loadChapters();
   };
 
-  const handleAddMember = async (e: React.SyntheticEvent<HTMLFormElement>) => {
+  const startEditMember = (m: ChapterMemberRecord) => {
+    setEditingMemberId(m.id);
+    setMemName(m.full_name);
+    setMemRole(m.role_title);
+    setMemSlug(m.slug || "");
+    setMemUserId(m.user_id || "");
+    setMemInstitution(m.institution || "");
+    setMemBio(m.bio || "");
+    setMemContact(m.contact || "");
+    setMemLead(m.is_lead === 1);
+  };
+
+  const resetMemberForm = () => {
+    setEditingMemberId(null);
+    setMemName("");
+    setMemRole("Youth Leader");
+    setMemSlug("");
+    setMemUserId("");
+    setMemInstitution("");
+    setMemBio("");
+    setMemContact("");
+    setMemLead(false);
+  };
+
+  const handleAddOrUpdateMember = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!selectedCode) return;
     const res = await fetch(`/api/chapters/${encodeURIComponent(selectedCode)}/members`, {
-      method: "POST",
+      method: editingMemberId ? "PATCH" : "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
+        ...(editingMemberId ? { id: editingMemberId } : {}),
         fullName: memName,
         roleTitle: memRole,
+        slug: memSlug || undefined,
+        ...(isCoreAdmin ? { userId: memUserId || null } : {}),
+        institution: memInstitution,
         bio: memBio,
         contact: memContact,
         isLead: memLead,
@@ -156,14 +198,12 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
     });
     const data = (await res.json().catch(() => ({}))) as { error?: string };
     if (!res.ok) {
-      onBanner({ kind: "err", text: data.error || "Failed to add member." });
+      onBanner({ kind: "err", text: data.error || "Failed to save member." });
       return;
     }
-    setMemName("");
-    setMemBio("");
-    setMemContact("");
-    setMemLead(false);
-    onBanner({ kind: "ok", text: `Added member to ${selectedCode.toUpperCase()}.` });
+    const wasEdit = Boolean(editingMemberId);
+    resetMemberForm();
+    onBanner({ kind: "ok", text: `${wasEdit ? "Updated" : "Added"} member in ${selectedCode.toUpperCase()}.` });
     await loadMembers(selectedCode);
     await loadChapters();
   };
@@ -180,12 +220,13 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
     }
   };
 
-  const handleCreateCms = async (e: React.SyntheticEvent<HTMLFormElement>) => {
+  const handleSaveCms = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
     const res = await fetch("/api/cms/content", {
-      method: "POST",
+      method: editingCmsId ? "PATCH" : "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
+        ...(editingCmsId ? { id: editingCmsId } : {}),
         kind: cmsKind,
         chapterCode: isCoreAdmin ? selectedCode || null : user.chapterCode,
         title: cmsTitle,
@@ -199,6 +240,7 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
       onBanner({ kind: "err", text: data.error || "Failed to save CMS item." });
       return;
     }
+    setEditingCmsId(null);
     setCmsTitle("");
     setCmsDateLabel("");
     setCmsSummary("");
@@ -333,20 +375,38 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
                             <div className="mono" style={{ fontSize: "0.76rem", color: "var(--rust)" }}>
                               {m.role_title} {m.is_lead ? "· LEAD" : ""}
                             </div>
+                            <div className="mono" style={{ fontSize: "0.73rem", color: "var(--ink-soft)" }}>
+                              {m.slug && (
+                                <a href={`/members/${encodeURIComponent(m.slug)}`} target="_blank" rel="noopener noreferrer">
+                                  /members/{m.slug}
+                                </a>
+                              )}
+                              {m.user_id ? " · user linked" : ""}
+                            </div>
                           </td>
                           <td style={{ fontSize: "0.85rem" }}>
+                            {m.institution && <div><em>{m.institution}</em></div>}
                             {m.contact && <div className="mono">{m.contact}</div>}
                             {m.bio}
                           </td>
                           <td>
                             {canEditSelected && (
-                              <button
-                                type="button"
-                                className="btn btn-ghost btn-sm"
-                                onClick={() => handleDeleteMember(m.id)}
-                              >
-                                Remove
-                              </button>
+                              <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap" }}>
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost btn-sm"
+                                  onClick={() => startEditMember(m)}
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost btn-sm"
+                                  onClick={() => handleDeleteMember(m.id)}
+                                >
+                                  Remove
+                                </button>
+                              </div>
                             )}
                           </td>
                         </tr>
@@ -357,8 +417,17 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
               </div>
 
               {canEditSelected && (
-                <form onSubmit={handleAddMember} className="card" style={{ background: "var(--stone)" }}>
-                  <h4 style={{ marginTop: 0 }}>Add Public Chapter Member</h4>
+                <form onSubmit={handleAddOrUpdateMember} className="card" style={{ background: "var(--stone)" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
+                    <h4 style={{ marginTop: 0 }}>
+                      {editingMemberId ? "Edit Chapter Member & Profile Link" : "Add Public Chapter Member"}
+                    </h4>
+                    {editingMemberId && (
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={resetMemberForm}>
+                        Cancel Edit
+                      </button>
+                    )}
+                  </div>
                   <div className="grid-2">
                     <div className="field">
                       <label htmlFor="mem-name">Full Name *</label>
@@ -378,8 +447,45 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
                       />
                     </div>
                   </div>
+                  <div className="grid-2">
+                    <div className="field">
+                      <label htmlFor="mem-slug">Personal Page Slug (auto if blank)</label>
+                      <input
+                        id="mem-slug"
+                        value={memSlug}
+                        onChange={(e) => setMemSlug(e.target.value)}
+                        placeholder="in-aarav-sharma"
+                      />
+                    </div>
+                    <div className="field">
+                      <label htmlFor="mem-inst">Institution</label>
+                      <input
+                        id="mem-inst"
+                        value={memInstitution}
+                        onChange={(e) => setMemInstitution(e.target.value)}
+                        placeholder="School or university"
+                      />
+                    </div>
+                  </div>
+                  {isCoreAdmin && (
+                    <div className="field">
+                      <label htmlFor="mem-uid">Correlated GeoHive User (self-edit owner)</label>
+                      <select
+                        id="mem-uid"
+                        value={memUserId}
+                        onChange={(e) => setMemUserId(e.target.value)}
+                      >
+                        <option value="">-- Unlinked --</option>
+                        {rosterUsers.map((u) => (
+                          <option key={u.id} value={u.id}>
+                            {u.display_name} ({u.email}) [{u.role}]
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
                   <div className="field">
-                    <label htmlFor="mem-contact">Public Contact / Link (optional)</label>
+                    <label htmlFor="mem-contact">Contact / Email (for correlation)</label>
                     <input
                       id="mem-contact"
                       value={memContact}
@@ -403,7 +509,7 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
                     Chapter Lead / Coordinator
                   </label>
                   <button type="submit" className="btn btn-primary btn-sm">
-                    Add Member
+                    {editingMemberId ? "Save Member Changes" : "Add Member"}
                   </button>
                 </form>
               )}
@@ -456,7 +562,26 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
                       <strong>{o.title}</strong>
                       <div style={{ fontSize: "0.82rem" }}>{o.summary}</div>
                     </td>
-                    <td className="mono">{o.chapter_code?.toUpperCase() || "GLOBAL"}</td>
+                    <td className="mono">
+                      {o.chapter_code?.toUpperCase() || "GLOBAL"}{" "}
+                      {(isCoreAdmin ||
+                        (user.chapterCode &&
+                          o.chapter_code?.toLowerCase() === user.chapterCode.toLowerCase())) && (
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => {
+                            setEditingCmsId(o.id);
+                            setCmsKind("outreach");
+                            setCmsTitle(o.title);
+                            setCmsDateLabel(o.date_label);
+                            setCmsSummary(o.summary);
+                          }}
+                        >
+                          Edit
+                        </button>
+                      )}
+                    </td>
                   </tr>
                 ))}
                 {pastEvents.map((p) => (
@@ -466,7 +591,24 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
                       <strong>{p.title}</strong>
                       <div style={{ fontSize: "0.82rem" }}>{p.summary}</div>
                     </td>
-                    <td className="mono">{p.year_label || "-"}</td>
+                    <td className="mono">
+                      {p.year_label || "-"}{" "}
+                      {isCoreAdmin && (
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => {
+                            setEditingCmsId(p.id);
+                            setCmsKind("past_event");
+                            setCmsTitle(p.title);
+                            setCmsDateLabel(p.year_label);
+                            setCmsSummary(p.summary);
+                          }}
+                        >
+                          Edit
+                        </button>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -474,8 +616,24 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
           </div>
         </div>
 
-        <form onSubmit={handleCreateCms} className="card">
-          <h3 style={{ marginTop: 0 }}>Add CMS Entry</h3>
+        <form onSubmit={handleSaveCms} className="card">
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
+            <h3 style={{ marginTop: 0 }}>{editingCmsId ? "Edit CMS Entry" : "Add CMS Entry"}</h3>
+            {editingCmsId && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => {
+                  setEditingCmsId(null);
+                  setCmsTitle("");
+                  setCmsDateLabel("");
+                  setCmsSummary("");
+                }}
+              >
+                Cancel
+              </button>
+            )}
+          </div>
           <div className="grid-2">
             <div className="field">
               <label htmlFor="cms-kind">Type</label>
@@ -516,10 +674,12 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
             />
           </div>
           <button type="submit" className="btn btn-primary btn-sm">
-            Save CMS Entry
+            {editingCmsId ? "Save Changes" : "Save CMS Entry"}
           </button>
         </form>
       </div>
+
+      {isCoreAdmin && <NormalPagesCmsPanel onBanner={onBanner} />}
     </div>
   );
 }

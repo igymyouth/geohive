@@ -32,6 +32,7 @@ describe("GeoHive Project Structure & Configs", () => {
     assert.ok(fs.existsSync(path.join(ROOT, "migrations", "0001_initial.sql")));
     assert.ok(fs.existsSync(path.join(ROOT, "migrations", "0002_seed_defaults.sql")));
     assert.ok(fs.existsSync(path.join(ROOT, "migrations", "0006_media_b2.sql")));
+    assert.ok(fs.existsSync(path.join(ROOT, "migrations", "0007_cms_pages_members.sql")));
   });
 
   it("produces built worker output in dist/", () => {
@@ -50,10 +51,11 @@ describe("GeoHive Core Libraries", () => {
   let tlmLib;
   let githubLib;
   let b2Lib;
+  let membersLib;
 
   before(async () => {
     fs.mkdirSync(TMP_TEST_OUT, { recursive: true });
-    [rbac, tickets, emailLib, validation, firestore, firebaseJwt, icsLib, tlmLib, githubLib, b2Lib] = await Promise.all([
+    [rbac, tickets, emailLib, validation, firestore, firebaseJwt, icsLib, tlmLib, githubLib, b2Lib, membersLib] = await Promise.all([
       loadTsModule("src/lib/rbac.ts"),
       loadTsModule("src/lib/tickets.ts"),
       loadTsModule("src/lib/email.ts"),
@@ -64,6 +66,7 @@ describe("GeoHive Core Libraries", () => {
       loadTsModule("src/lib/tlm.ts"),
       loadTsModule("src/lib/github.ts"),
       loadTsModule("src/lib/b2.ts"),
+      loadTsModule("src/lib/members.ts"),
     ]);
   });
 
@@ -485,5 +488,24 @@ describe("GeoHive Core Libraries", () => {
     assert.equal(parsedUrl.searchParams.get("X-Amz-Algorithm"), "AWS4-HMAC-SHA256");
     assert.equal(parsedUrl.searchParams.get("X-Amz-Expires"), "300");
     assert.match(parsedUrl.searchParams.get("X-Amz-Signature") || "", /^[0-9a-f]{64}$/);
+  });
+
+  it("generates unique correlated member slugs/IDs and validates safe profile links", () => {
+    const takenSlugs = new Set();
+    const takenIds = new Set();
+    const s1 = membersLib.buildUniqueMemberSlug("in", "Aarav Sharma", takenSlugs);
+    const s2 = membersLib.buildUniqueMemberSlug("in", "Aarav Sharma", takenSlugs);
+    assert.equal(s1, "in-aarav-sharma");
+    assert.equal(s2, "in-aarav-sharma-2");
+
+    const id1 = membersLib.buildDeterministicMemberId(s1, takenIds);
+    const id2 = membersLib.buildDeterministicMemberId(s1, takenIds);
+    assert.equal(id1, "mem_in-aarav-sharma");
+    assert.equal(id2, "mem_in-aarav-sharma_2");
+
+    assert.equal(membersLib.validateMemberLinks({ website: "javascript:alert(1)" }).ok, false);
+    const okLinks = membersLib.validateMemberLinks({ orcid: "https://orcid.org/0000-0001-2345-6789" });
+    assert.equal(okLinks.ok, true);
+    assert.equal(membersLib.sanitizePublicUrl("/api/media/public/in/photo.webp", true), "/api/media/public/in/photo.webp");
   });
 });

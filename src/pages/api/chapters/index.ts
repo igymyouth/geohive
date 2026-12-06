@@ -3,25 +3,12 @@ import { getRuntimeEnv } from "../../../lib/cf-env";
 import { getSessionUser } from "../../../lib/session";
 import { canManageEvent, isCoreAdmin } from "../../../lib/rbac";
 import { normalizeChapterCode } from "../../../lib/validation";
-import { fetchFirestoreCollection } from "../../../lib/firestore";
+import { verifyRunnerSecret } from "../../../lib/github";
+import { syncChaptersFromFirestore } from "../../../lib/chapters-sync";
 import { writeAuditLog } from "../../../lib/audit";
 import type { ChapterRecord } from "../../../lib/types";
 
 export const prerender = false;
-
-function flagToIso2(flag: string | undefined): string | null {
-  if (!flag) return null;
-  const chars = Array.from(flag.trim());
-  if (chars.length < 2) return null;
-  const c1 = chars[0].codePointAt(0) ?? 0;
-  const c2 = chars[1].codePointAt(0) ?? 0;
-  if (c1 >= 0x1f1e6 && c1 <= 0x1f1ff && c2 >= 0x1f1e6 && c2 <= 0x1f1ff) {
-    return (
-      String.fromCharCode(65 + (c1 - 0x1f1e6)) + String.fromCharCode(65 + (c2 - 0x1f1e6))
-    ).toLowerCase();
-  }
-  return null;
-}
 
 export const GET: APIRoute = async ({ request }) => {
   const env = await getRuntimeEnv();
@@ -40,14 +27,17 @@ export const GET: APIRoute = async ({ request }) => {
 
 export const POST: APIRoute = async ({ request, url }) => {
   const env = await getRuntimeEnv();
-  const user = await getSessionUser(request, env);
-  if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
-  if (!isCoreAdmin(user)) {
+  const isImportAction = url.searchParams.get("action") === "import_firestore";
+  const isRunner = isImportAction ? await verifyRunnerSecret(request, env) : false;
+  const user = isRunner ? null : await getSessionUser(request, env);
+
+  if (!isRunner && !user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  if (!isRunner && !isCoreAdmin(user)) {
     return Response.json({ error: "Forbidden: Core Admin required." }, { status: 403 });
   }
 
-  // One-time import from igymweb Firestore Chapters collection
-  if (url.searchParams.get("action") === "import_firestore") {
+  // Sync from igymweb Firestore Chapters collection into GeoHive D1
+  if (isImportAction) {
     const saRaw = env.FIREBASE_SERVICE_ACCOUNT?.trim();
     if (!saRaw) {
       return Response.json(
@@ -56,85 +46,30 @@ export const POST: APIRoute = async ({ request, url }) => {
       );
     }
 
-    const docs = await fetchFirestoreCollection(saRaw, "Chapters");
-    let chaptersImported = 0;
-    let membersImported = 0;
-
-    for (const doc of docs) {
-      const data = doc.data || {};
-      const code =
-        normalizeChapterCode(typeof data.code === "string" ? data.code : null) ||
-        flagToIso2(typeof data.flag === "string" ? data.flag : undefined);
-      const name = typeof data.name === "string" ? data.name.trim() : doc.id;
-      if (!code || !name) continue;
-
-      await env.DB.prepare(
-        `INSERT INTO chapters (code, name, flag, lat, lng, published, updated_by)
-         VALUES (?1, ?2, ?3, ?4, ?5, 1, ?6)
-         ON CONFLICT(code) DO UPDATE SET
-           name = excluded.name,
-           flag = excluded.flag,
-           lat = excluded.lat,
-           lng = excluded.lng,
-           updated_by = excluded.updated_by,
-           updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
-      )
-        .bind(
-          code,
-          name,
-          typeof data.flag === "string" ? data.flag : "",
-          typeof data.lat === "number" ? data.lat : null,
-          typeof data.lng === "number" ? data.lng : null,
-          user.id,
-        )
-        .run();
-      chaptersImported += 1;
-
-      const rawMembers = Array.isArray(data.memberList) ? data.memberList : [];
-      for (let i = 0; i < rawMembers.length; i++) {
-        const m = rawMembers[i];
-        const fullName =
-          typeof m === "string"
-            ? m.trim()
-            : m && typeof m === "object" && "name" in m
-              ? String((m as { name: unknown }).name || "").trim()
-              : "";
-        if (!fullName) continue;
-        const bio =
-          m && typeof m === "object" && "bio" in m
-            ? String((m as { bio?: unknown }).bio || "").trim()
-            : "";
-
-        const existing = await env.DB.prepare(
-          "SELECT id FROM chapter_members WHERE chapter_code = ?1 AND full_name = ?2",
-        )
-          .bind(code, fullName)
-          .first<{ id: string }>();
-
-        if (!existing) {
-          const mid = `mem_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
-          await env.DB.prepare(
-            `INSERT INTO chapter_members (id, chapter_code, full_name, role_title, bio, sort_order, published, updated_by)
-             VALUES (?1, ?2, ?3, 'Youth Leader', ?4, ?5, 1, ?6)`,
-          )
-            .bind(mid, code, fullName, bio, i, user.id)
-            .run();
-          membersImported += 1;
-        }
-      }
-    }
+    const summary = await syncChaptersFromFirestore({
+      db: env.DB,
+      serviceAccountJson: saRaw,
+      actorUserId: user?.id ?? null,
+    });
 
     await writeAuditLog(env, {
-      actorId: user.id,
-      actorEmail: user.email,
+      actorId: user?.id ?? null,
+      actorEmail: user?.email ?? "runner@geohive",
       action: "chapters.imported_firestore",
       targetType: "chapter",
       targetId: "bulk",
-      metadata: { chaptersImported, membersImported },
+      metadata: summary,
     });
 
-    return Response.json({ ok: true, chaptersImported, membersImported });
+    return Response.json({
+      ok: true,
+      ...summary,
+      // Backward-compatible summary key
+      membersImported: summary.membersCreated,
+    });
   }
+
+  if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
 
   const body = (await request.json().catch(() => ({}))) as {
     code?: string;

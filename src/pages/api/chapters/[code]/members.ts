@@ -1,8 +1,15 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../../lib/cf-env";
 import { getSessionUser } from "../../../../lib/session";
-import { canManageEvent } from "../../../../lib/rbac";
-import { normalizeChapterCode } from "../../../../lib/validation";
+import { canManageEvent, isCoreAdmin } from "../../../../lib/rbac";
+import { normalizeChapterCode, normalizeSlug } from "../../../../lib/validation";
+import {
+  buildDeterministicMemberId,
+  buildUniqueMemberSlug,
+  findMatchingUserIdForMember,
+  sanitizePublicUrl,
+  validateMemberLinks,
+} from "../../../../lib/members";
 import { writeAuditLog } from "../../../../lib/audit";
 import type { ChapterMemberRecord } from "../../../../lib/types";
 
@@ -41,6 +48,13 @@ export const POST: APIRoute = async ({ params, request }) => {
     roleTitle?: string;
     bio?: string;
     contact?: string;
+    slug?: string;
+    userId?: string | null;
+    institution?: string;
+    photoUrl?: string;
+    bioMd?: string;
+    researchInterests?: string;
+    linksJson?: unknown;
     isLead?: boolean;
     published?: boolean;
     sortOrder?: number;
@@ -51,10 +65,50 @@ export const POST: APIRoute = async ({ params, request }) => {
     return Response.json({ error: "Member full name must be 2–120 characters." }, { status: 400 });
   }
 
-  const id = `mem_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
+  const linksCheck = validateMemberLinks(body.linksJson ?? "{}");
+  if (!linksCheck.ok) {
+    return Response.json({ error: linksCheck.error }, { status: 400 });
+  }
+
+  const existingRows = await env.DB.prepare("SELECT id, slug FROM chapter_members").all<{
+    id: string;
+    slug: string | null;
+  }>();
+  const takenIds = new Set((existingRows.results ?? []).map((r) => r.id));
+  const takenSlugs = new Set((existingRows.results ?? []).map((r) => (r.slug || "").trim()).filter(Boolean));
+
+  const slug = body.slug?.trim()
+    ? normalizeSlug(body.slug)
+    : buildUniqueMemberSlug(code, fullName, takenSlugs);
+  if (!slug || slug.length < 2) {
+    return Response.json({ error: "Valid profile slug required." }, { status: 400 });
+  }
+  if (body.slug?.trim() && takenSlugs.has(slug)) {
+    return Response.json({ error: `Member slug "${slug}" is already taken.` }, { status: 409 });
+  }
+
+  let correlatedUserId =
+    body.userId && isCoreAdmin(user)
+      ? body.userId.trim() || null
+      : await findMatchingUserIdForMember(env.DB, {
+          contact: body.contact,
+          fullName,
+          chapterCode: code,
+        });
+  if (correlatedUserId) {
+    const validUser = await env.DB.prepare("SELECT id FROM users WHERE id = ?1")
+      .bind(correlatedUserId)
+      .first<{ id: string }>();
+    if (!validUser) correlatedUserId = null;
+  }
+
+  const id = buildDeterministicMemberId(slug, takenIds);
   await env.DB.prepare(
-    `INSERT INTO chapter_members (id, chapter_code, full_name, role_title, bio, contact, is_lead, published, sort_order, updated_by)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)`,
+    `INSERT INTO chapter_members (
+       id, chapter_code, full_name, role_title, bio, contact, slug, user_id,
+       institution, photo_url, bio_md, research_interests, links_json,
+       is_lead, published, sort_order, updated_by
+     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)`,
   )
     .bind(
       id,
@@ -63,6 +117,13 @@ export const POST: APIRoute = async ({ params, request }) => {
       (body.roleTitle || "Youth Leader").trim().slice(0, 80),
       (body.bio || "").trim().slice(0, 1000),
       (body.contact || "").trim().slice(0, 160),
+      slug,
+      correlatedUserId,
+      (body.institution || "").trim().slice(0, 160),
+      sanitizePublicUrl(body.photoUrl, true),
+      (body.bioMd || "").trim().slice(0, 12000),
+      (body.researchInterests || "").trim().slice(0, 300),
+      linksCheck.json,
       body.isLead ? 1 : 0,
       body.published === false ? 0 : 1,
       typeof body.sortOrder === "number" ? Math.floor(body.sortOrder) : 0,
@@ -102,6 +163,13 @@ export const PATCH: APIRoute = async ({ params, request }) => {
     roleTitle?: string;
     bio?: string;
     contact?: string;
+    slug?: string;
+    userId?: string | null;
+    institution?: string;
+    photoUrl?: string;
+    bioMd?: string;
+    researchInterests?: string;
+    linksJson?: unknown;
     isLead?: boolean;
     published?: boolean;
   };
@@ -114,17 +182,59 @@ export const PATCH: APIRoute = async ({ params, request }) => {
     .first<ChapterMemberRecord>();
   if (!existing) return Response.json({ error: "Member not found." }, { status: 404 });
 
+  let nextSlug = existing.slug;
+  if (body.slug !== undefined) {
+    const normalized = normalizeSlug(body.slug);
+    if (!normalized || normalized.length < 2) {
+      return Response.json({ error: "Valid slug must be at least 2 characters." }, { status: 400 });
+    }
+    const dupe = await env.DB.prepare("SELECT id FROM chapter_members WHERE slug = ?1 AND id != ?2")
+      .bind(normalized, existing.id)
+      .first<{ id: string }>();
+    if (dupe) return Response.json({ error: `Member slug "${normalized}" already exists.` }, { status: 409 });
+    nextSlug = normalized;
+  }
+
+  let nextLinksJson = existing.links_json;
+  if (body.linksJson !== undefined) {
+    const check = validateMemberLinks(body.linksJson);
+    if (!check.ok) return Response.json({ error: check.error }, { status: 400 });
+    nextLinksJson = check.json;
+  }
+
+  let nextUserId = existing.user_id;
+  if (body.userId !== undefined && isCoreAdmin(user)) {
+    const candidate = body.userId ? body.userId.trim() : null;
+    if (candidate) {
+      const existsUser = await env.DB.prepare("SELECT id FROM users WHERE id = ?1")
+        .bind(candidate)
+        .first<{ id: string }>();
+      if (!existsUser) return Response.json({ error: "Referenced GeoHive user does not exist." }, { status: 400 });
+    }
+    nextUserId = candidate;
+  }
+
   await env.DB.prepare(
     `UPDATE chapter_members
-     SET full_name = ?1, role_title = ?2, bio = ?3, contact = ?4, is_lead = ?5, published = ?6,
-         updated_by = ?7, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-     WHERE id = ?8`,
+     SET full_name = ?1, role_title = ?2, bio = ?3, contact = ?4,
+         slug = ?5, user_id = ?6, institution = ?7, photo_url = ?8,
+         bio_md = ?9, research_interests = ?10, links_json = ?11,
+         is_lead = ?12, published = ?13,
+         updated_by = ?14, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+     WHERE id = ?15`,
   )
     .bind(
       body.fullName !== undefined ? body.fullName.trim() : existing.full_name,
       body.roleTitle !== undefined ? body.roleTitle.trim().slice(0, 80) : existing.role_title,
       body.bio !== undefined ? body.bio.trim().slice(0, 1000) : existing.bio,
       body.contact !== undefined ? body.contact.trim().slice(0, 160) : existing.contact,
+      nextSlug,
+      nextUserId,
+      body.institution !== undefined ? body.institution.trim().slice(0, 160) : existing.institution,
+      body.photoUrl !== undefined ? sanitizePublicUrl(body.photoUrl, true) : existing.photo_url,
+      body.bioMd !== undefined ? body.bioMd.trim().slice(0, 12000) : existing.bio_md,
+      body.researchInterests !== undefined ? body.researchInterests.trim().slice(0, 300) : existing.research_interests,
+      nextLinksJson,
       body.isLead !== undefined ? (body.isLead ? 1 : 0) : existing.is_lead,
       body.published !== undefined ? (body.published ? 1 : 0) : existing.published,
       user.id,

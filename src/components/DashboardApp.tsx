@@ -5,6 +5,7 @@ import ChaptersPanel from "./ChaptersPanel";
 import TlmManagerPanel from "./TlmManagerPanel";
 import ApplicationsBridgePanel from "./ApplicationsBridgePanel";
 import MediaLibraryPanel from "./MediaLibraryPanel";
+import MemberProfilePanel from "./MemberProfilePanel";
 import type {
   CmsConfigRecord,
   DbUser,
@@ -20,7 +21,7 @@ interface Props {
   initialUser: SessionUser;
 }
 
-type TabKey = "events" | "chapters" | "tlm" | "media" | "configs" | "deploys" | "users" | "igymweb";
+type TabKey = "events" | "chapters" | "tlm" | "media" | "profile" | "configs" | "deploys" | "users" | "igymweb";
 
 export default function DashboardApp({ initialUser }: Props) {
   const isCoreAdmin = initialUser.role === "core_admin";
@@ -477,6 +478,7 @@ export default function DashboardApp({ initialUser }: Props) {
             ["deploys", "Attested Deploys"],
             ...(isCoreAdmin ? ([["users", "RBAC Roster"]] as Array<[TabKey, string]>) : []),
             ...(canManageAnyEvent ? ([["igymweb", "Applications & Audit"]] as Array<[TabKey, string]>) : []),
+            ["profile", "My Personal Page"],
           ] as Array<[TabKey, string]>
         ).map(([key, label]) => (
           <button
@@ -1233,6 +1235,10 @@ export default function DashboardApp({ initialUser }: Props) {
 
       {tab === "igymweb" && canManageAnyEvent && (
         <ApplicationsBridgePanel user={initialUser} onBanner={setBanner} />
+      )}
+
+      {tab === "profile" && (
+        <MemberProfilePanel user={initialUser} onBanner={setBanner} />
       )}
     </div>
   );

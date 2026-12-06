@@ -368,5 +368,96 @@ describe("GeoHive Built Worker + D1 Integration", () => {
       { headers: { cookie: adminCookie } },
     );
     assert.equal(adminDownload.status, 503);
+
+    // 6. Normal Pages CMS + outreach PATCH editing
+    const coordPageDeny = await worker.fetch("http://geohive.local/api/cms/pages", {
+      method: "PUT",
+      headers: { "content-type": "application/json", cookie: coordCookie },
+      body: JSON.stringify({ slug: "about", title: "Denied" }),
+    });
+    assert.equal(coordPageDeny.status, 403);
+
+    const createPage = await worker.fetch("http://geohive.local/api/cms/pages", {
+      method: "PUT",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({
+        slug: "about",
+        title: "About I-GYM",
+        summary: "Global youth geoscience community.",
+        bodyMd: "## Mission\nConnecting student chapters worldwide.",
+        published: true,
+      }),
+    });
+    assert.equal(createPage.status, 201);
+
+    const publicPage = await worker.fetch("http://geohive.local/api/public/pages?slug=about");
+    assert.equal(publicPage.status, 200);
+    const publicPageJson = await publicPage.json();
+    assert.equal(publicPageJson.page.title, "About I-GYM");
+
+    const outreachCreate = await worker.fetch("http://geohive.local/api/cms/content", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: coordCookie },
+      body: JSON.stringify({
+        kind: "outreach",
+        chapterCode: "in",
+        title: "Campus Rock Workshop",
+        summary: "Draft summary",
+      }),
+    });
+    assert.equal(outreachCreate.status, 201);
+    const outreachCreateJson = await outreachCreate.json();
+
+    const outreachPatch = await worker.fetch("http://geohive.local/api/cms/content", {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: coordCookie },
+      body: JSON.stringify({
+        kind: "outreach",
+        id: outreachCreateJson.id,
+        title: "Campus Rock & Mineral Workshop",
+      }),
+    });
+    assert.equal(outreachPatch.status, 200);
+
+    // 7. Correlated member personal profile + self-edit + public personal page
+    const linkedMemberCreate = await worker.fetch("http://geohive.local/api/chapters/in/members", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({
+        fullName: "India Lead",
+        contact: "coord-in@i-gymyouth.org",
+        roleTitle: "Chapter Coordinator",
+      }),
+    });
+    assert.equal(linkedMemberCreate.status, 201);
+    const linkedMemberJson = await linkedMemberCreate.json();
+    assert.equal(linkedMemberJson.member.user_id, "usr_coord_in");
+    assert.equal(linkedMemberJson.member.slug, "in-india-lead");
+
+    const selfUpdate = await worker.fetch("http://geohive.local/api/members/me", {
+      method: "PUT",
+      headers: { "content-type": "application/json", cookie: coordCookie },
+      body: JSON.stringify({
+        institution: "IISc Bengaluru",
+        researchInterests: "Tectonics & Paleoclimate",
+        linksJson: { github: "https://github.com/igymyouth" },
+      }),
+    });
+    assert.equal(selfUpdate.status, 200);
+    const selfJson = await selfUpdate.json();
+    assert.equal(selfJson.profile.institution, "IISc Bengaluru");
+
+    const pubMemberApi = await worker.fetch("http://geohive.local/api/public/members?slug=in-india-lead");
+    assert.equal(pubMemberApi.status, 200);
+    const pubMemberJson = await pubMemberApi.json();
+    assert.equal(pubMemberJson.member.institution, "IISc Bengaluru");
+    assert.equal("contact" in pubMemberJson.member, false);
+    assert.equal("user_id" in pubMemberJson.member, false);
+
+    const personalHtmlRes = await worker.fetch("http://geohive.local/members/in-india-lead");
+    assert.equal(personalHtmlRes.status, 200);
+    const personalHtml = await personalHtmlRes.text();
+    assert.ok(personalHtml.includes("IISc Bengaluru"));
+    assert.ok(personalHtml.includes("Tectonics &amp; Paleoclimate"));
   });
 });

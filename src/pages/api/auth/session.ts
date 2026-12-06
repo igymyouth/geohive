@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../lib/cf-env";
 import { authenticateWithFirebaseToken, buildSessionCookieHeader } from "../../../lib/session";
+import { correlateUserWithChapterMembers } from "../../../lib/members";
 import { writeAuditLog } from "../../../lib/audit";
 
 export const prerender = false;
@@ -15,6 +16,7 @@ export const POST: APIRoute = async ({ request, url }) => {
 
     const env = await getRuntimeEnv();
     const { user, cookieValue } = await authenticateWithFirebaseToken(env, idToken);
+    await correlateUserWithChapterMembers(env.DB, user).catch(() => null);
 
     await writeAuditLog(env, {
       actorId: user.id,
