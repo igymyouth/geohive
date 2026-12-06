@@ -20,17 +20,18 @@
 ## Milestone 1 — Local Bring-Up, Secrets & Cloudflare Provisioning
 - [x] Configure `.dev.vars` (`BOOTSTRAP_ADMIN_EMAILS=igymyouth@gmail.com`) and verify Google Sign-In `/login` -> `/dashboard` (`core_admin`) locally under `npm run dev`.
 - [x] Smoke-test `/api/health`, `/api/public/events`, `/events/<slug>`, `POST /api/events/<slug>/register`, and `/events/<slug>/pass` locally under `npm run dev`.
-- [ ] Finalize `.secrets.prod.json` values for production.
+- [x] Finalize `.secrets.prod.json` values for production.
 - [x] Provision remote D1 database (`geohive-db`, ID `0483e273-9cb1-407c-9936-0afee76d10d0` in APAC), update [wrangler.jsonc](wrangler.jsonc), and apply `npm run db:migrate:remote`.
 - [x] Switched GeoHive Auth to dedicated `igym-geohive` Firebase project in [firebase-client.ts](src/lib/firebase-client.ts), [firebase-jwt.ts](src/lib/firebase-jwt.ts), and [wrangler.jsonc](wrangler.jsonc) (`FIREBASE_AUTH_PROJECT_ID`).
 - [x] Enabled Google Sign-In and `Email/Password` fallback on `igym-geohive` Firebase Console; `geohive.i-gymyouth.org` & `geohive.geohive.workers.dev` added to **Authorized domains**.
-- [ ] Create Cloudflare Turnstile widget for `geohive.i-gymyouth.org` and set `PUBLIC_TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY`.
-- [ ] Configure email providers & DNS:
-  - [ ] Switch GCP OAuth consent screen (`igym-geohive`) to **In production**, generate `GMAIL_REFRESH_TOKEN` (`gmail.send` scope as `igymyouth@gmail.com`) via OAuth Playground, set `GMAIL_CLIENT_ID`/`GMAIL_CLIENT_SECRET`/`GMAIL_REFRESH_TOKEN`, and then remove `https://developers.google.com/oauthplayground` from Authorized redirect URIs.
-  - [ ] Add DKIM / SPF / DMARC TXT records for `i-gymyouth.org` in Cloudflare DNS, verify `geohive@i-gymyouth.org` as sender in Brevo/Resend, and configure `BREVO_API_KEY` + `RESEND_API_KEY`.
-  - [x] Standardize outgoing sender to `geohive@i-gymyouth.org` with `[GeoHive · <Category>]` subject tags (`Events`, `Events Broadcast`, `Applications`, `TLM`, `Transactional`, `Keepalive`).
+- [x] Create Cloudflare Turnstile widget for `geohive.i-gymyouth.org` and set `PUBLIC_TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY`.
+- [x] Configure email providers & DNS:
+  - [x] Switch GCP OAuth consent screen (`igym-geohive`) to **In production**, generate `GMAIL_REFRESH_TOKEN` (`gmail.send` scope as `igymyouth@gmail.com`) via OAuth Playground, set `GMAIL_CLIENT_ID`/`GMAIL_CLIENT_SECRET`/`GMAIL_REFRESH_TOKEN`, and then remove `https://developers.google.com/oauthplayground` from Authorized redirect URIs.
+  - [x] Add DKIM / SPF / DMARC TXT records for `i-gymyouth.org` in Cloudflare DNS (`resend._domainkey`, `send`, `rsend`, plus existing `brevo1._domainkey`, `brevo2._domainkey`, `spf.brevo.com`) and configure `BREVO_API_KEY` + `RESEND_API_KEY`. *(Confirm `geohive@i-gymyouth.org` sender in Brevo -> Senders, domains, IPs -> Senders if not already listed.)*
+  - [x] Standardize outgoing sender to `geohive@i-gymyouth.org` (`EMAIL_PROVIDER=brevo` default: Brevo -> Resend -> Gmail) with `[GeoHive · <Category>]` subject tags (`Events`, `Events Broadcast`, `Applications`, `TLM`, `Transactional`, `Keepalive`).
   - [x] Added scheduled multi-provider keepalive (`POST /api/email/keepalive` + [.github/workflows/email-keepalive.yml](.github/workflows/email-keepalive.yml), 1st & 15th monthly cron) to ping Gmail, Brevo, and Resend to `igymyouth@gmail.com` and prevent idle API key expiration.
-- [x] Deployed `geohive` Worker (`https://geohive.geohive.workers.dev`) and pushed initial production secrets (`BOOTSTRAP_ADMIN_EMAILS`, `TICKET_SIGNING_SECRET`); still remaining in `.secrets.prod.json`: Turnstile, `GITHUB_TOKEN`, `FIREBASE_SERVICE_ACCOUNT`, and email keys (`secrets:push` after filling).
+- [x] Pushed all 12 production secrets via `npm run secrets:push` (`BOOTSTRAP_ADMIN_EMAILS`, `TICKET_SIGNING_SECRET`, `PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`, `GITHUB_TOKEN`, `FIREBASE_SERVICE_ACCOUNT`, `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN`, `BREVO_API_KEY`, `RESEND_API_KEY`, `DEPLOY_CALLBACK_SECRET`).
+- [ ] **Cloudflare Zone WAF / Bot Fight Mode:** Live GitHub Action `curl` to `https://geohive.i-gymyouth.org/api/email/keepalive` hit Cloudflare `403 Just a moment...` managed challenge — disable Bot Fight Mode on `i-gymyouth.org` (Free plan Bot Fight Mode blocks GitHub Actions runners from calling `/api/email/keepalive`, `/api/igymweb/notify-new`, and Milestone 4 `/api/deploy/*`).
 - [x] Added GitHub Actions CI/deploy workflow ([ci-deploy.yml](.github/workflows/ci-deploy.yml)) for `geohive`.
 - [x] Initialized Git repo (`main`), bound custom domain `geohive.i-gymyouth.org` (live `/api/health` and `/api/public/events` verified `200 OK`), and added `geohive.i-gymyouth.org` & `geohive.geohive.workers.dev` to `igym-geohive` Firebase Auth **Authorized domains**.
 - [x] Added `origin` remote (`igymyouth/geohive`), configured `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` repository secrets, and pushed `main` to trigger [ci-deploy.yml](.github/workflows/ci-deploy.yml).
