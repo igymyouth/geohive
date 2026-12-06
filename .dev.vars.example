@@ -1,0 +1,39 @@
+# Local Cloudflare Worker / Astro runtime secrets (copy to .dev.vars; never commit .dev.vars)
+# Public Turnstile test key (always passes): 1x00000000000000000000AA
+# Public Turnstile test secret (always passes): 1x0000000000000000000000000000000AA
+PUBLIC_TURNSTILE_SITE_KEY=1x00000000000000000000AA
+TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
+
+# Comma-separated emails automatically granted core_admin on first verified sign-in
+BOOTSTRAP_ADMIN_EMAILS=
+
+# HMAC secret for signing event ticket/pass links & session state (generate >=32 random bytes)
+TICKET_SIGNING_SECRET=dev-only-change-me-32-chars-minimum-secret
+
+# Emailer configuration: gmail | brevo | resend | auto (default: auto)
+EMAIL_PROVIDER=auto
+EMAIL_FROM_NAME=I-GYM GeoHive
+EMAIL_FROM_ADDRESS=events@i-gymyouth.org
+EMAIL_REPLY_TO=igymyouth@gmail.com
+
+# 1. Gmail API OAuth2 (igymyouth@gmail.com, OAuth Consent Screen set to "In production")
+GMAIL_CLIENT_ID=
+GMAIL_CLIENT_SECRET=
+GMAIL_REFRESH_TOKEN=
+GMAIL_SENDER_ADDRESS=igymyouth@gmail.com
+
+# 2. Brevo (300 emails/day free)
+BREVO_API_KEY=
+
+# 3. Resend (100 emails/day, 3,000/mo free)
+RESEND_API_KEY=
+
+# GitHub Dispatch API Wrapper (for attested IGYM Bot builds on igymyouth/igymweb)
+GITHUB_OWNER=igymyouth
+GITHUB_REPO=igymweb
+GITHUB_DEFAULT_BRANCH=master
+GITHUB_DEPLOY_WORKFLOW=sheet-sync-deploy.yml
+GITHUB_TOKEN=
+
+# Optional GCP Service Account JSON (for reading igymweb Firestore Chapters & Applications)
+FIREBASE_SERVICE_ACCOUNT=

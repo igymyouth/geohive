@@ -1,0 +1,170 @@
+---
+import Layout from "../layouts/Layout.astro";
+import { getRuntimeEnv } from "../lib/cf-env";
+import { getSessionUser } from "../lib/session";
+import { formatEventDateRange } from "../lib/validation";
+import type { EventRecord } from "../lib/types";
+
+export const prerender = false;
+
+const env = await getRuntimeEnv();
+const user = await getSessionUser(Astro.request, env);
+
+let upcomingEvents: EventRecord[] = [];
+let dbError = "";
+try {
+  const res = await env.DB.prepare(
+    `SELECT * FROM events
+     WHERE published = 1 AND starts_at >= ?1
+     ORDER BY starts_at ASC
+     LIMIT 3`,
+  )
+    .bind(new Date().toISOString())
+    .all<EventRecord>();
+  upcomingEvents = res.results ?? [];
+} catch (err) {
+  dbError = err instanceof Error ? err.message : "Database unavailable";
+}
+---
+
+<Layout title="Operations & Event Hub" user={user}>
+  <section class="intro">
+    <div class="container">
+      <span class="eyebrow">I-GYM GeoHive · Operations &amp; Events</span>
+      <h1>One central hub for I-GYM chapters, events, and deployments.</h1>
+      <p>
+        Manage chapter schedules and participant registrations, coordinate regional outreach,
+        triage incoming member applications, and trigger user-attested builds for
+        <a href="https://i-gymyouth.org" target="_blank" rel="noopener noreferrer">i-gymyouth.org</a>.
+      </p>
+      <div class="hero-actions">
+        <a href="/events" class="btn btn-primary">Browse Events &amp; Register</a>
+        <a href={user ? "/dashboard" : "/login"} class="btn btn-ghost">
+          {user ? "Open Control Centre" : "Coordinator Sign In"}
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <section class="section-pad">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">Live Schedule</span>
+          <h2>Upcoming Events</h2>
+        </div>
+        <a href="/events" class="btn btn-ghost btn-sm">View all events &rarr;</a>
+      </div>
+
+      {dbError ? (
+        <div class="notice notice--err">
+          Database notice: {dbError}. Run <code>npm run db:migrate:local</code> to initialize local D1 tables.
+        </div>
+      ) : upcomingEvents.length === 0 ? (
+        <div class="card">
+          <p style="margin: 0;">No upcoming public events are scheduled right now. Check back soon or create one in the Control Centre.</p>
+        </div>
+      ) : (
+        <div class="grid-3">
+          {upcomingEvents.map((ev) => (
+            <article class="card event-card">
+              <div class="event-meta">
+                <span class="tag">{ev.event_type}</span>
+                {ev.chapter_code && <span class="tag">{ev.chapter_code.toUpperCase()}</span>}
+              </div>
+              <h3>{ev.title}</h3>
+              <p class="mono event-when">{formatEventDateRange(ev.starts_at, ev.ends_at, ev.timezone)}</p>
+              <p>{ev.summary || "Details available on the event page."}</p>
+              <div class="event-foot">
+                <span class="mono" style="font-size: 0.8rem; color: var(--ink-soft);">
+                  {ev.capacity ? `${ev.registered_count}/${ev.capacity} spots` : `${ev.registered_count} registered`}
+                </span>
+                <a href={`/events/${ev.slug}`} class="btn btn-primary btn-sm">Details &amp; Register</a>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+    </div>
+  </section>
+
+  <hr class="sheet-rule" />
+
+  <section class="section-pad">
+    <div class="container grid-3">
+      <div class="card">
+        <span class="eyebrow">Centralized Events</span>
+        <h4>Live Schedule &amp; Registration</h4>
+        <p>
+          Backed by Cloudflare D1 with atomic capacity limits, waitlist fallback, Cloudflare Turnstile protection,
+          and multi-provider email confirmations (Gmail API, Brevo, Resend).
+        </p>
+      </div>
+      <div class="card">
+        <span class="eyebrow">Hybrid RBAC</span>
+        <h4>Core Team &amp; Chapters</h4>
+        <p>
+          Google Sign-In with verified email fallback. Core Admins manage global configs and rosters;
+          Chapter Coordinators manage events scoped to their ISO-2 chapter.
+        </p>
+      </div>
+      <div class="card">
+        <span class="eyebrow">Attested Deploys</span>
+        <h4>Bot Runner, User Credit</h4>
+        <p>
+          Every rebuild of <code>igymyouth/igymweb</code> runs on GitHub Actions as IGYM Bot while
+          recording the initiating coordinator in D1 and commit metadata.
+        </p>
+      </div>
+    </div>
+  </section>
+</Layout>
+
+<style>
+  .hero-actions {
+    display: flex;
+    gap: 0.9rem;
+    flex-wrap: wrap;
+    margin-top: 1.5rem;
+  }
+  .section-pad {
+    padding-block: clamp(2.5rem, 5vw, 3.75rem);
+  }
+  .section-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+    margin-bottom: 1.5rem;
+  }
+  .section-head h2 { margin-bottom: 0; }
+  .event-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+  .event-meta {
+    display: flex;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+  }
+  .event-card h3 {
+    font-size: 1.35rem;
+    margin: 0.25rem 0;
+  }
+  .event-when {
+    font-size: 0.8rem;
+    color: var(--rust);
+    margin: 0;
+  }
+  .event-foot {
+    margin-top: auto;
+    padding-top: 0.85rem;
+    border-top: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+</style>

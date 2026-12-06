@@ -1,0 +1,31 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "geohive",
+  "main": "@astrojs/cloudflare/entrypoints/server",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "binding": "ASSETS",
+    "directory": "./dist"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "geohive-db",
+      "database_id": "0483e273-9cb1-407c-9936-0afee76d10d0",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    "EMAIL_PROVIDER": "auto",
+    "FIREBASE_AUTH_PROJECT_ID": "igym-geohive",
+    "EMAIL_FROM_NAME": "I-GYM GeoHive",
+    "EMAIL_FROM_ADDRESS": "events@i-gymyouth.org",
+    "EMAIL_REPLY_TO": "igymyouth@gmail.com",
+    "GMAIL_SENDER_ADDRESS": "igymyouth@gmail.com",
+    "GITHUB_OWNER": "igymyouth",
+    "GITHUB_REPO": "igymweb",
+    "GITHUB_DEFAULT_BRANCH": "master",
+    "GITHUB_DEPLOY_WORKFLOW": "sheet-sync-deploy.yml"
+  }
+}

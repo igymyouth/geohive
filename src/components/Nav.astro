@@ -1,0 +1,162 @@
+---
+import { Image } from "astro:assets";
+import LOGO from "../media/logo.png";
+import IGEO_LOGO from "../media/igeo-logo.png";
+import type { SessionUser } from "../lib/types";
+
+interface Props {
+  user?: SessionUser | null;
+}
+
+const { user = null } = Astro.props;
+const current = Astro.url.pathname.replace(/\/$/, "") || "/";
+---
+
+<header class="site-nav">
+  <div class="container nav-inner">
+    <a href="/" class="brand" aria-label="GeoHive — I-GYM Control Centre">
+      <Image
+        src={LOGO}
+        alt="I-GYM Logo"
+        class="brand-logo"
+        width={96}
+        height={96}
+        loading="eager"
+      />
+      <span class="brand-text">
+        GeoHive
+        <span class="brand-sub">I-GYM Operations &amp; Event Hub</span>
+      </span>
+    </a>
+
+    <nav aria-label="Primary" class="nav-row">
+      <ul class="nav-links">
+        <li>
+          <a href="/events" aria-current={current === "/events" || current.startsWith("/events/") ? "page" : undefined}>
+            Events
+          </a>
+        </li>
+        <li>
+          <a href="/dashboard" aria-current={current.startsWith("/dashboard") ? "page" : undefined}>
+            Control Centre
+          </a>
+        </li>
+        <li>
+          <a href="https://i-gymyouth.org" target="_blank" rel="noopener noreferrer">
+            Public Site &#8599;
+          </a>
+        </li>
+      </ul>
+
+      <div class="nav-actions">
+        {user ? (
+          <a href="/dashboard" class="tag tag--ok" title={user.email}>
+            {user.displayName} ({user.role.replace("_", " ")})
+          </a>
+        ) : (
+          <a href="/login" class="btn btn-primary btn-sm">Sign In</a>
+        )}
+
+        <a
+          href="https://www.igeoscied.org/"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="partner-link"
+          aria-label="Supported by International GeoScience Education Organisation"
+        >
+          <Image src={IGEO_LOGO} alt="IGEO Logo" class="partner-logo" width={120} height={120} loading="eager" />
+        </a>
+      </div>
+    </nav>
+  </div>
+</header>
+
+<style>
+  .site-nav {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    background: rgba(248, 241, 227, 0.96);
+    backdrop-filter: blur(6px);
+    border-bottom: 1px solid var(--line);
+  }
+  .nav-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.5rem;
+    padding-block: 0.7rem;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    text-decoration: none;
+    flex-shrink: 0;
+  }
+  .brand-logo {
+    height: 46px;
+    width: auto;
+    object-fit: contain;
+  }
+  .brand-text {
+    font-family: var(--font-display);
+    font-weight: 500;
+    font-size: 1.25rem;
+    line-height: 1.1;
+    display: flex;
+    flex-direction: column;
+  }
+  .brand-sub {
+    font-family: var(--font-body);
+    font-size: 0.65rem;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--ink-soft);
+    font-weight: 500;
+  }
+  .nav-row {
+    display: flex;
+    align-items: center;
+    gap: 1.75rem;
+    flex-wrap: wrap;
+  }
+  .nav-links {
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 1.4rem;
+    margin: 0;
+    padding: 0;
+    font-size: 0.94rem;
+    font-weight: 500;
+  }
+  .nav-links a {
+    text-decoration: none;
+    padding: 4px 0;
+    border-bottom: 2px solid transparent;
+  }
+  .nav-links a:hover,
+  .nav-links a[aria-current="page"] {
+    border-color: var(--rust);
+    color: var(--rust);
+  }
+  .nav-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    padding-left: 1rem;
+    border-left: 1px solid var(--line);
+  }
+  .partner-logo {
+    height: 48px;
+    width: auto;
+    object-fit: contain;
+  }
+  @media (max-width: 820px) {
+    .nav-inner { flex-direction: column; align-items: flex-start; gap: 0.75rem; }
+    .nav-row { width: 100%; justify-content: space-between; }
+    .nav-actions { border-left: 0; padding-left: 0; }
+    .partner-logo { display: none; }
+  }
+</style>

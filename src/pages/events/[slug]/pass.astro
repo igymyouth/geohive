@@ -1,0 +1,136 @@
+---
+import Layout from "../../../layouts/Layout.astro";
+import { getRuntimeEnv } from "../../../lib/cf-env";
+import { verifyTicketToken } from "../../../lib/tickets";
+import { formatEventDateRange } from "../../../lib/validation";
+import type { EventRecord, RegistrationRecord } from "../../../lib/types";
+
+export const prerender = false;
+
+const env = await getRuntimeEnv();
+const token = Astro.url.searchParams.get("t")?.trim() || "";
+const slug = Astro.params.slug?.trim() || "";
+
+let error = "";
+let event: EventRecord | null = null;
+let registration: RegistrationRecord | null = null;
+
+if (!token || !env.TICKET_SIGNING_SECRET) {
+  error = "Missing or invalid event pass link.";
+} else {
+  const claims = await verifyTicketToken(token, env.TICKET_SIGNING_SECRET);
+  if (!claims) {
+    error = "This event pass link is invalid or has expired.";
+  } else {
+    event = await env.DB.prepare("SELECT * FROM events WHERE id = ?1 AND slug = ?2")
+      .bind(claims.eventId, slug)
+      .first<EventRecord>();
+    registration = await env.DB.prepare("SELECT * FROM registrations WHERE id = ?1 AND event_id = ?2")
+      .bind(claims.regId, claims.eventId)
+      .first<RegistrationRecord>();
+    if (!event || !registration) {
+      error = "Registration record not found.";
+    }
+  }
+}
+---
+
+<Layout title="Event Pass" noindex={true}>
+  <section class="intro">
+    <div class="container">
+      <span class="eyebrow">Participant Pass</span>
+      <h1>{event ? event.title : "Event Pass"}</h1>
+    </div>
+  </section>
+
+  <section style="padding-block: 2.5rem;">
+    <div class="container" style="max-width: 680px;">
+      {error || !event || !registration ? (
+        <div class="notice notice--err">
+          {error} <a href="/events">Return to Events</a>
+        </div>
+      ) : (
+        <div class="card">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap;">
+            <span class="tag mono">{registration.ticket_code}</span>
+            <span
+              id="pass-status-tag"
+              class:list={[
+                "tag",
+                registration.status === "confirmed" || registration.status === "checked_in"
+                  ? "tag--ok"
+                  : registration.status === "cancelled"
+                    ? "tag--err"
+                    : "tag--warn",
+              ]}
+            >
+              {registration.status}
+            </span>
+          </div>
+
+          <h2 style="margin-top: 1rem; font-size: 1.65rem;">{registration.full_name}</h2>
+          <p class="mono" style="font-size: 0.86rem;">{registration.email}</p>
+
+          <hr class="sheet-rule" style="margin-block: 1rem;" />
+
+          <p>
+            <strong>When:</strong> {formatEventDateRange(event.starts_at, event.ends_at, event.timezone)}
+            <br />
+            <strong>Where:</strong> {event.location_text}
+          </p>
+
+          <div style="display: flex; gap: 0.75rem; flex-wrap: wrap; margin-top: 1.25rem;">
+            <a href={`/events/${event.slug}`} class="btn btn-ghost btn-sm">Event Details</a>
+            {registration.status !== "cancelled" && (
+              <button
+                type="button"
+                id="cancel-reg-btn"
+                data-slug={event.slug}
+                data-token={token}
+                class="btn btn-primary btn-sm"
+              >
+                Cancel My Registration
+              </button>
+            )}
+          </div>
+          <p id="cancel-feedback" class="mono" style="font-size: 0.85rem; margin-top: 0.75rem;"></p>
+        </div>
+      )}
+    </div>
+  </section>
+</Layout>
+
+<script>
+  const btn = document.getElementById("cancel-reg-btn") as HTMLButtonElement | null;
+  const feedback = document.getElementById("cancel-feedback");
+  const statusTag = document.getElementById("pass-status-tag");
+
+  btn?.addEventListener("click", async () => {
+    const slug = btn.dataset.slug;
+    const token = btn.dataset.token;
+    if (!slug || !token) return;
+    btn.disabled = true;
+    try {
+      const res = await fetch(`/api/events/${encodeURIComponent(slug)}/pass`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ token, action: "cancel" }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+      if (!res.ok || !data.ok) {
+        if (feedback) feedback.textContent = data.error || "Unable to cancel.";
+        btn.disabled = false;
+        return;
+      }
+      if (statusTag) {
+        statusTag.textContent = "cancelled";
+        statusTag.className = "tag tag--err";
+      }
+      if (feedback) feedback.textContent = "Your registration has been cancelled.";
+      btn.remove();
+    } catch {
+      if (feedback) feedback.textContent = "Network error.";
+      btn.disabled = false;
+    }
+  });
+</script>

@@ -1,0 +1,137 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import { getRuntimeEnv } from "../../lib/cf-env";
+import { getSessionUser } from "../../lib/session";
+import { formatEventDateRange, normalizeChapterCode } from "../../lib/validation";
+import type { EventRecord } from "../../lib/types";
+
+export const prerender = false;
+
+const env = await getRuntimeEnv();
+const user = await getSessionUser(Astro.request, env);
+const chapterFilter = normalizeChapterCode(Astro.url.searchParams.get("chapter"));
+
+let events: EventRecord[] = [];
+let dbError = "";
+try {
+  const stmt = chapterFilter
+    ? env.DB.prepare(
+        "SELECT * FROM events WHERE published = 1 AND chapter_code = ?1 ORDER BY starts_at ASC LIMIT 100",
+      ).bind(chapterFilter)
+    : env.DB.prepare("SELECT * FROM events WHERE published = 1 ORDER BY starts_at ASC LIMIT 100");
+  const res = await stmt.all<EventRecord>();
+  events = res.results ?? [];
+} catch (err) {
+  dbError = err instanceof Error ? err.message : "Database unavailable";
+}
+
+if (!user) {
+  Astro.response.headers.set(
+    "Cache-Control",
+    "public, max-age=30, s-maxage=60, stale-while-revalidate=300",
+  );
+}
+
+const now = Date.now();
+const upcoming = events.filter((e) => new Date(e.starts_at).getTime() >= now);
+const past = events.filter((e) => new Date(e.starts_at).getTime() < now).reverse();
+---
+
+<Layout title="Events" user={user}>
+  <section class="intro">
+    <div class="container">
+      <span class="eyebrow">Centralized Schedule</span>
+      <h1>I-GYM Events &amp; Workshops</h1>
+      <p>
+        Live event directory synced directly from GeoHive's database.
+        {chapterFilter && (
+          <span>
+            {" "}Filtering by chapter <strong>{chapterFilter.toUpperCase()}</strong>.{" "}
+            <a href="/events">Clear filter</a>
+          </span>
+        )}
+      </p>
+    </div>
+  </section>
+
+  <section class="section-pad">
+    <div class="container">
+      {dbError && (
+        <div class="notice notice--err" style="margin-bottom: 1.5rem;">
+          Unable to query events: {dbError}
+        </div>
+      )}
+
+      <h2>Upcoming ({upcoming.length})</h2>
+      {upcoming.length === 0 ? (
+        <div class="card" style="margin-bottom: 2.5rem;">
+          <p style="margin: 0;">No upcoming public events match this view.</p>
+        </div>
+      ) : (
+        <div class="grid-2" style="margin-bottom: 3rem;">
+          {upcoming.map((ev) => (
+            <article class="card event-item">
+              <div class="event-tags">
+                <span class="tag">{ev.event_type}</span>
+                <span class="tag">{ev.is_virtual ? "Online" : "In Person"}</span>
+                {ev.chapter_code && <span class="tag">{ev.chapter_code.toUpperCase()} Chapter</span>}
+              </div>
+              <h3><a href={`/events/${ev.slug}`}>{ev.title}</a></h3>
+              <p class="mono" style="font-size: 0.84rem; color: var(--rust); margin-bottom: 0.5rem;">
+                {formatEventDateRange(ev.starts_at, ev.ends_at, ev.timezone)} · {ev.location_text}
+              </p>
+              <p>{ev.summary}</p>
+              <div class="event-actions">
+                <span class="mono" style="font-size: 0.82rem; color: var(--ink-soft);">
+                  {ev.capacity ? `${ev.registered_count} / ${ev.capacity} seats` : `${ev.registered_count} registered`}
+                </span>
+                <a href={`/events/${ev.slug}`} class="btn btn-primary btn-sm">Open &amp; Register</a>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+
+      {past.length > 0 && (
+        <>
+          <hr class="sheet-rule" style="margin-bottom: 2rem;" />
+          <h2>Past Events ({past.length})</h2>
+          <div class="grid-3">
+            {past.map((ev) => (
+              <article class="card">
+                <div class="event-tags">
+                  <span class="tag">{ev.event_type}</span>
+                  {ev.chapter_code && <span class="tag">{ev.chapter_code.toUpperCase()}</span>}
+                </div>
+                <h4 style="margin-top: 0.5rem;">
+                  <a href={`/events/${ev.slug}`}>{ev.title}</a>
+                </h4>
+                <p class="mono" style="font-size: 0.8rem;">
+                  {formatEventDateRange(ev.starts_at, ev.ends_at, ev.timezone)}
+                </p>
+                <p style="margin-bottom: 0; font-size: 0.92rem;">{ev.summary}</p>
+              </article>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  </section>
+</Layout>
+
+<style>
+  .section-pad { padding-block: 2.5rem; }
+  .event-item { display: flex; flex-direction: column; }
+  .event-tags { display: flex; gap: 0.45rem; flex-wrap: wrap; margin-bottom: 0.65rem; }
+  .event-item h3 { font-size: 1.45rem; margin-bottom: 0.35rem; }
+  .event-item h3 a, h4 a { text-decoration: none; }
+  .event-item h3 a:hover, h4 a:hover { color: var(--rust); text-decoration: underline; }
+  .event-actions {
+    margin-top: auto;
+    padding-top: 0.85rem;
+    border-top: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+</style>

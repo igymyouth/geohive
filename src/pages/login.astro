@@ -1,0 +1,22 @@
+---
+import Layout from "../layouts/Layout.astro";
+import LoginForm from "../components/LoginForm";
+import { getRuntimeEnv } from "../lib/cf-env";
+import { getSessionUser } from "../lib/session";
+
+export const prerender = false;
+
+const env = await getRuntimeEnv();
+const user = await getSessionUser(Astro.request, env);
+if (user) {
+  return Astro.redirect("/dashboard");
+}
+---
+
+<Layout title="Sign In" noindex={true}>
+  <section style="padding-block: clamp(2.5rem, 6vw, 4.5rem);">
+    <div class="container">
+      <LoginForm client:load />
+    </div>
+  </section>
+</Layout>

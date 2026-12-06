@@ -1,0 +1,56 @@
+import type { APIRoute } from "astro";
+import { getRuntimeEnv } from "../../../../lib/cf-env";
+import { verifyTicketToken } from "../../../../lib/tickets";
+import type { EventRecord, RegistrationRecord } from "../../../../lib/types";
+
+export const prerender = false;
+
+export const POST: APIRoute = async ({ params, request }) => {
+  const env = await getRuntimeEnv();
+  const body = (await request.json().catch(() => ({}))) as { token?: string; action?: string };
+  const token = body.token?.trim();
+
+  if (!token || !env.TICKET_SIGNING_SECRET) {
+    return Response.json({ error: "Invalid ticket token." }, { status: 400 });
+  }
+
+  const claims = await verifyTicketToken(token, env.TICKET_SIGNING_SECRET);
+  if (!claims) {
+    return Response.json({ error: "Ticket token expired or invalid." }, { status: 403 });
+  }
+
+  const event = await env.DB.prepare("SELECT * FROM events WHERE id = ?1 AND slug = ?2")
+    .bind(claims.eventId, params.slug || "")
+    .first<EventRecord>();
+  if (!event) return Response.json({ error: "Event not found." }, { status: 404 });
+
+  const reg = await env.DB.prepare("SELECT * FROM registrations WHERE id = ?1 AND event_id = ?2")
+    .bind(claims.regId, event.id)
+    .first<RegistrationRecord>();
+  if (!reg) return Response.json({ error: "Registration not found." }, { status: 404 });
+
+  if (body.action === "cancel" && reg.status !== "cancelled") {
+    const wasConfirmed = reg.status === "confirmed";
+    await env.DB.prepare(
+      `UPDATE registrations
+       SET status = 'cancelled', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+       WHERE id = ?1`,
+    )
+      .bind(reg.id)
+      .run();
+
+    if (wasConfirmed) {
+      await env.DB.prepare(
+        `UPDATE events
+         SET registered_count = MAX(0, registered_count - 1),
+             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+         WHERE id = ?1`,
+      )
+        .bind(event.id)
+        .run();
+    }
+    return Response.json({ ok: true, status: "cancelled" });
+  }
+
+  return Response.json({ ok: true, status: reg.status });
+};

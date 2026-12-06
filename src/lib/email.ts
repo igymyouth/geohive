@@ -1,0 +1,277 @@
+import type { GeoHiveEnv } from "./types";
+
+export type EmailProviderName = "gmail" | "brevo" | "resend";
+export type EmailMode = "transactional" | "broadcast";
+
+export interface EmailMessage {
+  to: string;
+  toName?: string;
+  subject: string;
+  html: string;
+  text: string;
+  replyTo?: string;
+}
+
+export interface EmailAttempt {
+  provider: EmailProviderName;
+  ok: boolean;
+  messageId?: string;
+  error?: string;
+}
+
+export interface EmailResult {
+  ok: boolean;
+  provider: EmailProviderName | null;
+  messageId?: string;
+  attempts: EmailAttempt[];
+}
+
+const encoder = new TextEncoder();
+
+function encodeBase64Utf8(input: string): string {
+  const bytes = encoder.encode(input);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary);
+}
+
+function encodeBase64UrlUtf8(input: string): string {
+  return encodeBase64Utf8(input).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function encodeMimeHeader(value: string): string {
+  // Encode non-ASCII header names/subjects safely per RFC 2047
+  if (/^[\x20-\x7E]*$/.test(value)) return value;
+  return `=?UTF-8?B?${encodeBase64Utf8(value)}?=`;
+}
+
+function sanitizeHeader(value: string): string {
+  return value.replace(/[\r\n]+/g, " ").trim();
+}
+
+export function buildRawGmailMimeMessage(params: {
+  fromName: string;
+  fromAddress: string;
+  to: string;
+  toName?: string;
+  replyTo?: string;
+  subject: string;
+  text: string;
+  html: string;
+}): string {
+  const boundary = `geohive_${crypto.randomUUID().replace(/-/g, "")}`;
+  const fromHeader = `${encodeMimeHeader(sanitizeHeader(params.fromName))} <${sanitizeHeader(params.fromAddress)}>`;
+  const toHeader = params.toName
+    ? `${encodeMimeHeader(sanitizeHeader(params.toName))} <${sanitizeHeader(params.to)}>`
+    : sanitizeHeader(params.to);
+
+  const lines = [
+    `From: ${fromHeader}`,
+    `To: ${toHeader}`,
+    ...(params.replyTo ? [`Reply-To: ${sanitizeHeader(params.replyTo)}`] : []),
+    `Subject: ${encodeMimeHeader(sanitizeHeader(params.subject))}`,
+    "MIME-Version: 1.0",
+    `Content-Type: multipart/alternative; boundary="${boundary}"`,
+    "",
+    `--${boundary}`,
+    'Content-Type: text/plain; charset="UTF-8"',
+    "Content-Transfer-Encoding: base64",
+    "",
+    encodeBase64Utf8(params.text),
+    "",
+    `--${boundary}`,
+    'Content-Type: text/html; charset="UTF-8"',
+    "Content-Transfer-Encoding: base64",
+    "",
+    encodeBase64Utf8(params.html),
+    "",
+    `--${boundary}--`,
+  ];
+
+  return encodeBase64UrlUtf8(lines.join("\r\n"));
+}
+
+async function sendWithGmailApi(env: Partial<GeoHiveEnv>, msg: EmailMessage): Promise<EmailAttempt> {
+  if (!env.GMAIL_CLIENT_ID || !env.GMAIL_CLIENT_SECRET || !env.GMAIL_REFRESH_TOKEN) {
+    return { provider: "gmail", ok: false, error: "Gmail OAuth credentials not configured" };
+  }
+
+  try {
+    const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: env.GMAIL_CLIENT_ID,
+        client_secret: env.GMAIL_CLIENT_SECRET,
+        refresh_token: env.GMAIL_REFRESH_TOKEN,
+        grant_type: "refresh_token",
+      }),
+    });
+
+    if (!tokenRes.ok) {
+      const errBody = await tokenRes.text();
+      return { provider: "gmail", ok: false, error: `OAuth refresh failed (${tokenRes.status}): ${errBody.slice(0, 200)}` };
+    }
+
+    const tokenJson = (await tokenRes.json()) as { access_token?: string };
+    if (!tokenJson.access_token) {
+      return { provider: "gmail", ok: false, error: "OAuth response missing access_token" };
+    }
+
+    const senderAddress = env.GMAIL_SENDER_ADDRESS || "igymyouth@gmail.com";
+    const raw = buildRawGmailMimeMessage({
+      fromName: env.EMAIL_FROM_NAME || "I-GYM GeoHive",
+      fromAddress: senderAddress,
+      to: msg.to,
+      toName: msg.toName,
+      replyTo: msg.replyTo || env.EMAIL_REPLY_TO || senderAddress,
+      subject: msg.subject,
+      text: msg.text,
+      html: msg.html,
+    });
+
+    const sendRes = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${tokenJson.access_token}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ raw }),
+    });
+
+    if (!sendRes.ok) {
+      const errBody = await sendRes.text();
+      return { provider: "gmail", ok: false, error: `Gmail API send failed (${sendRes.status}): ${errBody.slice(0, 200)}` };
+    }
+
+    const payload = (await sendRes.json()) as { id?: string };
+    return { provider: "gmail", ok: true, messageId: payload.id };
+  } catch (err) {
+    return { provider: "gmail", ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+async function sendWithBrevo(env: Partial<GeoHiveEnv>, msg: EmailMessage): Promise<EmailAttempt> {
+  if (!env.BREVO_API_KEY) {
+    return { provider: "brevo", ok: false, error: "BREVO_API_KEY not configured" };
+  }
+
+  try {
+    const fromEmail = env.EMAIL_FROM_ADDRESS || "events@i-gymyouth.org";
+    const fromName = env.EMAIL_FROM_NAME || "I-GYM GeoHive";
+    const replyTo = msg.replyTo || env.EMAIL_REPLY_TO || "igymyouth@gmail.com";
+
+    const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: {
+        "api-key": env.BREVO_API_KEY,
+        "content-type": "application/json",
+        accept: "application/json",
+      },
+      body: JSON.stringify({
+        sender: { name: fromName, email: fromEmail },
+        to: [{ email: msg.to, ...(msg.toName ? { name: msg.toName } : {}) }],
+        replyTo: { email: replyTo },
+        subject: msg.subject,
+        htmlContent: msg.html,
+        textContent: msg.text,
+      }),
+    });
+
+    if (!res.ok) {
+      const errBody = await res.text();
+      return { provider: "brevo", ok: false, error: `Brevo failed (${res.status}): ${errBody.slice(0, 200)}` };
+    }
+
+    const payload = (await res.json()) as { messageId?: string };
+    return { provider: "brevo", ok: true, messageId: payload.messageId };
+  } catch (err) {
+    return { provider: "brevo", ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+async function sendWithResend(env: Partial<GeoHiveEnv>, msg: EmailMessage): Promise<EmailAttempt> {
+  if (!env.RESEND_API_KEY) {
+    return { provider: "resend", ok: false, error: "RESEND_API_KEY not configured" };
+  }
+
+  try {
+    const fromEmail = env.EMAIL_FROM_ADDRESS || "events@i-gymyouth.org";
+    const fromName = env.EMAIL_FROM_NAME || "I-GYM GeoHive";
+    const replyTo = msg.replyTo || env.EMAIL_REPLY_TO || "igymyouth@gmail.com";
+
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${env.RESEND_API_KEY}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        from: `${fromName} <${fromEmail}>`,
+        to: [msg.to],
+        reply_to: replyTo,
+        subject: msg.subject,
+        html: msg.html,
+        text: msg.text,
+      }),
+    });
+
+    if (!res.ok) {
+      const errBody = await res.text();
+      return { provider: "resend", ok: false, error: `Resend failed (${res.status}): ${errBody.slice(0, 200)}` };
+    }
+
+    const payload = (await res.json()) as { id?: string };
+    return { provider: "resend", ok: true, messageId: payload.id };
+  } catch (err) {
+    return { provider: "resend", ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+export function resolveProviderOrder(
+  configured: string | undefined,
+  mode: EmailMode,
+): EmailProviderName[] {
+  const norm = (configured || "auto").trim().toLowerCase();
+  if (norm === "gmail") return ["gmail", "brevo", "resend"];
+  if (norm === "brevo") return ["brevo", "resend", "gmail"];
+  if (norm === "resend") return ["resend", "brevo", "gmail"];
+  // auto mode: high-trust Gmail API first for 1:1 transactional, Brevo/Resend first for bulk broadcasts
+  return mode === "broadcast" ? ["brevo", "resend"] : ["gmail", "brevo", "resend"];
+}
+
+export async function sendEmail(
+  env: Partial<GeoHiveEnv>,
+  msg: EmailMessage,
+  mode: EmailMode = "transactional",
+): Promise<EmailResult> {
+  const order = resolveProviderOrder(env.EMAIL_PROVIDER, mode);
+  const attempts: EmailAttempt[] = [];
+
+  for (const provider of order) {
+    const attempt =
+      provider === "gmail"
+        ? await sendWithGmailApi(env, msg)
+        : provider === "brevo"
+          ? await sendWithBrevo(env, msg)
+          : await sendWithResend(env, msg);
+
+    attempts.push(attempt);
+    if (attempt.ok) {
+      return {
+        ok: true,
+        provider,
+        messageId: attempt.messageId,
+        attempts,
+      };
+    }
+  }
+
+  return {
+    ok: false,
+    provider: null,
+    attempts,
+  };
+}

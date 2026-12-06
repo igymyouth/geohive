@@ -1,0 +1,256 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { after, before, describe, it } from "node:test";
+import { pathToFileURL } from "node:url";
+import { build } from "esbuild";
+
+const ROOT = process.cwd();
+const TMP_TEST_OUT = path.join(ROOT, ".astro", "test-bundles");
+
+async function loadTsModule(relPath) {
+  const outfile = path.join(TMP_TEST_OUT, relPath.replace(/[\\/]/g, "_") + ".mjs");
+  await build({
+    entryPoints: [path.join(ROOT, relPath)],
+    outfile,
+    bundle: true,
+    format: "esm",
+    platform: "neutral",
+    target: "es2022",
+    mainFields: ["module", "main"],
+  });
+  return import(pathToFileURL(outfile).href);
+}
+
+describe("GeoHive Project Structure & Configs", () => {
+  it("contains wrangler.jsonc with D1 binding and migrations", () => {
+    const raw = fs.readFileSync(path.join(ROOT, "wrangler.jsonc"), "utf8");
+    const parsed = JSON.parse(raw);
+    assert.equal(parsed.name, "geohive");
+    assert.equal(parsed.d1_databases?.[0]?.binding, "DB");
+    assert.equal(parsed.d1_databases?.[0]?.migrations_dir, "migrations");
+    assert.ok(fs.existsSync(path.join(ROOT, "migrations", "0001_initial.sql")));
+    assert.ok(fs.existsSync(path.join(ROOT, "migrations", "0002_seed_defaults.sql")));
+  });
+
+  it("produces built worker output in dist/", () => {
+    assert.ok(fs.existsSync(path.join(ROOT, "dist")), "dist/ directory should exist after npm run build");
+  });
+});
+
+describe("GeoHive Core Libraries", () => {
+  let rbac;
+  let tickets;
+  let emailLib;
+  let validation;
+  let firestore;
+  let firebaseJwt;
+
+  before(async () => {
+    fs.mkdirSync(TMP_TEST_OUT, { recursive: true });
+    [rbac, tickets, emailLib, validation, firestore, firebaseJwt] = await Promise.all([
+      loadTsModule("src/lib/rbac.ts"),
+      loadTsModule("src/lib/tickets.ts"),
+      loadTsModule("src/lib/email.ts"),
+      loadTsModule("src/lib/validation.ts"),
+      loadTsModule("src/lib/firestore.ts"),
+      loadTsModule("src/lib/firebase-jwt.ts"),
+    ]);
+  });
+
+  after(() => {
+    fs.rmSync(TMP_TEST_OUT, { recursive: true, force: true });
+  });
+
+  it("enforces RBAC policies for core_admin, chapter_coordinator, member, and suspended users", () => {
+    const core = { id: "1", email: "a@x.org", displayName: "A", role: "core_admin", chapterCode: null, status: "active" };
+    const coordIn = { id: "2", email: "b@x.org", displayName: "B", role: "chapter_coordinator", chapterCode: "in", status: "active" };
+    const member = { id: "3", email: "c@x.org", displayName: "C", role: "member", chapterCode: "in", status: "active" };
+    const suspended = { ...core, status: "suspended" };
+
+    assert.equal(rbac.canManageUsers(core), true);
+    assert.equal(rbac.canManageUsers(coordIn), false);
+    assert.equal(rbac.canManageConfigs(core), true);
+    assert.equal(rbac.canManageConfigs(coordIn), false);
+
+    assert.equal(rbac.canManageEvent(core, "ca"), true);
+    assert.equal(rbac.canManageEvent(coordIn, "in"), true);
+    assert.equal(rbac.canManageEvent(coordIn, "ca"), false);
+    assert.equal(rbac.canManageEvent(coordIn, null), false);
+    assert.equal(rbac.canManageEvent(member, "in"), false);
+    assert.equal(rbac.canManageEvent(suspended, "in"), false);
+
+    assert.equal(rbac.canDispatchDeploy(coordIn, "chapter"), true);
+    assert.equal(rbac.canDispatchDeploy(coordIn, "global"), false);
+    assert.equal(rbac.canDispatchDeploy(core, "global"), true);
+  });
+
+  it("signs, verifies, and rejects tampered or expired event ticket tokens", async () => {
+    const secret = "test-secret-minimum-32-characters-long";
+    const token = await tickets.createTicketToken(
+      { regId: "reg_1", eventId: "evt_1", ticketCode: "GH-12345678" },
+      secret,
+      120,
+    );
+    const verified = await tickets.verifyTicketToken(token, secret);
+    assert.equal(verified?.regId, "reg_1");
+    assert.equal(verified?.ticketCode, "GH-12345678");
+
+    const tampered = token.slice(0, -2) + (token.endsWith("AA") ? "BB" : "AA");
+    assert.equal(await tickets.verifyTicketToken(tampered, secret), null);
+
+    const expired = await tickets.createTicketToken(
+      { regId: "reg_1", eventId: "evt_1", ticketCode: "GH-12345678" },
+      secret,
+      -10,
+    );
+    assert.equal(await tickets.verifyTicketToken(expired, secret), null);
+  });
+
+  it("validates slugs, emails, chapters, and escapes markdown HTML safely", () => {
+    assert.equal(validation.normalizeSlug("  I-GYM 2026: Townhall! "), "i-gym-2026-townhall");
+    assert.equal(validation.isValidEmail("user@example.org"), true);
+    assert.equal(validation.isValidEmail("bad-email"), false);
+    assert.equal(validation.normalizeChapterCode(" IN "), "in");
+    assert.equal(validation.normalizeChapterCode("india"), null);
+
+    const html = validation.formatSimpleMarkdown("## Hello <script>alert(1)</script>\n- Item 1");
+    assert.ok(html.includes("&lt;script&gt;alert(1)&lt;/script&gt;"));
+    assert.ok(!html.includes("<script>"));
+    assert.ok(html.includes("<ul>\n<li>Item 1</li>\n</ul>"));
+  });
+
+  it("routes email providers cleanly and fails over from Gmail to Brevo", async () => {
+    assert.deepEqual(emailLib.resolveProviderOrder("auto", "transactional"), ["gmail", "brevo", "resend"]);
+    assert.deepEqual(emailLib.resolveProviderOrder("auto", "broadcast"), ["brevo", "resend"]);
+
+    const rawMime = emailLib.buildRawGmailMimeMessage({
+      fromName: "I-GYM GeoHive",
+      fromAddress: "igymyouth@gmail.com",
+      to: "student@example.org",
+      subject: "Confirmation — GeoHive",
+      text: "Hello",
+      html: "<p>Hello</p>",
+    });
+    assert.ok(rawMime.length > 20);
+    assert.ok(!rawMime.includes("+") && !rawMime.includes("/"));
+
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async (url) => {
+      const target = String(url);
+      if (target.includes("oauth2.googleapis.com")) {
+        return new Response("invalid_grant", { status: 400 });
+      }
+      if (target.includes("api.brevo.com")) {
+        return new Response(JSON.stringify({ messageId: "<brevo-123>" }), { status: 201 });
+      }
+      throw new Error(`Unexpected URL: ${target}`);
+    };
+
+    try {
+      const res = await emailLib.sendEmail(
+        {
+          EMAIL_PROVIDER: "auto",
+          GMAIL_CLIENT_ID: "cid",
+          GMAIL_CLIENT_SECRET: "csec",
+          GMAIL_REFRESH_TOKEN: "rtok",
+          BREVO_API_KEY: "bkey",
+        },
+        {
+          to: "student@example.org",
+          subject: "Test",
+          text: "Hi",
+          html: "<p>Hi</p>",
+        },
+        "transactional",
+      );
+      assert.equal(res.ok, true);
+      assert.equal(res.provider, "brevo");
+      assert.equal(res.messageId, "<brevo-123>");
+      assert.equal(res.attempts.length, 2);
+      assert.equal(res.attempts[0].ok, false);
+      assert.equal(res.attempts[1].ok, true);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it("decodes Firestore typed REST fields accurately", () => {
+    const decoded = firestore.decodeFirestoreFields({
+      name: { stringValue: "India" },
+      members: { integerValue: "14" },
+      active: { booleanValue: true },
+      memberList: {
+        arrayValue: {
+          values: [
+            { stringValue: "Asha" },
+            { mapValue: { fields: { name: { stringValue: "Rohan" } } } },
+          ],
+        },
+      },
+    });
+    assert.deepEqual(decoded, {
+      name: "India",
+      members: 14,
+      active: true,
+      memberList: ["Asha", { name: "Rohan" }],
+    });
+  });
+
+  it("verifies RS256 Firebase ID tokens via WebCrypto and rejects expired tokens", async () => {
+    const kp = await crypto.subtle.generateKey(
+      {
+        name: "RSASSA-PKCS1-v1_5",
+        modulusLength: 2048,
+        publicExponent: new Uint8Array([1, 0, 1]),
+        hash: "SHA-256",
+      },
+      true,
+      ["sign", "verify"],
+    );
+    const pubJwk = await crypto.subtle.exportKey("jwk", kp.publicKey);
+    pubJwk.kid = "test-kid-1";
+    pubJwk.alg = "RS256";
+
+    const enc = new TextEncoder();
+    const b64u = (u8) =>
+      Buffer.from(u8).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+
+    const signJwt = async (payloadObj) => {
+      const h = b64u(enc.encode(JSON.stringify({ alg: "RS256", typ: "JWT", kid: "test-kid-1" })));
+      const p = b64u(enc.encode(JSON.stringify(payloadObj)));
+      const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", kp.privateKey, enc.encode(`${h}.${p}`));
+      return `${h}.${p}.${b64u(new Uint8Array(sig))}`;
+    };
+
+    const now = Math.floor(Date.now() / 1000);
+    const validJwt = await signJwt({
+      aud: "igym-geohive",
+      iss: "https://securetoken.google.com/igym-geohive",
+      sub: "uid_123",
+      iat: now - 10,
+      exp: now + 3600,
+      email: "Admin@IGYM.org",
+      email_verified: true,
+      name: "Test Admin",
+      firebase: { sign_in_provider: "google.com" },
+    });
+
+    const claims = await firebaseJwt.verifyFirebaseIdToken(validJwt, "igym-geohive", [pubJwk]);
+    assert.equal(claims.uid, "uid_123");
+    assert.equal(claims.email, "admin@igym.org");
+    assert.equal(claims.emailVerified, true);
+    assert.equal(claims.signInProvider, "google.com");
+
+    const expiredJwt = await signJwt({
+      aud: "igym-geohive",
+      iss: "https://securetoken.google.com/igym-geohive",
+      sub: "uid_123",
+      iat: now - 4000,
+      exp: now - 10,
+      email: "admin@igym.org",
+      email_verified: true,
+    });
+    await assert.rejects(() => firebaseJwt.verifyFirebaseIdToken(expiredJwt, "igym-geohive", [pubJwk]), /expired/);
+  });
+});

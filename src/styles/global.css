@@ -1,0 +1,323 @@
+/* =========================================================
+   GeoHive — I-GYM Control Centre & Event Hub Styles
+   Matches igymweb's survey-sheet design tokens and typography.
+   ========================================================= */
+
+:root {
+  --stone:      #F8F1E3;
+  --paper:      #FFFBF3;
+  --ink:        #2B1D12;
+  --ink-soft:   #5F4A38;
+  --slate:      #3D2716;
+  --slate-2:    #2B1A0E;
+  --rust:       #B04E17;
+  --rust-dark:  #873A0F;
+  --verdigris:  #8A6A45;
+  --ochre:      #E3A52B;
+
+  --orange:       #E07A2E;
+  --orange-light: #F6C08E;
+  --orange-pale:  #FBE3CB;
+  --yellow:       #F2C14E;
+  --yellow-light: #F7E2A6;
+  --yellow-pale:  #FCF2D6;
+  --brown:        #8A6A45;
+  --brown-light:  #D8BE9C;
+  --brown-dark:   #5A3D22;
+
+  --line:        rgba(43, 29, 18, 0.16);
+  --line-strong: rgba(43, 29, 18, 0.85);
+  --line-dark:   rgba(248, 236, 214, 0.16);
+  --on-dark:     rgba(248, 236, 214, 0.78);
+
+  --ok:          #2A6F4E;
+  --ok-pale:     #E3F2EA;
+  --warn:        #9E5B08;
+  --warn-pale:   #FCEFD5;
+  --err:         #A12B1E;
+  --err-pale:    #FBE4E1;
+
+  --font-display: "Fraunces", "Georgia", serif;
+  --font-body: "Figtree", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", "Courier New", monospace;
+
+  --step--1: clamp(0.83rem, 0.8rem + 0.15vw, 0.9rem);
+  --step-0:  clamp(1rem, 0.96rem + 0.2vw, 1.0625rem);
+  --step-1:  clamp(1.25rem, 1.18rem + 0.35vw, 1.45rem);
+  --step-2:  clamp(1.6rem, 1.45rem + 0.75vw, 2.05rem);
+  --step-3:  clamp(2rem, 1.6rem + 1.8vw, 3.0rem);
+  --step-4:  clamp(2.2rem, 1.6rem + 2.8vw, 3.7rem);
+
+  --container: 1220px;
+  --radius: 2px;
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--stone);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: var(--step-0);
+  line-height: 1.65;
+  -webkit-font-smoothing: antialiased;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+main { flex: 1; }
+
+h1, h2, h3, h4 {
+  font-family: var(--font-display);
+  font-weight: 500;
+  line-height: 1.08;
+  margin: 0 0 0.5em;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+}
+
+h1 { font-size: var(--step-4); font-optical-sizing: auto; }
+h2 { font-size: var(--step-3); }
+h3 { font-size: var(--step-2); }
+h4 { font-size: var(--step-1); font-weight: 600; }
+
+::selection { background: var(--yellow-light); color: var(--ink); }
+:focus-visible { outline: 2px solid var(--rust); outline-offset: 3px; }
+
+p { margin: 0 0 1em; color: var(--ink-soft); max-width: 66ch; }
+a { color: inherit; }
+img, svg { max-width: 100%; display: block; }
+
+.container {
+  width: 100%;
+  max-width: var(--container);
+  margin-inline: auto;
+  padding-inline: clamp(1.25rem, 4vw, 2.5rem);
+}
+
+section { position: relative; }
+
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: var(--step--1);
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--rust);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6em;
+  margin-bottom: 1em;
+}
+.eyebrow::before {
+  content: "";
+  width: 22px;
+  height: 1px;
+  background: var(--rust);
+  display: inline-block;
+}
+.dark .eyebrow { color: var(--ochre); }
+.dark .eyebrow::before { background: var(--ochre); }
+
+.btn {
+  font-family: var(--font-body);
+  font-size: 0.95rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
+  padding: 0.72em 1.35em;
+  border-radius: var(--radius);
+  border: 1px solid transparent;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+.btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.btn-sm {
+  font-size: 0.85rem;
+  padding: 0.45em 0.9em;
+}
+.btn-primary {
+  background: var(--rust);
+  color: #fff;
+}
+.btn-primary:hover:not(:disabled) { background: var(--ink); }
+.btn-ghost {
+  background: transparent;
+  border-color: var(--ink);
+  color: var(--ink);
+}
+.btn-ghost:hover:not(:disabled) { background: var(--ink); color: var(--paper); }
+
+.card {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 1.5rem;
+}
+
+.dark {
+  background: var(--slate);
+  color: var(--stone);
+}
+.dark h1, .dark h2, .dark h3, .dark h4 { color: var(--stone); }
+.dark p { color: var(--on-dark); }
+
+.tag {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 0.25em 0.6em;
+  border-radius: 3px;
+  border: 1px solid var(--line);
+  color: var(--ink-soft);
+  background: var(--stone);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+}
+.tag--ok { background: var(--ok-pale); color: var(--ok); border-color: rgba(42, 111, 78, 0.3); }
+.tag--warn { background: var(--warn-pale); color: var(--warn); border-color: rgba(158, 91, 8, 0.3); }
+.tag--err { background: var(--err-pale); color: var(--err); border-color: rgba(161, 43, 30, 0.3); }
+
+/* Map-sheet intro header matching igymweb */
+#main > .intro {
+  position: relative;
+  padding-block: clamp(2.5rem, 5vw, 4rem);
+  border-bottom: 1px solid var(--line);
+  background-color: var(--stone);
+  background-image:
+    linear-gradient(90deg, var(--stone) 0%, rgba(248, 241, 227, 0.88) 50%, rgba(248, 241, 227, 0.4) 100%),
+    url("/topo-lines.svg");
+  background-size: cover, 1600px auto;
+  background-position: center, right center;
+  isolation: isolate;
+}
+#main > .intro::after {
+  content: "";
+  position: absolute;
+  inset: 12px;
+  border: 1px solid var(--line-strong);
+  pointer-events: none;
+}
+@media (max-width: 640px) {
+  #main > .intro::after { inset: 8px; }
+}
+
+.sheet-rule { height: 1px; background: var(--line); border: 0; margin: 0; }
+
+/* Form fields */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-bottom: 1rem;
+}
+.field label {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink);
+}
+.field input,
+.field select,
+.field textarea {
+  width: 100%;
+  font-family: var(--font-body);
+  font-size: 0.96rem;
+  color: var(--ink);
+  background: #fff;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  padding: 0.62rem 0.78rem;
+}
+.field textarea { min-height: 96px; resize: vertical; }
+.field-hint {
+  font-size: 0.82rem;
+  color: var(--ink-soft);
+}
+
+.notice {
+  padding: 0.85rem 1rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--yellow-pale);
+  color: var(--ink);
+  font-size: 0.92rem;
+}
+.notice--ok { background: var(--ok-pale); border-color: rgba(42, 111, 78, 0.35); color: var(--ok); }
+.notice--err { background: var(--err-pale); border-color: rgba(161, 43, 30, 0.35); color: var(--err); }
+
+.skip-link {
+  position: absolute;
+  left: -999px;
+  background: var(--rust);
+  color: var(--paper);
+  padding: 0.75em 1.25em;
+  z-index: 100;
+}
+.skip-link:focus { left: 1rem; top: 1rem; }
+
+/* Dashboard & Table utilities */
+.grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+.grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+@media (max-width: 860px) {
+  .grid-2, .grid-3 { grid-template-columns: 1fr; }
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+.data-table th,
+.data-table td {
+  padding: 0.7rem 0.85rem;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.data-table th {
+  font-family: var(--font-mono);
+  font-size: 0.73rem;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--ink-soft);
+  background: var(--stone);
+}
+.data-table tr:last-child td { border-bottom: 0; }
+.mono { font-family: var(--font-mono); }

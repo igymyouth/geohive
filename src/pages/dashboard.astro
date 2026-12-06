@@ -1,0 +1,35 @@
+---
+import Layout from "../layouts/Layout.astro";
+import DashboardApp from "../components/DashboardApp";
+import { getRuntimeEnv } from "../lib/cf-env";
+import { getSessionUser } from "../lib/session";
+
+export const prerender = false;
+
+const env = await getRuntimeEnv();
+const user = await getSessionUser(Astro.request, env);
+
+if (!user) {
+  return Astro.redirect("/login");
+}
+
+Astro.response.headers.set("Cache-Control", "no-store");
+---
+
+<Layout title="Control Centre" user={user} noindex={true}>
+  <section class="intro" style="padding-block: 2rem;">
+    <div class="container">
+      <span class="eyebrow">Operations Dashboard</span>
+      <h1 style="margin-bottom: 0.25rem;">GeoHive Control Centre</h1>
+      <p style="margin-bottom: 0;">
+        Schedule events, inspect registrations, manage configuration flags, and trigger attested builds.
+      </p>
+    </div>
+  </section>
+
+  <section style="padding-block: 2rem;">
+    <div class="container">
+      <DashboardApp client:load initialUser={user} />
+    </div>
+  </section>
+</Layout>

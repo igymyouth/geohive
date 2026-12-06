@@ -1,0 +1,145 @@
+import type { APIRoute } from "astro";
+import { getRuntimeEnv } from "../../../lib/cf-env";
+import { getSessionUser } from "../../../lib/session";
+import { canCreateEvent, isCoreAdmin } from "../../../lib/rbac";
+import { normalizeChapterCode, normalizeSlug } from "../../../lib/validation";
+import { writeAuditLog } from "../../../lib/audit";
+import type { EventRecord } from "../../../lib/types";
+
+export const prerender = false;
+
+export const GET: APIRoute = async ({ request }) => {
+  const env = await getRuntimeEnv();
+  const user = await getSessionUser(request, env);
+  if (!user) {
+    return Response.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  let rows: EventRecord[] = [];
+  if (isCoreAdmin(user)) {
+    const res = await env.DB.prepare("SELECT * FROM events ORDER BY starts_at DESC LIMIT 200").all<EventRecord>();
+    rows = res.results ?? [];
+  } else if (user.chapterCode) {
+    const res = await env.DB.prepare(
+      "SELECT * FROM events WHERE published = 1 OR chapter_code = ?1 ORDER BY starts_at DESC LIMIT 200",
+    )
+      .bind(user.chapterCode)
+      .all<EventRecord>();
+    rows = res.results ?? [];
+  } else {
+    const res = await env.DB.prepare(
+      "SELECT * FROM events WHERE published = 1 ORDER BY starts_at DESC LIMIT 200",
+    ).all<EventRecord>();
+    rows = res.results ?? [];
+  }
+
+  return Response.json({ events: rows }, { headers: { "cache-control": "no-store" } });
+};
+
+export const POST: APIRoute = async ({ request }) => {
+  const env = await getRuntimeEnv();
+  const user = await getSessionUser(request, env);
+  if (!user) {
+    return Response.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const body = (await request.json().catch(() => ({}))) as {
+    title?: string;
+    slug?: string;
+    summary?: string;
+    descriptionMd?: string;
+    eventType?: EventRecord["event_type"];
+    chapterCode?: string | null;
+    locationText?: string;
+    isVirtual?: boolean;
+    startsAt?: string;
+    endsAt?: string | null;
+    timezone?: string;
+    registrationMode?: EventRecord["registration_mode"];
+    externalUrl?: string | null;
+    capacity?: number | null;
+    published?: boolean;
+  };
+
+  const title = (body.title || "").trim();
+  const slug = normalizeSlug(body.slug || title);
+  const chapterCode = normalizeChapterCode(body.chapterCode);
+  const startsAt = (body.startsAt || "").trim();
+
+  if (title.length < 3 || title.length > 140) {
+    return Response.json({ error: "Title must be 3–140 characters." }, { status: 400 });
+  }
+  if (!slug || slug.length < 3) {
+    return Response.json({ error: "Valid slug is required." }, { status: 400 });
+  }
+  if (!startsAt || Number.isNaN(new Date(startsAt).getTime())) {
+    return Response.json({ error: "Valid ISO start date/time is required." }, { status: 400 });
+  }
+
+  if (!canCreateEvent(user, chapterCode)) {
+    return Response.json(
+      { error: "Forbidden: your role can only create events for your assigned chapter." },
+      { status: 403 },
+    );
+  }
+
+  const id = `evt_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
+  const validTypes = new Set(["flagship", "workshop", "outreach", "webinar", "fieldtrip"]);
+  const eventType = validTypes.has(body.eventType || "") ? body.eventType! : "workshop";
+  const validModes = new Set(["open", "approval", "closed", "external"]);
+  const regMode = validModes.has(body.registrationMode || "") ? body.registrationMode! : "open";
+  const capacity =
+    typeof body.capacity === "number" && Number.isFinite(body.capacity) && body.capacity > 0
+      ? Math.floor(body.capacity)
+      : null;
+
+  try {
+    await env.DB.prepare(
+      `INSERT INTO events (
+         id, slug, title, summary, description_md, event_type, chapter_code,
+         location_text, is_virtual, starts_at, ends_at, timezone,
+         registration_mode, external_url, capacity, published, created_by
+       ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)`,
+    )
+      .bind(
+        id,
+        slug,
+        title,
+        (body.summary || "").trim().slice(0, 400),
+        (body.descriptionMd || "").trim().slice(0, 10000),
+        eventType,
+        chapterCode,
+        (body.locationText || "Online").trim().slice(0, 200),
+        body.isVirtual === false ? 0 : 1,
+        new Date(startsAt).toISOString(),
+        body.endsAt && !Number.isNaN(new Date(body.endsAt).getTime())
+          ? new Date(body.endsAt).toISOString()
+          : null,
+        (body.timezone || "UTC").trim().slice(0, 64),
+        regMode,
+        body.externalUrl ? body.externalUrl.trim().slice(0, 500) : null,
+        capacity,
+        body.published ? 1 : 0,
+        user.id,
+      )
+      .run();
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg.includes("UNIQUE")) {
+      return Response.json({ error: `An event with slug "${slug}" already exists.` }, { status: 409 });
+    }
+    throw err;
+  }
+
+  await writeAuditLog(env, {
+    actorId: user.id,
+    actorEmail: user.email,
+    action: "event.created",
+    targetType: "event",
+    targetId: id,
+    metadata: { slug, title, chapterCode },
+  });
+
+  const created = await env.DB.prepare("SELECT * FROM events WHERE id = ?1").bind(id).first<EventRecord>();
+  return Response.json({ event: created }, { status: 201 });
+};

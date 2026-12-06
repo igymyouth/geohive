@@ -1,0 +1,99 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import RegistrationForm from "../../components/RegistrationForm";
+import { getRuntimeEnv } from "../../lib/cf-env";
+import { getSessionUser } from "../../lib/session";
+import { formatEventDateRange, formatSimpleMarkdown } from "../../lib/validation";
+import type { EventRecord } from "../../lib/types";
+
+export const prerender = false;
+
+const env = await getRuntimeEnv();
+const user = await getSessionUser(Astro.request, env);
+const slug = Astro.params.slug?.trim() || "";
+
+const event = await env.DB.prepare("SELECT * FROM events WHERE slug = ?1 AND published = 1")
+  .bind(slug)
+  .first<EventRecord>();
+
+if (!event) {
+  Astro.response.status = 404;
+}
+
+const bodyHtml = event ? formatSimpleMarkdown(event.description_md || event.summary) : "";
+---
+
+<Layout title={event ? event.title : "Event Not Found"} user={user}>
+  {!event ? (
+    <section class="intro">
+      <div class="container">
+        <span class="eyebrow">404</span>
+        <h1>Event not found</h1>
+        <p>This event either does not exist or is still a draft.</p>
+        <a href="/events" class="btn btn-primary">Back to Events</a>
+      </div>
+    </section>
+  ) : (
+    <>
+      <section class="intro">
+        <div class="container">
+          <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.85rem;">
+            <span class="tag">{event.event_type}</span>
+            <span class="tag">{event.is_virtual ? "Online" : "In Person"}</span>
+            {event.chapter_code && <span class="tag">{event.chapter_code.toUpperCase()} Chapter</span>}
+          </div>
+          <h1>{event.title}</h1>
+          <p class="mono" style="color: var(--rust); font-size: 0.95rem;">
+            {formatEventDateRange(event.starts_at, event.ends_at, event.timezone)} · {event.location_text}
+          </p>
+          <p>{event.summary}</p>
+        </div>
+      </section>
+
+      <section style="padding-block: 2.5rem;">
+        <div class="container event-layout">
+          <div class="card">
+            <span class="eyebrow">Event Brief</span>
+            <div class="prose" set:html={bodyHtml} />
+            <hr class="sheet-rule" style="margin-block: 1.25rem;" />
+            <p class="mono" style="font-size: 0.84rem; margin: 0;">
+              Capacity:{" "}
+              {event.capacity
+                ? `${event.registered_count} / ${event.capacity} registered`
+                : `${event.registered_count} registered (unlimited)`}
+            </p>
+          </div>
+
+          <div>
+            <RegistrationForm
+              client:load
+              slug={event.slug}
+              registrationMode={event.registration_mode}
+              externalUrl={event.external_url}
+              turnstileSiteKey={env.PUBLIC_TURNSTILE_SITE_KEY}
+            />
+          </div>
+        </div>
+      </section>
+    </>
+  )}
+</Layout>
+
+<style>
+  .event-layout {
+    display: grid;
+    grid-template-columns: 1.1fr 0.9fr;
+    gap: 1.75rem;
+    align-items: start;
+  }
+  .prose :global(ul) {
+    padding-left: 1.25rem;
+    color: var(--ink-soft);
+  }
+  .prose :global(li) {
+    margin-bottom: 0.4rem;
+  }
+  @media (max-width: 860px) {
+    .event-layout { grid-template-columns: 1fr; }
+  }
+</style>
