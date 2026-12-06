@@ -78,8 +78,9 @@
 ---
 
 ## Milestone 6 — Hardening, End-to-End Tests & WASM Preview Stack
-- [ ] Add `public/_headers` (or Astro response middleware) with strict CSP (`challenges.cloudflare.com`, `apis.google.com`, `igymweb.firebaseapp.com`, `fonts.googleapis.com`), `X-Content-Type-Options: nosniff`, `Referrer-Policy`, and `X-Frame-Options: SAMEORIGIN`.
-- [ ] Add integration tests using Wrangler/Miniflare local D1 covering `/api/auth/session`, atomic registration capacity & waitlist overflow, `cms_configs` `409` optimistic lock conflict, and RBAC `403` enforcement.
+- [x] Added Astro security middleware ([src/middleware.ts](src/middleware.ts)) + static [public/_headers](public/_headers) with strict CSP (`challenges.cloudflare.com`, `apis.google.com`, `igym-geohive.firebaseapp.com`, `fonts.googleapis.com`), `X-Content-Type-Options: nosniff`, `Referrer-Policy`, and `X-Frame-Options: SAMEORIGIN`.
+- [x] Added Wrangler/Workerd + local D1 HTTP integration tests ([tests/integration.test.mjs](tests/integration.test.mjs)) verifying `/api/health`, security headers/CSP, JSON & ICS feeds, atomic capacity + duplicate rejection + waitlist overflow + pass cancellation, and `401`/`302` auth enforcement.
+- [ ] Expand integration tests for authenticated `cms_configs` `409` optimistic lock conflict and `403` coordinator role boundary checks (using mocked Firebase JWK or seeded session cookie).
 - [ ] **WASM Live Preview Stack (v2 Studio):**
   - [ ] Add `ASTRO_PREVIEW_MODE=1` support in `igymweb` (`vite.build.cssMinify: false` to bypass native-only `lightningcss`, `passthroughImageService()` to skip `sharp` WASM).
   - [ ] Set up browser WASM runner (`@webcontainer/api` or OSS Node/WASI-threads shim) with `COOP`/`COEP` headers (and vendored fonts/SVGs for iOS Safari `require-corp` compatibility).
