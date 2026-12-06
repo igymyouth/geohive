@@ -37,6 +37,11 @@ const current = Astro.url.pathname.replace(/\/$/, "") || "/";
           </a>
         </li>
         <li>
+          <a href="/learn" aria-current={current === "/learn" || current.startsWith("/learn/") ? "page" : undefined}>
+            Learn (TLM)
+          </a>
+        </li>
+        <li>
           <a href="/dashboard" aria-current={current.startsWith("/dashboard") ? "page" : undefined}>
             Control Centre
           </a>

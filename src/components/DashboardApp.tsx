@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { signOutGeoHive } from "../lib/firebase-client";
 import EventCalendar from "./EventCalendar";
+import ChaptersPanel from "./ChaptersPanel";
+import TlmManagerPanel from "./TlmManagerPanel";
+import ApplicationsBridgePanel from "./ApplicationsBridgePanel";
 import type {
   CmsConfigRecord,
   DbUser,
@@ -16,7 +19,7 @@ interface Props {
   initialUser: SessionUser;
 }
 
-type TabKey = "events" | "configs" | "deploys" | "users" | "igymweb";
+type TabKey = "events" | "chapters" | "tlm" | "configs" | "deploys" | "users" | "igymweb";
 
 export default function DashboardApp({ initialUser }: Props) {
   const isCoreAdmin = initialUser.role === "core_admin";
@@ -72,13 +75,6 @@ export default function DashboardApp({ initialUser }: Props) {
   const [newRole, setNewRole] = useState<UserRole>("chapter_coordinator");
   const [newChapter, setNewChapter] = useState("");
 
-  // igymweb Firestore state
-  const [fsCollection, setFsCollection] = useState<"Applications" | "Chapters">(
-    isCoreAdmin ? "Applications" : "Chapters",
-  );
-  const [fsDocs, setFsDocs] = useState<Array<{ id: string; data: Record<string, unknown> }>>([]);
-  const [fsNote, setFsNote] = useState("");
-
   const loadEvents = useCallback(async () => {
     const res = await fetch("/api/events");
     if (res.ok) {
@@ -112,29 +108,12 @@ export default function DashboardApp({ initialUser }: Props) {
     }
   }, [isCoreAdmin]);
 
-  const loadFirestore = useCallback(async (col: "Applications" | "Chapters") => {
-    const res = await fetch(`/api/igymweb/applications?collection=${encodeURIComponent(col)}`);
-    const data = (await res.json().catch(() => ({}))) as {
-      documents?: Array<{ id: string; data: Record<string, unknown> }>;
-      note?: string;
-      error?: string;
-    };
-    setFsDocs(data.documents || []);
-    setFsNote(data.error || data.note || "");
-  }, []);
-
   useEffect(() => {
     loadEvents();
     loadConfigs();
     loadDeploys();
     loadUsers();
   }, [loadEvents, loadConfigs, loadDeploys, loadUsers]);
-
-  useEffect(() => {
-    if (tab === "igymweb") {
-      loadFirestore(fsCollection);
-    }
-  }, [tab, fsCollection, loadFirestore]);
 
   const resetEventForm = () => {
     setEditingSlug(null);
@@ -480,10 +459,11 @@ export default function DashboardApp({ initialUser }: Props) {
         {(
           [
             ["events", "Events & Registration"],
+            ...(canManageAnyEvent ? ([["chapters", "Chapters & CMS"], ["tlm", "TLM / LMS"]] as Array<[TabKey, string]>) : []),
             ["configs", "Config & Flags"],
             ["deploys", "Attested Deploys"],
             ...(isCoreAdmin ? ([["users", "RBAC Roster"]] as Array<[TabKey, string]>) : []),
-            ...(canManageAnyEvent ? ([["igymweb", "igymweb Bridge"]] as Array<[TabKey, string]>) : []),
+            ...(canManageAnyEvent ? ([["igymweb", "Applications & Audit"]] as Array<[TabKey, string]>) : []),
           ] as Array<[TabKey, string]>
         ).map(([key, label]) => (
           <button
@@ -1213,65 +1193,16 @@ export default function DashboardApp({ initialUser }: Props) {
         </div>
       )}
 
+      {tab === "chapters" && canManageAnyEvent && (
+        <ChaptersPanel user={initialUser} onBanner={setBanner} />
+      )}
+
+      {tab === "tlm" && canManageAnyEvent && (
+        <TlmManagerPanel user={initialUser} events={events} onBanner={setBanner} />
+      )}
+
       {tab === "igymweb" && canManageAnyEvent && (
-        <div className="card">
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "1rem", flexWrap: "wrap" }}>
-            <h3 style={{ margin: 0 }}>igymweb Firestore Inspector ({fsCollection})</h3>
-            <div style={{ display: "flex", gap: "0.5rem" }}>
-              {isCoreAdmin && (
-                <button
-                  type="button"
-                  onClick={() => setFsCollection("Applications")}
-                  className={`btn btn-sm ${fsCollection === "Applications" ? "btn-primary" : "btn-ghost"}`}
-                >
-                  Applications
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setFsCollection("Chapters")}
-                className={`btn btn-sm ${fsCollection === "Chapters" ? "btn-primary" : "btn-ghost"}`}
-              >
-                Chapters
-              </button>
-            </div>
-          </div>
-
-          {fsNote && (
-            <div className="notice" style={{ marginTop: "1rem" }}>
-              {fsNote}
-            </div>
-          )}
-
-          <div className="table-wrap" style={{ marginTop: "1rem" }}>
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Document ID</th>
-                  <th>Data Preview</th>
-                </tr>
-              </thead>
-              <tbody>
-                {fsDocs.length === 0 ? (
-                  <tr>
-                    <td colSpan={2}>No documents loaded.</td>
-                  </tr>
-                ) : (
-                  fsDocs.map((d) => (
-                    <tr key={d.id}>
-                      <td className="mono">{d.id}</td>
-                      <td>
-                        <pre className="mono" style={{ margin: 0, fontSize: "0.78rem", whiteSpace: "pre-wrap" }}>
-                          {JSON.stringify(d.data, null, 2)}
-                        </pre>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <ApplicationsBridgePanel user={initialUser} onBanner={setBanner} />
       )}
     </div>
   );

@@ -46,10 +46,11 @@ describe("GeoHive Core Libraries", () => {
   let firestore;
   let firebaseJwt;
   let icsLib;
+  let tlmLib;
 
   before(async () => {
     fs.mkdirSync(TMP_TEST_OUT, { recursive: true });
-    [rbac, tickets, emailLib, validation, firestore, firebaseJwt, icsLib] = await Promise.all([
+    [rbac, tickets, emailLib, validation, firestore, firebaseJwt, icsLib, tlmLib] = await Promise.all([
       loadTsModule("src/lib/rbac.ts"),
       loadTsModule("src/lib/tickets.ts"),
       loadTsModule("src/lib/email.ts"),
@@ -57,6 +58,7 @@ describe("GeoHive Core Libraries", () => {
       loadTsModule("src/lib/firestore.ts"),
       loadTsModule("src/lib/firebase-jwt.ts"),
       loadTsModule("src/lib/ics.ts"),
+      loadTsModule("src/lib/tlm.ts"),
     ]);
   });
 
@@ -290,5 +292,67 @@ describe("GeoHive Core Libraries", () => {
     assert.ok(ics.includes("DTEND:20261220T160000Z"));
     assert.ok(ics.includes("\r\n "));
     assert.ok(ics.includes("END:VCALENDAR"));
+  });
+
+  it("enforces fine-grained TLM access, drip release, and quiz grading", () => {
+    const col = {
+      id: "tlm_1",
+      slug: "field-pack",
+      title: "Field Pack",
+      summary: "",
+      description_md: "",
+      visibility: "private",
+      chapter_code: "in",
+      event_id: "evt_1",
+      published: 1,
+      created_by: null,
+      created_at: "",
+      updated_at: "",
+    };
+    const grants = [
+      {
+        id: "grt_1",
+        collection_id: "tlm_1",
+        subject_type: "event",
+        subject_value: "evt_1",
+        min_reg_status: "checked_in",
+        expires_at: null,
+        created_at: "",
+      },
+    ];
+
+    assert.equal(tlmLib.canAccessTlmCollection(col, grants, { kind: "public" }), false);
+    assert.equal(
+      tlmLib.canAccessTlmCollection(col, grants, {
+        kind: "participant",
+        registrationId: "r1",
+        eventId: "evt_1",
+        status: "confirmed",
+      }),
+      false,
+    );
+    assert.equal(
+      tlmLib.canAccessTlmCollection(col, grants, {
+        kind: "participant",
+        registrationId: "r1",
+        eventId: "evt_1",
+        status: "checked_in",
+      }),
+      true,
+    );
+
+    const quizJson = JSON.stringify([
+      { prompt: "Q1", options: ["A", "B"], correctIndex: 1 },
+      { prompt: "Q2", options: ["X", "Y"], correctIndex: 0 },
+    ]);
+    const sanitized = tlmLib.sanitizeQuizForLearner(quizJson);
+    assert.equal("correctIndex" in sanitized[0], false);
+    const graded = tlmLib.gradeTlmQuiz(quizJson, [1, 1]);
+    assert.deepEqual(graded, { score: 50, correctCount: 1, totalQuestions: 2 });
+
+    assert.equal(
+      tlmLib.isTlmItemReleased({ published: 1, release_at: "2099-01-01T00:00:00Z" }, Date.parse("2026-12-07T00:00:00Z")),
+      false,
+    );
   });
 });

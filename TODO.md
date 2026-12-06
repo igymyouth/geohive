@@ -45,21 +45,20 @@
 ---
 
 ## Milestone 3 — Applications Monitor, Members List & CMS Work (Pre-Cutover)
-- [ ] **Members List Management (Public Directory vs. RBAC Roster):**
-  - [ ] Add D1 tables & migrations (`0003_cms_chapters.sql`) for `chapters`, `chapter_members`, `outreach_items`, `past_events`, and `application_triage` (separating public chapter member lists from GeoHive login `users`).
-  - [ ] Build **Chapters & Members List** CRUD APIs and Dashboard tab (coordinators scoped to their `chapter_code`, Core Admins global), plus one-time import from `igymweb` Firestore `Chapters`, `src/data/events.js`, and `CHAPTER_CUSTOM_CONTENT`.
-- [ ] **Applications Monitor:**
-  - [ ] Upgrade `igymweb Bridge` into a full **Applications Explorer**: filterable list of `/get-involved` submissions from Firestore, D1-backed triage status & notes (keeping `igymweb/firestore.rules` write-only), CSV export, and 1-click **"Approve -> Add to Chapter"**.
-  - [ ] Add proactive **Applications Monitor** alert/digest (Cloudflare Workers `scheduled` Cron Trigger checking Firestore `Applications` for unseen submissions and emailing Core Admins via `sendEmail()`, since Firebase Spark has no Cloud Functions).
-- [ ] **CMS Work (`igymweb` Content & Media):**
-  - [ ] Structured CMS editors & D1/storage backing for `igymweb` pages (`events.js`, `past` write-ups, `outreach`, `member-details.js`, `CHAPTER_CUSTOM_CONTENT` per-country showcases, `/<iso2>` visibility/draft gating, and media upload/WebP pipeline via repo commit or Backblaze B2).
-  - [ ] Add **Audit Log Viewer** tab in `/dashboard` (`GET /api/audit` for `core_admin`) and JSON schema validation for known `cms_configs` keys.
-- [ ] **TLM Management (Teaching & Learning Materials / Lightweight LMS):**
-  - [ ] Design & migrate D1 schema (`0004_tlm_lms.sql`): `tlm_collections` (modules/resource packs), `tlm_items` (markdown lessons, links, files, quizzes, `release_at` drip timestamps), `tlm_grants` (fine-grained access rules by `role`, `chapter_code`, `user_id`, or `event_id` + required registration status like `confirmed`/`checked_in`, plus `expires_at`), and `tlm_progress` (completion & quiz scores per `user_id` or `registration_id`).
-  - [ ] Build fine-grained TLM access resolver supporting both **GeoHive RBAC users** (`geohive_session`) and **external event participants** (scoped via signed `/events/[slug]/pass` ticket token without full user accounts).
-  - [ ] Build **TLM Manager** in `/dashboard` (CRUD collections/modules/items, attach materials to events or chapters, configure visibility/drip/expiry grants, inspect participant & member completion progress).
-  - [ ] Build **TLM Reader & LMS Portal** (`/learn` and `/events/[slug]/materials`): ordered modules, Markdown lesson view, completion tracking, lightweight auto-graded quizzes, and printable completion certificate/badge.
-  - [ ] Wire gated file storage for private TLM PDFs/datasets (Backblaze B2 `10 GB` free no-card via Cloudflare Bandwidth Alliance + signed download endpoint `/api/tlm/items/[id]/download` so scoped files never leak via raw URLs, plus external link fallback).
+- [x] **Members List Management (Public Directory vs. RBAC Roster):**
+  - [x] Added D1 migration [0003_cms_chapters.sql](migrations/0003_cms_chapters.sql) (`chapters`, `chapter_members`, `outreach_items`, `past_events`, `application_triage`).
+  - [x] Built **Chapters & Members List** APIs ([chapters/index.ts](src/pages/api/chapters/index.ts), [members.ts](src/pages/api/chapters/%5Bcode%5D/members.ts), [public/chapters.ts](src/pages/api/public/chapters.ts)), one-time Firestore `Chapters` importer, and [ChaptersPanel.tsx](src/components/ChaptersPanel.tsx).
+- [x] **Applications Monitor:**
+  - [x] Built **Applications Explorer** ([ApplicationsBridgePanel.tsx](src/components/ApplicationsBridgePanel.tsx) + [triage.ts](src/pages/api/igymweb/triage.ts)): filterable Firestore `Applications` list, D1-backed triage status & notes, CSV export, and 1-click **"Approve + Add"** to public chapter members.
+  - [x] Added **Applications Digest Check** endpoint ([notify-new.ts](src/pages/api/igymweb/notify-new.ts)) emailing Core Admins for unseen submissions; still optional: wire a Cloudflare Worker `scheduled` Cron Trigger to run this check automatically without clicking in `/dashboard`.
+- [x] **CMS Work (`igymweb` Content & Audit):**
+  - [x] Built [cms/content.ts](src/pages/api/cms/content.ts) & UI in [ChaptersPanel.tsx](src/components/ChaptersPanel.tsx) for `outreach_items` and `past_events`, plus [audit.ts](src/pages/api/audit.ts) Audit Log Viewer for Core Admins.
+  - [ ] Add media upload/WebP pipeline (GitHub repo commit or Backblaze B2) and per-country custom showcase HTML editor UI.
+- [x] **TLM Management (Teaching & Learning Materials / Lightweight LMS):**
+  - [x] Migrated D1 schema [0004_tlm_lms.sql](migrations/0004_tlm_lms.sql) (`tlm_collections`, `tlm_items`, `tlm_grants`, `tlm_progress`).
+  - [x] Built fine-grained TLM access resolver & quiz grader ([tlm.ts](src/lib/tlm.ts)) supporting both **GeoHive RBAC users** and **external event participants** (via `/events/[slug]/pass` token).
+  - [x] Built **TLM Manager** ([TlmManagerPanel.tsx](src/components/TlmManagerPanel.tsx) + [collections/index.ts](src/pages/api/tlm/collections/index.ts)) and **TLM Reader & LMS Portal** ([TlmPortal.tsx](src/components/TlmPortal.tsx), [/learn](src/pages/learn/index.astro), [/events/[slug]/materials](src/pages/events/%5Bslug%5D/materials.astro), [progress.ts](src/pages/api/tlm/progress.ts)).
+  - [ ] Wire gated binary file storage for private TLM PDFs/datasets (Backblaze B2 + signed `/api/tlm/items/[id]/download` route) when private binaries are uploaded.
 
 ---
 

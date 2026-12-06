@@ -1,0 +1,76 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import TlmPortal, { type PortalCollection } from "../../components/TlmPortal";
+import { getRuntimeEnv } from "../../lib/cf-env";
+import { getSessionUser } from "../../lib/session";
+import {
+  canAccessTlmCollection,
+  isTlmItemReleased,
+  sanitizeQuizForLearner,
+  tlmActorKey,
+  type TlmActor,
+} from "../../lib/tlm";
+import type {
+  TlmCollectionRecord,
+  TlmGrantRecord,
+  TlmItemRecord,
+  TlmProgressRecord,
+} from "../../lib/types";
+
+export const prerender = false;
+
+const env = await getRuntimeEnv();
+const user = await getSessionUser(Astro.request, env);
+const actor: TlmActor = user ? { kind: "user", user } : { kind: "public" };
+
+const [colsRes, grantsRes, itemsRes] = await Promise.all([
+  env.DB.prepare("SELECT * FROM tlm_collections ORDER BY created_at DESC").all<TlmCollectionRecord>(),
+  env.DB.prepare("SELECT * FROM tlm_grants").all<TlmGrantRecord>(),
+  env.DB.prepare("SELECT * FROM tlm_items ORDER BY sort_order ASC, created_at ASC").all<TlmItemRecord>(),
+]);
+
+const grants = grantsRes.results ?? [];
+const items = itemsRes.results ?? [];
+const accessibleCols: PortalCollection[] = (colsRes.results ?? [])
+  .filter((c) => canAccessTlmCollection(c, grants, actor))
+  .map((c) => ({
+    ...c,
+    items: items
+      .filter((it) => it.collection_id === c.id && isTlmItemReleased(it))
+      .map((it) => ({
+        ...it,
+        quizQuestions: it.item_type === "quiz" ? sanitizeQuizForLearner(it.quiz_json) : [],
+      })),
+  }));
+
+const actorKey = tlmActorKey(actor);
+const progRes = actorKey
+  ? await env.DB.prepare("SELECT * FROM tlm_progress WHERE actor_key = ?1")
+      .bind(actorKey)
+      .all<TlmProgressRecord>()
+  : { results: [] };
+---
+
+<Layout title="Learning Materials (TLM)" user={user}>
+  <section class="intro">
+    <div class="container">
+      <span class="eyebrow">Teaching &amp; Learning Materials</span>
+      <h1>I-GYM Learning Hub</h1>
+      <p>
+        Scoped geoscience field guides, modules, datasets, and assessments for I-GYM members, chapters, and public learners.
+      </p>
+    </div>
+  </section>
+
+  <section style="padding-block: 2.5rem;">
+    <div class="container">
+      <TlmPortal
+        client:load
+        collections={accessibleCols}
+        initialProgress={progRes.results ?? []}
+        actorLabel={user ? `${user.displayName} (${user.role})` : "Public Guest (sign in for member modules)"}
+        canTrackProgress={Boolean(actorKey)}
+      />
+    </div>
+  </section>
+</Layout>

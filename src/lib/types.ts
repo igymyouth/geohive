@@ -94,6 +94,137 @@ export interface DeployJobRecord {
   updated_at: string;
 }
 
+export interface ChapterRecord {
+  code: string;
+  name: string;
+  flag: string;
+  lat: number | null;
+  lng: number | null;
+  custom_html: string;
+  published: number;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ChapterMemberRecord {
+  id: string;
+  chapter_code: string;
+  full_name: string;
+  role_title: string;
+  bio: string;
+  contact: string;
+  is_lead: number;
+  published: number;
+  sort_order: number;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface OutreachItemRecord {
+  id: string;
+  chapter_code: string | null;
+  title: string;
+  summary: string;
+  date_label: string;
+  event_url: string;
+  published: number;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PastEventRecord {
+  id: string;
+  slug: string;
+  title: string;
+  year_label: string;
+  summary: string;
+  body_md: string;
+  published: number;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ApplicationTriageRecord {
+  firestore_doc_id: string;
+  applicant_name: string;
+  applicant_email: string;
+  location: string;
+  interest: string;
+  status: "new" | "reviewed" | "approved" | "archived";
+  notes: string;
+  assigned_chapter_code: string | null;
+  notified_at: string | null;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AuditLogRecord {
+  id: string;
+  actor_id: string | null;
+  actor_email: string | null;
+  action: string;
+  target_type: string;
+  target_id: string;
+  metadata_json: string;
+  created_at: string;
+}
+
+export interface TlmCollectionRecord {
+  id: string;
+  slug: string;
+  title: string;
+  summary: string;
+  description_md: string;
+  visibility: "public" | "members" | "chapter" | "event_participants" | "private";
+  chapter_code: string | null;
+  event_id: string | null;
+  published: number;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TlmItemRecord {
+  id: string;
+  collection_id: string;
+  title: string;
+  item_type: "markdown" | "link" | "file" | "video" | "quiz";
+  content_md: string;
+  resource_url: string;
+  quiz_json: string;
+  release_at: string | null;
+  sort_order: number;
+  is_required: number;
+  published: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TlmGrantRecord {
+  id: string;
+  collection_id: string;
+  subject_type: "role" | "chapter" | "user" | "event";
+  subject_value: string;
+  min_reg_status: "confirmed" | "checked_in" | "all_active";
+  expires_at: string | null;
+  created_at: string;
+}
+
+export interface TlmProgressRecord {
+  id: string;
+  item_id: string;
+  actor_key: string;
+  completed: number;
+  quiz_score: number | null;
+  completed_at: string | null;
+  updated_at: string;
+}
+
 export interface GeoHiveEnv {
   DB: D1Database;
   PUBLIC_TURNSTILE_SITE_KEY?: string;
