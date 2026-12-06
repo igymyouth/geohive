@@ -27,7 +27,8 @@
 - [ ] Create Cloudflare Turnstile widget for `geohive.i-gymyouth.org` and set `PUBLIC_TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY`.
 - [ ] Configure email providers & DNS:
   - [ ] Switch GCP OAuth consent screen (`igym-geohive`) to **In production**, generate `GMAIL_REFRESH_TOKEN` (`gmail.send` scope as `igymyouth@gmail.com`) via OAuth Playground, set `GMAIL_CLIENT_ID`/`GMAIL_CLIENT_SECRET`/`GMAIL_REFRESH_TOKEN`, and then remove `https://developers.google.com/oauthplayground` from Authorized redirect URIs.
-  - [ ] Add DKIM / SPF / DMARC TXT records for `i-gymyouth.org` in Cloudflare DNS and configure `BREVO_API_KEY` + `RESEND_API_KEY`.
+  - [ ] Add DKIM / SPF / DMARC TXT records for `i-gymyouth.org` in Cloudflare DNS, verify `geohive@i-gymyouth.org` as sender in Brevo/Resend, and configure `BREVO_API_KEY` + `RESEND_API_KEY`.
+  - [x] Standardize outgoing sender to `geohive@i-gymyouth.org` with `[GeoHive · <Category>]` subject tags (`Events`, `Events Broadcast`, `Applications`, `TLM`, `Transactional`).
 - [x] Deployed `geohive` Worker (`https://geohive.geohive.workers.dev`) and pushed initial production secrets (`BOOTSTRAP_ADMIN_EMAILS`, `TICKET_SIGNING_SECRET`); still remaining in `.secrets.prod.json`: Turnstile, `GITHUB_TOKEN`, `FIREBASE_SERVICE_ACCOUNT`, and email keys (`secrets:push` after filling).
 - [x] Added GitHub Actions CI/deploy workflow ([ci-deploy.yml](.github/workflows/ci-deploy.yml)) for `geohive`.
 - [x] Initialized Git repo (`main`), bound custom domain `geohive.i-gymyouth.org` (live `/api/health` and `/api/public/events` verified `200 OK`), and added `geohive.i-gymyouth.org` & `geohive.geohive.workers.dev` to `igym-geohive` Firebase Auth **Authorized domains**.

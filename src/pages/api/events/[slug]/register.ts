@@ -135,7 +135,8 @@ export const POST: APIRoute = async ({ params, request, url }) => {
     {
       to: email,
       toName: fullName,
-      subject: `[I-GYM GeoHive] ${statusLabel}: ${event.title}`,
+      category: "events",
+      subject: `${statusLabel}: ${event.title}`,
       text: [
         `Hi ${fullName},`,
         "",

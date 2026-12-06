@@ -13,7 +13,7 @@ TICKET_SIGNING_SECRET=dev-only-change-me-32-chars-minimum-secret
 # Emailer configuration: gmail | brevo | resend | auto (default: auto)
 EMAIL_PROVIDER=auto
 EMAIL_FROM_NAME=I-GYM GeoHive
-EMAIL_FROM_ADDRESS=events@i-gymyouth.org
+EMAIL_FROM_ADDRESS=geohive@i-gymyouth.org
 EMAIL_REPLY_TO=igymyouth@gmail.com
 
 # 1. Gmail API OAuth2 (igymyouth@gmail.com, OAuth Consent Screen set to "In production")

@@ -73,7 +73,8 @@ export const POST: APIRoute = async ({ params, request, url }) => {
       {
         to: r.email,
         toName: r.full_name,
-        subject: `[${event.title}] ${subject}`,
+        category: "events-broadcast",
+        subject: `${event.title} — ${subject}`,
         text: [
           `Hi ${r.full_name},`,
           "",

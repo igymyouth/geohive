@@ -60,7 +60,8 @@ export const POST: APIRoute = async ({ request, url }) => {
       env,
       {
         to: recipient,
-        subject: `[GeoHive] ${unseen.length} new I-GYM application(s) awaiting triage`,
+        category: "applications",
+        subject: `${unseen.length} new I-GYM application(s) awaiting triage`,
         text: [`${unseen.length} new submission(s) in Firestore Applications:`, "", ...lines, "", `Open Control Centre: ${dashboardUrl}`].join("\n"),
         html: `<div style="font-family: Figtree, Arial, sans-serif; color: #2B1D12; max-width: 600px; padding: 20px; background: #FFFBF3; border: 1px solid #D8BE9C;">
           <h3 style="margin-top: 0;">${unseen.length} New /get-involved Application(s)</h3>

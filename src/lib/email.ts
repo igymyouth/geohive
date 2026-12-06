@@ -2,14 +2,36 @@ import type { GeoHiveEnv } from "./types";
 
 export type EmailProviderName = "gmail" | "brevo" | "resend";
 export type EmailMode = "transactional" | "broadcast";
+export type EmailCategory =
+  | "events"
+  | "events-broadcast"
+  | "applications"
+  | "tlm"
+  | "transactional";
 
 export interface EmailMessage {
   to: string;
   toName?: string;
   subject: string;
+  category?: EmailCategory;
   html: string;
   text: string;
   replyTo?: string;
+}
+
+const CATEGORY_TAGS: Record<EmailCategory, string> = {
+  events: "[GeoHive · Events]",
+  "events-broadcast": "[GeoHive · Events Broadcast]",
+  applications: "[GeoHive · Applications]",
+  tlm: "[GeoHive · TLM]",
+  transactional: "[GeoHive · Transactional]",
+};
+
+export function formatEmailSubject(category: EmailCategory, subject: string): string {
+  const clean = subject.trim();
+  const tag = CATEGORY_TAGS[category];
+  if (clean.startsWith("[GeoHive")) return clean;
+  return `${tag} ${clean}`;
 }
 
 export interface EmailAttempt {
@@ -159,7 +181,7 @@ async function sendWithBrevo(env: Partial<GeoHiveEnv>, msg: EmailMessage): Promi
   }
 
   try {
-    const fromEmail = env.EMAIL_FROM_ADDRESS || "events@i-gymyouth.org";
+    const fromEmail = env.EMAIL_FROM_ADDRESS || "geohive@i-gymyouth.org";
     const fromName = env.EMAIL_FROM_NAME || "I-GYM GeoHive";
     const replyTo = msg.replyTo || env.EMAIL_REPLY_TO || "igymyouth@gmail.com";
 
@@ -198,7 +220,7 @@ async function sendWithResend(env: Partial<GeoHiveEnv>, msg: EmailMessage): Prom
   }
 
   try {
-    const fromEmail = env.EMAIL_FROM_ADDRESS || "events@i-gymyouth.org";
+    const fromEmail = env.EMAIL_FROM_ADDRESS || "geohive@i-gymyouth.org";
     const fromName = env.EMAIL_FROM_NAME || "I-GYM GeoHive";
     const replyTo = msg.replyTo || env.EMAIL_REPLY_TO || "igymyouth@gmail.com";
 
@@ -247,16 +269,23 @@ export async function sendEmail(
   msg: EmailMessage,
   mode: EmailMode = "transactional",
 ): Promise<EmailResult> {
+  const category: EmailCategory =
+    msg.category || (mode === "broadcast" ? "events-broadcast" : "transactional");
+  const normalizedMsg: EmailMessage = {
+    ...msg,
+    subject: formatEmailSubject(category, msg.subject),
+  };
+
   const order = resolveProviderOrder(env.EMAIL_PROVIDER, mode);
   const attempts: EmailAttempt[] = [];
 
   for (const provider of order) {
     const attempt =
       provider === "gmail"
-        ? await sendWithGmailApi(env, msg)
+        ? await sendWithGmailApi(env, normalizedMsg)
         : provider === "brevo"
-          ? await sendWithBrevo(env, msg)
-          : await sendWithResend(env, msg);
+          ? await sendWithBrevo(env, normalizedMsg)
+          : await sendWithResend(env, normalizedMsg);
 
     attempts.push(attempt);
     if (attempt.ok) {

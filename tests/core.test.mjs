@@ -141,13 +141,22 @@ describe("GeoHive Core Libraries", () => {
     assert.ok(rawMime.length > 20);
     assert.ok(!rawMime.includes("+") && !rawMime.includes("/"));
 
+    assert.equal(emailLib.formatEmailSubject("events", "Workshop"), "[GeoHive · Events] Workshop");
+    assert.equal(emailLib.formatEmailSubject("events-broadcast", "Reminder"), "[GeoHive · Events Broadcast] Reminder");
+    assert.equal(emailLib.formatEmailSubject("applications", "New"), "[GeoHive · Applications] New");
+    assert.equal(emailLib.formatEmailSubject("tlm", "Quiz"), "[GeoHive · TLM] Quiz");
+    assert.equal(emailLib.formatEmailSubject("transactional", "Reset"), "[GeoHive · Transactional] Reset");
+    assert.equal(emailLib.formatEmailSubject("events", "[GeoHive · Events] Workshop"), "[GeoHive · Events] Workshop");
+
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = async (url) => {
+    let brevoPayload = null;
+    globalThis.fetch = async (url, init) => {
       const target = String(url);
       if (target.includes("oauth2.googleapis.com")) {
         return new Response("invalid_grant", { status: 400 });
       }
       if (target.includes("api.brevo.com")) {
+        brevoPayload = JSON.parse(String(init?.body ?? "{}"));
         return new Response(JSON.stringify({ messageId: "<brevo-123>" }), { status: 201 });
       }
       throw new Error(`Unexpected URL: ${target}`);
@@ -176,6 +185,8 @@ describe("GeoHive Core Libraries", () => {
       assert.equal(res.attempts.length, 2);
       assert.equal(res.attempts[0].ok, false);
       assert.equal(res.attempts[1].ok, true);
+      assert.equal(brevoPayload?.sender?.email, "geohive@i-gymyouth.org");
+      assert.equal(brevoPayload?.subject, "[GeoHive · Transactional] Test");
     } finally {
       globalThis.fetch = originalFetch;
     }

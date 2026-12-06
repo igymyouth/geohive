@@ -112,7 +112,8 @@ export const PATCH: APIRoute = async ({ params, request, url }) => {
       {
         to: reg.email,
         toName: reg.full_name,
-        subject: `[I-GYM GeoHive] Registration Update (${nextStatus}): ${event.title}`,
+        category: "events",
+        subject: `Registration Update (${nextStatus}): ${event.title}`,
         text: [
           `Hi ${reg.full_name},`,
           "",

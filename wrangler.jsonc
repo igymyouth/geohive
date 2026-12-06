@@ -20,7 +20,7 @@
     "EMAIL_PROVIDER": "auto",
     "FIREBASE_AUTH_PROJECT_ID": "igym-geohive",
     "EMAIL_FROM_NAME": "I-GYM GeoHive",
-    "EMAIL_FROM_ADDRESS": "events@i-gymyouth.org",
+    "EMAIL_FROM_ADDRESS": "geohive@i-gymyouth.org",
     "EMAIL_REPLY_TO": "igymyouth@gmail.com",
     "GMAIL_SENDER_ADDRESS": "igymyouth@gmail.com",
     "GITHUB_OWNER": "igymyouth",
