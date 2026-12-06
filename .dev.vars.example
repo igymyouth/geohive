@@ -38,3 +38,9 @@ DEPLOY_CALLBACK_SECRET=dev-runner-callback-secret-change-me
 
 # Optional GCP Service Account JSON (for reading igymweb Firestore Chapters & Applications)
 FIREBASE_SERVICE_ACCOUNT=
+
+# Optional Backblaze B2 S3-compatible media & gated TLM binary storage
+B2_ENDPOINT=
+B2_BUCKET=
+B2_KEY_ID=
+B2_APP_KEY=

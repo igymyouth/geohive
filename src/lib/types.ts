@@ -249,4 +249,8 @@ export interface GeoHiveEnv {
   FIREBASE_AUTH_PROJECT_ID?: string;
   FIREBASE_SERVICE_ACCOUNT?: string;
   BOOTSTRAP_ADMIN_EMAILS?: string;
+  B2_ENDPOINT?: string;
+  B2_BUCKET?: string;
+  B2_KEY_ID?: string;
+  B2_APP_KEY?: string;
 }
