@@ -71,6 +71,10 @@
   - [x] Built fine-grained TLM access resolver & quiz grader ([tlm.ts](src/lib/tlm.ts)) supporting both **GeoHive RBAC users** and **external event participants** (via `/events/[slug]/pass` token).
   - [x] Built **TLM Manager** ([TlmManagerPanel.tsx](src/components/TlmManagerPanel.tsx) + [collections/index.ts](src/pages/api/tlm/collections/index.ts)) and **TLM Reader & LMS Portal** ([TlmPortal.tsx](src/components/TlmPortal.tsx), [/learn](src/pages/learn/index.astro), [/events/[slug]/materials](src/pages/events/%5Bslug%5D/materials.astro), [progress.ts](src/pages/api/tlm/progress.ts)).
   - [x] Wired gated binary file storage for private TLM PDFs/datasets/videos in Backblaze B2 ([download.ts](src/pages/api/tlm/items/%5Bid%5D/download.ts), [TlmManagerPanel.tsx](src/components/TlmManagerPanel.tsx), [TlmPortal.tsx](src/components/TlmPortal.tsx) inline video + download, gated by RBAC + event `/pass` token + drip release, `Cache-Control: private, no-store`).
+- [ ] **Expense Management, Budgeting & Surgical Portfolio RBAC (`migrations/0008_finance_portfolios.sql`):**
+  - [ ] **Portfolios & Linking:** Create `finance_portfolios` (global ops, chapter funds, event grant budgets, infrastructure; optional `parent_portfolio_id` / linked sub-portfolios, currency, budget cap) so budgets can be linked across chapters, events, and core ops.
+  - [ ] **Surgical RBAC & Invisible Tab Gating:** Add `finance_portfolio_grants` (`portfolio_id`, `user_id`, scoped permission `viewer | submitter | approver | manager`); default-deny all `/api/finance/*` routes AND omit the **Expenses & Budgets** Dashboard tab completely whenever a user has no permitted portfolio.
+  - [ ] **Recurring Bills, Event Grants & Receipts:** Track `finance_entries` supporting recurring organizational bills (`monthly`/`quarterly`/`annual`, next due alerts), event grant allocations/inflows, reimbursements, approval workflow (`pending`/`approved`/`paid`), budget vs actual rollups, and private Backblaze B2 receipt attachments.
 
 ---
 
