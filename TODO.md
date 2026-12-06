@@ -57,7 +57,7 @@
 - [x] **CMS Work (`igymweb` Content & Audit):**
   - [x] Built [cms/content.ts](src/pages/api/cms/content.ts), per-country showcase HTML editor in [ChaptersPanel.tsx](src/components/ChaptersPanel.tsx), JSON schema validation for known `cms_configs` keys, and [audit.ts](src/pages/api/audit.ts) Audit Log Viewer for Core Admins.
   - [ ] **Backblaze B2 Media & Storage Layer (`EU Central`, Private bucket, Object Lock disabled):**
-    - [ ] Configure B2 bucket (`geohive-media` Private, Object Lock off, CORS for `https://geohive.i-gymyouth.org` + `http://localhost:4321`), scoped `Read & Write` App Key, and `B2_ENDPOINT` / `B2_BUCKET` / `B2_KEY_ID` / `B2_APP_KEY` in `.dev.vars` + `.secrets.prod.json`.
+    - [x] Configure B2 bucket (`geohive-media` Private, Object Lock off, CORS for `https://geohive.i-gymyouth.org` + `http://localhost:4321`), scoped `Read & Write` App Key, `B2_ENDPOINT` / `B2_BUCKET` / `B2_KEY_ID` / `B2_APP_KEY` in `.dev.vars` + `.secrets.prod.json`, and pushed via `npm run secrets:push` (16 secrets live).
     - [ ] Add D1 migration `migrations/0006_media_b2.sql` (`media_assets` table tracking `object_key`, `filename`, `content_type`, `bytes`, `visibility`, `uploaded_by`).
     - [ ] Build WebCrypto S3 SigV4 signer (`src/lib/b2.ts`) and upload/serve APIs (`POST /api/media/upload-url`, `POST /api/media/complete`, `DELETE /api/media/[id]`, and Cloudflare Cache API + Bandwidth Alliance proxy `GET /api/media/public/[...key]`).
     - [ ] Add browser WebP optimization (`<canvas>`) + Media Uploader / Library UI in Dashboard.
