@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { uploadGeoHiveMedia } from "../lib/client-media";
 import type {
   EventRecord,
   SessionUser,
@@ -37,6 +38,7 @@ export default function TlmManagerPanel({ user, events, onBanner }: Props) {
     '[{"prompt":"Which rock type cools from magma?","options":["Igneous","Sedimentary","Metamorphic"],"correctIndex":0}]',
   );
   const [itemReleaseAt, setItemReleaseAt] = useState("");
+  const [uploadingTlmFile, setUploadingTlmFile] = useState(false);
 
   // New grant
   const [grantType, setGrantType] = useState<TlmGrantRecord["subject_type"]>("event");
@@ -270,11 +272,12 @@ export default function TlmManagerPanel({ user, events, onBanner }: Props) {
                 </div>
                 <div className="grid-2">
                   <div className="field">
-                    <label htmlFor="tlm-it-url">Resource URL (if link/file/video)</label>
+                    <label htmlFor="tlm-it-url">Resource URL or b2:// key (link/file/video)</label>
                     <input
                       id="tlm-it-url"
                       value={itemUrl}
                       onChange={(e) => setItemUrl(e.target.value)}
+                      placeholder="https://... or b2://tlm/..."
                     />
                   </div>
                   <div className="field">
@@ -287,6 +290,39 @@ export default function TlmManagerPanel({ user, events, onBanner }: Props) {
                     />
                   </div>
                 </div>
+                {(itemType === "file" || itemType === "video") && (
+                  <div className="field">
+                    <label htmlFor="tlm-it-upload">Upload Private File / Video to Backblaze B2</label>
+                    <input
+                      id="tlm-it-upload"
+                      type="file"
+                      disabled={uploadingTlmFile}
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file || !activeCol) return;
+                        setUploadingTlmFile(true);
+                        try {
+                          const { asset } = await uploadGeoHiveMedia({
+                            file,
+                            visibility: "tlm",
+                            chapterCode: activeCol.chapter_code,
+                            collectionSlug: activeCol.slug,
+                            convertWebp: false,
+                          });
+                          setItemUrl(asset.b2Uri);
+                          onBanner({ kind: "ok", text: `Attached private B2 file: ${asset.filename}` });
+                        } catch (err) {
+                          onBanner({
+                            kind: "err",
+                            text: err instanceof Error ? err.message : "Failed to upload TLM binary.",
+                          });
+                        } finally {
+                          setUploadingTlmFile(false);
+                        }
+                      }}
+                    />
+                  </div>
+                )}
                 {itemType === "quiz" && (
                   <div className="field">
                     <label htmlFor="tlm-it-quiz">Quiz JSON</label>

@@ -61,16 +61,16 @@
     - [ ] Add `cms_pages` table + Normal Pages Editor UI + edge-cached `GET /api/public/pages` feed (Home, About, Get Involved, custom slugs: SEO meta, Markdown/sections, B2 media links, draft/published).
   - [ ] **Member Personal Pages (Upcoming):**
     - [ ] Extend schema with `slug`, optional `user_id` link, `avatar_url`, `bio_md`, `research_interests`, `links_json`, `published`; add self-service `member` edit RBAC (+ Coordinator/Admin approval) and `GET /api/public/members` + `/members/[slug]` preview.
-  - [ ] **Backblaze B2 Media & Storage Layer (`EU Central`, Private bucket, Object Lock disabled):**
+  - [x] **Backblaze B2 Media & Storage Layer (`EU Central`, Private bucket, Object Lock disabled):**
     - [x] Configure B2 bucket (`geohive-media` Private, Object Lock off, CORS for `https://geohive.i-gymyouth.org` + `http://localhost:4321`), scoped `Read & Write` App Key, `B2_ENDPOINT` / `B2_BUCKET` / `B2_KEY_ID` / `B2_APP_KEY` in `.dev.vars` + `.secrets.prod.json`, and pushed via `npm run secrets:push` (16 secrets live).
-    - [ ] Add D1 migration `migrations/0006_media_b2.sql` (`media_assets` table tracking `object_key`, `filename`, `content_type`, `bytes`, `visibility`, `uploaded_by`).
-    - [ ] Build WebCrypto S3 SigV4 signer (`src/lib/b2.ts`) and upload/serve APIs (`POST /api/media/upload-url`, `POST /api/media/complete`, `DELETE /api/media/[id]`, and Cloudflare Cache API + Bandwidth Alliance proxy `GET /api/media/public/[...key]`).
-    - [ ] Add browser WebP optimization (`<canvas>`) + Media Uploader / Library UI in Dashboard.
+    - [x] Added D1 migration [0006_media_b2.sql](migrations/0006_media_b2.sql) (`media_assets` table tracking `object_key`, `filename`, `content_type`, `bytes`, `visibility`, `uploaded_by`).
+    - [x] Built WebCrypto S3 SigV4 signer ([b2.ts](src/lib/b2.ts)), shared upload/proxy helpers ([media-server.ts](src/lib/media-server.ts)), streaming/presigned upload APIs (`PUT /api/media/upload`, `POST /api/media/upload-url`, `POST /api/media/complete`, `DELETE /api/media/[id]`), and Cloudflare Edge Cache + Bandwidth Alliance proxy (`GET /api/media/public/[...key]`).
+    - [x] Added browser WebP optimization (`<canvas>` in [client-media.ts](src/lib/client-media.ts)) + Media Library UI ([MediaLibraryPanel.tsx](src/components/MediaLibraryPanel.tsx)) in Dashboard (`Media & B2` tab).
 - [x] **TLM Management (Teaching & Learning Materials / Lightweight LMS):**
   - [x] Migrated D1 schema [0004_tlm_lms.sql](migrations/0004_tlm_lms.sql) (`tlm_collections`, `tlm_items`, `tlm_grants`, `tlm_progress`).
   - [x] Built fine-grained TLM access resolver & quiz grader ([tlm.ts](src/lib/tlm.ts)) supporting both **GeoHive RBAC users** and **external event participants** (via `/events/[slug]/pass` token).
   - [x] Built **TLM Manager** ([TlmManagerPanel.tsx](src/components/TlmManagerPanel.tsx) + [collections/index.ts](src/pages/api/tlm/collections/index.ts)) and **TLM Reader & LMS Portal** ([TlmPortal.tsx](src/components/TlmPortal.tsx), [/learn](src/pages/learn/index.astro), [/events/[slug]/materials](src/pages/events/%5Bslug%5D/materials.astro), [progress.ts](src/pages/api/tlm/progress.ts)).
-  - [ ] Wire gated binary file storage for private TLM PDFs/datasets/videos in Backblaze B2 + signed `GET /api/tlm/items/[id]/download` route (RBAC + event `/pass` token + drip-release gated, `Cache-Control: private, no-store`).
+  - [x] Wired gated binary file storage for private TLM PDFs/datasets/videos in Backblaze B2 ([download.ts](src/pages/api/tlm/items/%5Bid%5D/download.ts), [TlmManagerPanel.tsx](src/components/TlmManagerPanel.tsx), [TlmPortal.tsx](src/components/TlmPortal.tsx) inline video + download, gated by RBAC + event `/pass` token + drip release, `Cache-Control: private, no-store`).
 
 ---
 

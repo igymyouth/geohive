@@ -1,0 +1,75 @@
+import type { APIRoute } from "astro";
+import { getRuntimeEnv } from "../../../lib/cf-env";
+import { getSessionUser } from "../../../lib/session";
+import { parseB2Config, putB2Object } from "../../../lib/b2";
+import {
+  MAX_STREAM_UPLOAD_BYTES,
+  recordMediaAsset,
+  serializeMediaAsset,
+  validateUploadParams,
+} from "../../../lib/media-server";
+
+export const prerender = false;
+
+export const PUT: APIRoute = async ({ request, url }) => {
+  const env = await getRuntimeEnv();
+  const user = await getSessionUser(request, env);
+  if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  if (!parseB2Config(env)) {
+    return Response.json({ error: "Backblaze B2 is not configured." }, { status: 503 });
+  }
+
+  const lengthHeader = Number(request.headers.get("content-length") || "0");
+  const check = validateUploadParams(user, {
+    filename: url.searchParams.get("filename"),
+    contentType: request.headers.get("content-type"),
+    visibility: url.searchParams.get("visibility"),
+    chapterCode: url.searchParams.get("chapterCode"),
+    collectionSlug: url.searchParams.get("collectionSlug"),
+    bytes: Number.isFinite(lengthHeader) ? lengthHeader : 0,
+    maxBytes: MAX_STREAM_UPLOAD_BYTES,
+  });
+
+  if (!check.ok) {
+    return Response.json({ error: check.error }, { status: check.status });
+  }
+
+  let bodyBytes = lengthHeader;
+  let uploadBody: ReadableStream<Uint8Array> | Uint8Array | null = request.body;
+  if (!uploadBody) {
+    return Response.json({ error: "Empty request body." }, { status: 400 });
+  }
+
+  // If browser/client omitted Content-Length, buffer within the 95 MiB cap safely
+  if (!Number.isFinite(bodyBytes) || bodyBytes <= 0) {
+    const buf = new Uint8Array(await request.arrayBuffer());
+    if (buf.byteLength === 0 || buf.byteLength > MAX_STREAM_UPLOAD_BYTES) {
+      return Response.json({ error: "Upload must be between 1 byte and 95 MiB." }, { status: 400 });
+    }
+    bodyBytes = buf.byteLength;
+    uploadBody = buf;
+  }
+
+  const putRes = await putB2Object(env, {
+    objectKey: check.objectKey,
+    contentType: check.contentType,
+    contentLength: bodyBytes,
+    body: uploadBody,
+  });
+
+  if (!putRes.ok) {
+    return Response.json({ error: putRes.error || "B2 upload failed." }, { status: 502 });
+  }
+
+  const asset = await recordMediaAsset(env, user, {
+    objectKey: check.objectKey,
+    filename: check.filename,
+    contentType: check.contentType,
+    bytes: bodyBytes,
+    visibility: check.visibility,
+    chapterCode: check.chapterCode,
+    tlmItemId: url.searchParams.get("tlmItemId"),
+  });
+
+  return Response.json({ asset: serializeMediaAsset(asset) }, { status: 201 });
+};

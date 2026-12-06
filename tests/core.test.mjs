@@ -31,6 +31,7 @@ describe("GeoHive Project Structure & Configs", () => {
     assert.equal(parsed.d1_databases?.[0]?.migrations_dir, "migrations");
     assert.ok(fs.existsSync(path.join(ROOT, "migrations", "0001_initial.sql")));
     assert.ok(fs.existsSync(path.join(ROOT, "migrations", "0002_seed_defaults.sql")));
+    assert.ok(fs.existsSync(path.join(ROOT, "migrations", "0006_media_b2.sql")));
   });
 
   it("produces built worker output in dist/", () => {
@@ -48,10 +49,11 @@ describe("GeoHive Core Libraries", () => {
   let icsLib;
   let tlmLib;
   let githubLib;
+  let b2Lib;
 
   before(async () => {
     fs.mkdirSync(TMP_TEST_OUT, { recursive: true });
-    [rbac, tickets, emailLib, validation, firestore, firebaseJwt, icsLib, tlmLib, githubLib] = await Promise.all([
+    [rbac, tickets, emailLib, validation, firestore, firebaseJwt, icsLib, tlmLib, githubLib, b2Lib] = await Promise.all([
       loadTsModule("src/lib/rbac.ts"),
       loadTsModule("src/lib/tickets.ts"),
       loadTsModule("src/lib/email.ts"),
@@ -61,6 +63,7 @@ describe("GeoHive Core Libraries", () => {
       loadTsModule("src/lib/ics.ts"),
       loadTsModule("src/lib/tlm.ts"),
       loadTsModule("src/lib/github.ts"),
+      loadTsModule("src/lib/b2.ts"),
     ]);
   });
 
@@ -432,5 +435,55 @@ describe("GeoHive Core Libraries", () => {
     });
     assert.equal(await githubLib.verifyRunnerSecret(reqOk, { DEPLOY_CALLBACK_SECRET: "runner-secret-123456" }), true);
     assert.equal(await githubLib.verifyRunnerSecret(reqBad, { DEPLOY_CALLBACK_SECRET: "runner-secret-123456" }), false);
+  });
+
+  it("signs Backblaze B2 S3 SigV4 requests, presigned URLs, and safe object keys", async () => {
+    const cfg = b2Lib.parseB2Config({
+      B2_ENDPOINT: "https://s3.eu-central-003.backblazeb2.com/",
+      B2_BUCKET: "geohive-media",
+      B2_KEY_ID: "testKeyId",
+      B2_APP_KEY: "testAppSecret",
+    });
+    assert.ok(cfg);
+    assert.equal(cfg.endpoint, "s3.eu-central-003.backblazeb2.com");
+    assert.equal(cfg.region, "eu-central-003");
+    assert.equal(b2Lib.parseB2Config({ B2_ENDPOINT: "x" }), null);
+
+    assert.equal(b2Lib.isAllowedMediaMime("image/webp", "public"), true);
+    assert.equal(b2Lib.isAllowedMediaMime("image/svg+xml", "public"), false);
+    assert.equal(b2Lib.isAllowedMediaMime("application/zip", "tlm"), true);
+
+    const pubKey = b2Lib.buildMediaObjectKey({
+      visibility: "public",
+      chapterCode: "IN",
+      filename: "../Summit Hero Photo.WEBP",
+      now: new Date("2026-12-07T00:00:00Z"),
+    });
+    assert.ok(pubKey.startsWith("public/in/2026-12/"));
+    assert.equal(b2Lib.isSafeObjectKey(pubKey, "public/"), true);
+    assert.equal(b2Lib.isSafeObjectKey("tlm/secret.pdf", "public/"), false);
+    assert.equal(b2Lib.isSafeObjectKey("public/../secret.pdf", "public/"), false);
+
+    const signed = await b2Lib.signB2Request(cfg, {
+      method: "PUT",
+      objectKey: pubKey,
+      headers: { "content-type": "image/webp" },
+      now: new Date("2026-12-07T00:00:00Z"),
+    });
+    assert.ok(signed.url.startsWith("https://s3.eu-central-003.backblazeb2.com/geohive-media/public/in/2026-12/"));
+    assert.ok(signed.headers.authorization.includes("Credential=testKeyId/20261207/eu-central-003/s3/aws4_request"));
+    assert.ok(signed.headers.authorization.includes("SignedHeaders=content-type;host;x-amz-content-sha256;x-amz-date"));
+
+    const presigned = await b2Lib.createB2PresignedUrl(cfg, {
+      method: "PUT",
+      objectKey: pubKey,
+      contentType: "image/webp",
+      expiresSeconds: 300,
+      now: new Date("2026-12-07T00:00:00Z"),
+    });
+    const parsedUrl = new URL(presigned);
+    assert.equal(parsedUrl.searchParams.get("X-Amz-Algorithm"), "AWS4-HMAC-SHA256");
+    assert.equal(parsedUrl.searchParams.get("X-Amz-Expires"), "300");
+    assert.match(parsedUrl.searchParams.get("X-Amz-Signature") || "", /^[0-9a-f]{64}$/);
   });
 });

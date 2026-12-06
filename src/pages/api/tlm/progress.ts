@@ -1,16 +1,13 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../lib/cf-env";
-import { getSessionUser } from "../../../lib/session";
-import { verifyTicketToken } from "../../../lib/tickets";
+import { resolveTlmActor } from "../../../lib/tlm-server";
 import {
   canAccessTlmCollection,
   gradeTlmQuiz,
   isTlmItemReleased,
   tlmActorKey,
-  type TlmActor,
 } from "../../../lib/tlm";
 import type {
-  RegistrationRecord,
   TlmCollectionRecord,
   TlmGrantRecord,
   TlmItemRecord,
@@ -30,28 +27,7 @@ export const POST: APIRoute = async ({ request }) => {
   const itemId = (body.itemId || "").trim();
   if (!itemId) return Response.json({ error: "itemId is required." }, { status: 400 });
 
-  let actor: TlmActor = { kind: "public" };
-  const user = await getSessionUser(request, env);
-  if (user) {
-    actor = { kind: "user", user };
-  } else if (body.ticketToken && env.TICKET_SIGNING_SECRET) {
-    const claims = await verifyTicketToken(body.ticketToken, env.TICKET_SIGNING_SECRET);
-    if (claims) {
-      const reg = await env.DB.prepare(
-        "SELECT id, event_id, status FROM registrations WHERE id = ?1 AND event_id = ?2",
-      )
-        .bind(claims.regId, claims.eventId)
-        .first<Pick<RegistrationRecord, "id" | "event_id" | "status">>();
-      if (reg && reg.status !== "cancelled") {
-        actor = {
-          kind: "participant",
-          registrationId: reg.id,
-          eventId: reg.event_id,
-          status: reg.status,
-        };
-      }
-    }
-  }
+  const actor = await resolveTlmActor(env, request, body.ticketToken);
 
   const actorKey = tlmActorKey(actor);
   if (!actorKey) {

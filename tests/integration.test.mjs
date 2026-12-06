@@ -79,6 +79,10 @@ describe("GeoHive Built Worker + D1 Integration", () => {
         GMAIL_REFRESH_TOKEN: { type: "secret_text", value: "" },
         BREVO_API_KEY: { type: "secret_text", value: "" },
         RESEND_API_KEY: { type: "secret_text", value: "" },
+        B2_ENDPOINT: { type: "secret_text", value: "" },
+        B2_BUCKET: { type: "secret_text", value: "" },
+        B2_KEY_ID: { type: "secret_text", value: "" },
+        B2_APP_KEY: { type: "secret_text", value: "" },
       },
       dev: {
         persist: persistDir,
@@ -318,5 +322,51 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     assert.equal(gradeRes.status, 200);
     const gradeJson = await gradeRes.json();
     assert.equal(gradeJson.quizScore, 100);
+
+    // 5. Media routes & gated TLM download boundaries
+    const unauthMedia = await worker.fetch("http://geohive.local/api/media");
+    assert.equal(unauthMedia.status, 401);
+
+    const badPublicPath = await worker.fetch("http://geohive.local/api/media/public/tlm/private.pdf");
+    assert.equal(badPublicPath.status, 400);
+
+    const privCol = await worker.fetch("http://geohive.local/api/tlm/collections", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({
+        title: "Private B2 Lab Pack",
+        visibility: "private",
+        published: true,
+      }),
+    });
+    assert.equal(privCol.status, 201);
+    const privColJson = await privCol.json();
+
+    const privItem = await worker.fetch("http://geohive.local/api/tlm/collections", {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({
+        action: "upsert_item",
+        collectionId: privColJson.collection.id,
+        item: {
+          title: "Field Dataset PDF",
+          itemType: "file",
+          resourceUrl: "b2://tlm/private-b2-lab-pack/dataset.pdf",
+        },
+      }),
+    });
+    assert.equal(privItem.status, 200);
+    const privItemJson = await privItem.json();
+
+    const deniedDownload = await worker.fetch(
+      `http://geohive.local/api/tlm/items/${encodeURIComponent(privItemJson.itemId)}/download`,
+    );
+    assert.equal(deniedDownload.status, 403);
+
+    const adminDownload = await worker.fetch(
+      `http://geohive.local/api/tlm/items/${encodeURIComponent(privItemJson.itemId)}/download`,
+      { headers: { cookie: adminCookie } },
+    );
+    assert.equal(adminDownload.status, 503);
   });
 });

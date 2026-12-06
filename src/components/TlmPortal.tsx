@@ -217,18 +217,44 @@ export default function TlmPortal({
                   />
                 )}
 
-                {item.resource_url && (
-                  <p style={{ marginTop: "0.75rem" }}>
-                    <a
-                      href={item.resource_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="btn btn-ghost btn-sm"
-                    >
-                      Open Resource &#8599;
-                    </a>
-                  </p>
-                )}
+                {item.resource_url && (() => {
+                  const isB2 = item.resource_url.startsWith("b2://");
+                  const baseUrl = isB2
+                    ? `/api/tlm/items/${encodeURIComponent(item.id)}/download${
+                        ticketToken ? `?t=${encodeURIComponent(ticketToken)}` : ""
+                      }`
+                    : item.resource_url;
+                  const downloadHref = isB2
+                    ? `${baseUrl}${baseUrl.includes("?") ? "&" : "?"}download=1`
+                    : item.resource_url;
+                  return (
+                    <div style={{ marginTop: "0.75rem" }}>
+                      {isB2 && item.item_type === "video" && (
+                        <video
+                          controls
+                          preload="metadata"
+                          src={baseUrl}
+                          style={{ width: "100%", maxHeight: "360px", marginBottom: "0.5rem", border: "1px solid var(--line)" }}
+                        />
+                      )}
+                      <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+                        <a
+                          href={baseUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="btn btn-ghost btn-sm"
+                        >
+                          {isB2 ? "Open File" : "Open Resource"} &#8599;
+                        </a>
+                        {isB2 && (
+                          <a href={downloadHref} className="btn btn-primary btn-sm">
+                            Download
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {item.item_type === "quiz" && item.quizQuestions.length > 0 && (
                   <div style={{ marginTop: "1rem", paddingTop: "0.75rem", borderTop: "1px solid var(--line)" }}>

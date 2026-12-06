@@ -225,6 +225,19 @@ export interface TlmProgressRecord {
   updated_at: string;
 }
 
+export interface MediaAssetRecord {
+  id: string;
+  object_key: string;
+  filename: string;
+  content_type: string;
+  bytes: number;
+  visibility: "public" | "tlm";
+  chapter_code: string | null;
+  tlm_item_id: string | null;
+  uploaded_by: string | null;
+  created_at: string;
+}
+
 export interface GeoHiveEnv {
   DB: D1Database;
   PUBLIC_TURNSTILE_SITE_KEY?: string;

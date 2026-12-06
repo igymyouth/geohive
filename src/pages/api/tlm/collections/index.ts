@@ -211,6 +211,17 @@ export const PATCH: APIRoute = async ({ request }) => {
         it.published === false ? 0 : 1,
       )
       .run();
+
+    const cleanUrl = (it.resourceUrl || "").trim();
+    if (cleanUrl.startsWith("b2://")) {
+      const objectKey = cleanUrl.slice(5).trim();
+      if (objectKey) {
+        await env.DB.prepare("UPDATE media_assets SET tlm_item_id = ?1 WHERE object_key = ?2")
+          .bind(itemId, objectKey)
+          .run();
+      }
+    }
+
     return Response.json({ ok: true, itemId });
   }
 

@@ -4,6 +4,7 @@ import EventCalendar from "./EventCalendar";
 import ChaptersPanel from "./ChaptersPanel";
 import TlmManagerPanel from "./TlmManagerPanel";
 import ApplicationsBridgePanel from "./ApplicationsBridgePanel";
+import MediaLibraryPanel from "./MediaLibraryPanel";
 import type {
   CmsConfigRecord,
   DbUser,
@@ -19,7 +20,7 @@ interface Props {
   initialUser: SessionUser;
 }
 
-type TabKey = "events" | "chapters" | "tlm" | "configs" | "deploys" | "users" | "igymweb";
+type TabKey = "events" | "chapters" | "tlm" | "media" | "configs" | "deploys" | "users" | "igymweb";
 
 export default function DashboardApp({ initialUser }: Props) {
   const isCoreAdmin = initialUser.role === "core_admin";
@@ -465,7 +466,13 @@ export default function DashboardApp({ initialUser }: Props) {
         {(
           [
             ["events", "Events & Registration"],
-            ...(canManageAnyEvent ? ([["chapters", "Chapters & CMS"], ["tlm", "TLM / LMS"]] as Array<[TabKey, string]>) : []),
+            ...(canManageAnyEvent
+              ? ([
+                  ["chapters", "Chapters & CMS"],
+                  ["tlm", "TLM / LMS"],
+                  ["media", "Media & B2"],
+                ] as Array<[TabKey, string]>)
+              : []),
             ["configs", "Config & Flags"],
             ["deploys", "Attested Deploys"],
             ...(isCoreAdmin ? ([["users", "RBAC Roster"]] as Array<[TabKey, string]>) : []),
@@ -1218,6 +1225,10 @@ export default function DashboardApp({ initialUser }: Props) {
 
       {tab === "tlm" && canManageAnyEvent && (
         <TlmManagerPanel user={initialUser} events={events} onBanner={setBanner} />
+      )}
+
+      {tab === "media" && canManageAnyEvent && (
+        <MediaLibraryPanel user={initialUser} onBanner={setBanner} />
       )}
 
       {tab === "igymweb" && canManageAnyEvent && (
