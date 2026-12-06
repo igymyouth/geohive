@@ -23,10 +23,10 @@
 - [ ] Finalize `.secrets.prod.json` values for production.
 - [x] Provision remote D1 database (`geohive-db`, ID `0483e273-9cb1-407c-9936-0afee76d10d0` in APAC), update [wrangler.jsonc](wrangler.jsonc), and apply `npm run db:migrate:remote`.
 - [x] Switched GeoHive Auth to dedicated `igym-geohive` Firebase project in [firebase-client.ts](src/lib/firebase-client.ts), [firebase-jwt.ts](src/lib/firebase-jwt.ts), and [wrangler.jsonc](wrangler.jsonc) (`FIREBASE_AUTH_PROJECT_ID`).
-- [x] Enabled Google Sign-In on `igym-geohive` Firebase Console; still pending: enable `Email/Password` fallback and add `geohive.i-gymyouth.org` to **Authorized domains** when deploying.
+- [x] Enabled Google Sign-In and `Email/Password` fallback on `igym-geohive` Firebase Console; `geohive.i-gymyouth.org` & `geohive.geohive.workers.dev` added to **Authorized domains**.
 - [ ] Create Cloudflare Turnstile widget for `geohive.i-gymyouth.org` and set `PUBLIC_TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY`.
 - [ ] Configure email providers & DNS:
-  - [ ] Switch GCP OAuth consent screen to **In production**, generate `GMAIL_REFRESH_TOKEN` (`gmail.send` scope as `igymyouth@gmail.com`), and set `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN`.
+  - [ ] Switch GCP OAuth consent screen (`igym-geohive`) to **In production**, generate `GMAIL_REFRESH_TOKEN` (`gmail.send` scope as `igymyouth@gmail.com`) via OAuth Playground, set `GMAIL_CLIENT_ID`/`GMAIL_CLIENT_SECRET`/`GMAIL_REFRESH_TOKEN`, and then remove `https://developers.google.com/oauthplayground` from Authorized redirect URIs.
   - [ ] Add DKIM / SPF / DMARC TXT records for `i-gymyouth.org` in Cloudflare DNS and configure `BREVO_API_KEY` + `RESEND_API_KEY`.
 - [x] Deployed `geohive` Worker (`https://geohive.geohive.workers.dev`) and pushed initial production secrets (`BOOTSTRAP_ADMIN_EMAILS`, `TICKET_SIGNING_SECRET`); still remaining in `.secrets.prod.json`: Turnstile, `GITHUB_TOKEN`, `FIREBASE_SERVICE_ACCOUNT`, and email keys (`secrets:push` after filling).
 - [x] Added GitHub Actions CI/deploy workflow ([ci-deploy.yml](.github/workflows/ci-deploy.yml)) for `geohive`.
@@ -50,7 +50,7 @@
   - [x] Built **Chapters & Members List** APIs ([chapters/index.ts](src/pages/api/chapters/index.ts), [members.ts](src/pages/api/chapters/%5Bcode%5D/members.ts), [public/chapters.ts](src/pages/api/public/chapters.ts)), one-time Firestore `Chapters` importer, and [ChaptersPanel.tsx](src/components/ChaptersPanel.tsx).
 - [x] **Applications Monitor:**
   - [x] Built **Applications Explorer** ([ApplicationsBridgePanel.tsx](src/components/ApplicationsBridgePanel.tsx) + [triage.ts](src/pages/api/igymweb/triage.ts)): filterable Firestore `Applications` list, D1-backed triage status & notes, CSV export, and 1-click **"Approve + Add"** to public chapter members.
-  - [x] Added **Applications Digest Check** endpoint ([notify-new.ts](src/pages/api/igymweb/notify-new.ts)) and scheduled workflow ([applications-digest.yml](.github/workflows/applications-digest.yml)) emailing Core Admins for unseen submissions (set `GEOHIVE_CRON_TOKEN` GitHub secret to `DEPLOY_CALLBACK_SECRET` to enable the 6-hour schedule).
+  - [x] Added **Applications Digest Check** endpoint ([notify-new.ts](src/pages/api/igymweb/notify-new.ts)) and scheduled workflow ([applications-digest.yml](.github/workflows/applications-digest.yml)) with `GEOHIVE_CRON_TOKEN` secret configured.
 - [x] **CMS Work (`igymweb` Content & Audit):**
   - [x] Built [cms/content.ts](src/pages/api/cms/content.ts), per-country showcase HTML editor in [ChaptersPanel.tsx](src/components/ChaptersPanel.tsx), JSON schema validation for known `cms_configs` keys, and [audit.ts](src/pages/api/audit.ts) Audit Log Viewer for Core Admins.
   - [ ] Add media upload/WebP pipeline (GitHub repo commit or Backblaze B2) when binary uploads are needed.

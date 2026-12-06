@@ -42,7 +42,9 @@ Centralized operations hub, RBAC control centre, configuration manager, attested
    - Email credentials: `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN`, `BREVO_API_KEY`, `RESEND_API_KEY`
 
 ### Gmail API Refresh Token Note
-In Google Cloud Console -> **OAuth consent screen**, set Publishing Status to **In production** *before* authorizing `igymyouth@gmail.com` for the `https://www.googleapis.com/auth/gmail.send` scope so the refresh token does not expire every 7 days.
+1. In Google Cloud Console (`igym-geohive`) -> **Google Auth Platform -> Audience**, set Publishing Status to **In production** *before* authorizing `igymyouth@gmail.com` for the `https://www.googleapis.com/auth/gmail.send` scope (do **not** submit for formal CASA verification). This prevents 7-day refresh token expiration.
+2. Temporarily add `https://developers.google.com/oauthplayground` to **Authorized redirect URIs** on the `GeoHive Emailer` OAuth client to generate `GMAIL_REFRESH_TOKEN` via OAuth 2.0 Playground.
+3. **Remove `https://developers.google.com/oauthplayground` afterward** — `grant_type=refresh_token` runs server-to-server without `redirect_uri`, and removing it prevents anyone else from reusing OAuth Playground against that Client ID. (If `igymyouth@gmail.com`'s password changes or access is revoked, temporarily re-add the Playground redirect URI for 2 minutes to mint a fresh refresh token, then remove it again.)
 
 ## Verification Commands
 
