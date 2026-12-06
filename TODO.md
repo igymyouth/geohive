@@ -54,8 +54,13 @@
 - [x] **Applications Monitor:**
   - [x] Built **Applications Explorer** ([ApplicationsBridgePanel.tsx](src/components/ApplicationsBridgePanel.tsx) + [triage.ts](src/pages/api/igymweb/triage.ts)): filterable Firestore `Applications` list, D1-backed triage status & notes, CSV export, and 1-click **"Approve + Add"** to public chapter members.
   - [x] Added **Applications Digest Check** endpoint ([notify-new.ts](src/pages/api/igymweb/notify-new.ts)) and scheduled workflow ([applications-digest.yml](.github/workflows/applications-digest.yml)) with `GEOHIVE_CRON_TOKEN` secret configured.
-- [x] **CMS Work (`igymweb` Content & Audit):**
+- [ ] **CMS Work (`igymweb` Content & Audit):**
   - [x] Built [cms/content.ts](src/pages/api/cms/content.ts), per-country showcase HTML editor in [ChaptersPanel.tsx](src/components/ChaptersPanel.tsx), JSON schema validation for known `cms_configs` keys, and [audit.ts](src/pages/api/audit.ts) Audit Log Viewer for Core Admins.
+  - [ ] **Normal Pages & CMS Edit Upgrade (`migrations/0007_cms_pages_members.sql`):**
+    - [ ] Add `PATCH` edit support in [cms/content.ts](src/pages/api/cms/content.ts) for existing `outreach_items` and `past_events`.
+    - [ ] Add `cms_pages` table + Normal Pages Editor UI + edge-cached `GET /api/public/pages` feed (Home, About, Get Involved, custom slugs: SEO meta, Markdown/sections, B2 media links, draft/published).
+  - [ ] **Member Personal Pages (Upcoming):**
+    - [ ] Extend schema with `slug`, optional `user_id` link, `avatar_url`, `bio_md`, `research_interests`, `links_json`, `published`; add self-service `member` edit RBAC (+ Coordinator/Admin approval) and `GET /api/public/members` + `/members/[slug]` preview.
   - [ ] **Backblaze B2 Media & Storage Layer (`EU Central`, Private bucket, Object Lock disabled):**
     - [x] Configure B2 bucket (`geohive-media` Private, Object Lock off, CORS for `https://geohive.i-gymyouth.org` + `http://localhost:4321`), scoped `Read & Write` App Key, `B2_ENDPOINT` / `B2_BUCKET` / `B2_KEY_ID` / `B2_APP_KEY` in `.dev.vars` + `.secrets.prod.json`, and pushed via `npm run secrets:push` (16 secrets live).
     - [ ] Add D1 migration `migrations/0006_media_b2.sql` (`media_assets` table tracking `object_key`, `filename`, `content_type`, `bytes`, `visibility`, `uploaded_by`).
@@ -78,7 +83,7 @@
 ---
 
 ## Milestone 5 — `igymweb` DB-Shim Cutover *(Only Once GeoHive Is Ready)*
-- [ ] Replace `igymweb`'s hardcoded `src/data/events.js`, `src/data/member-details.js`, and `CHAPTER_CUSTOM_CONTENT` with build-time/runtime GeoHive API/DB query shims.
+- [ ] Replace `igymweb`'s hardcoded `src/data/events.js`, `src/data/member-details.js`, `CHAPTER_CUSTOM_CONTENT`, and normal/member page copy with build-time/runtime GeoHive API/DB query shims (`/api/public/events`, `/api/public/chapters`, `/api/public/pages`, `/api/public/members`).
 - [ ] Generate static ISO-2 redirects in `igymweb` from GeoHive's `igymweb.redirects` config and allow `geohive.i-gymyouth.org` in `igymweb/firebase.json` CSP if client live-schedule fetch is enabled.
 - [ ] Retire Google Sheets (`GYM members 2026 Updated list`) Apps Script sync & `sheet-sync-deploy.yml` after verifying parity.
 
