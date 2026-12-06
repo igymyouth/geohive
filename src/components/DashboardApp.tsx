@@ -65,6 +65,7 @@ export default function DashboardApp({ initialUser }: Props) {
 
   // Deploys state
   const [jobs, setJobs] = useState<DeployJobRecord[]>([]);
+  const [publishState, setPublishState] = useState<{ status: string; dirty: number; active_job_id: string | null } | null>(null);
   const [deploySummary, setDeploySummary] = useState("Sync GeoHive event/chapter updates to igymweb");
   const [deployWorkflow, setDeployWorkflow] = useState("sheet-sync-deploy.yml");
 
@@ -94,8 +95,12 @@ export default function DashboardApp({ initialUser }: Props) {
   const loadDeploys = useCallback(async () => {
     const res = await fetch("/api/deploy");
     if (res.ok) {
-      const data = (await res.json()) as { jobs: DeployJobRecord[] };
+      const data = (await res.json()) as {
+        jobs: DeployJobRecord[];
+        publishState?: { status: string; dirty: number; active_job_id: string | null } | null;
+      };
       setJobs(data.jobs || []);
+      setPublishState(data.publishState || null);
     }
   }, []);
 
@@ -357,6 +362,7 @@ export default function DashboardApp({ initialUser }: Props) {
     });
     const data = (await res.json().catch(() => ({}))) as {
       dispatched?: boolean;
+      coalesced?: boolean;
       note?: string;
       error?: string;
     };
@@ -365,7 +371,7 @@ export default function DashboardApp({ initialUser }: Props) {
       return;
     }
     setBanner({
-      kind: data.dispatched ? "ok" : "err",
+      kind: data.dispatched || data.coalesced ? "ok" : "err",
       text: data.dispatched
         ? "Attested GitHub Actions build dispatched."
         : data.note || "Job logged, but GitHub dispatch did not execute.",
@@ -1038,7 +1044,14 @@ export default function DashboardApp({ initialUser }: Props) {
           </form>
 
           <div className="card">
-            <h3 style={{ marginTop: 0 }}>Recent Attested Jobs</h3>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", flexWrap: "wrap", marginBottom: "0.75rem" }}>
+              <h3 style={{ margin: 0 }}>Recent Attested Jobs</h3>
+              {publishState && (
+                <span className={`tag ${publishState.status === "building" ? "tag--warn" : "tag--ok"} mono`}>
+                  lock: {publishState.status}{publishState.dirty ? " (dirty)" : ""}
+                </span>
+              )}
+            </div>
             <div className="table-wrap">
               <table className="data-table">
                 <thead>
@@ -1061,6 +1074,12 @@ export default function DashboardApp({ initialUser }: Props) {
                           <div className="mono" style={{ fontSize: "0.76rem" }}>
                             {j.workflow_file} @ {j.target_branch}
                           </div>
+                          {(j.commit_sha || j.github_run_id) && (
+                            <div className="mono" style={{ fontSize: "0.74rem", color: "var(--ink-soft)" }}>
+                              {j.commit_sha ? `sha: ${j.commit_sha.slice(0, 7)} ` : ""}
+                              {j.github_run_id ? `run: #${j.github_run_id}` : ""}
+                            </div>
+                          )}
                           {j.error_message && (
                             <div style={{ color: "var(--err)", fontSize: "0.78rem" }}>{j.error_message}</div>
                           )}

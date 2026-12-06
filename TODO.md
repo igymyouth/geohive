@@ -63,11 +63,10 @@
 ---
 
 ## Milestone 4 — GitHub Actions Build Stack & Serverless Glue
-- [ ] Add `.github/workflows/geohive-deploy.yml` in `igymyouth/igymweb` accepting `workflow_dispatch` `inputs: { job_id, author_name, author_email }` with `concurrency: { group: firebase-live-deploy, cancel-in-progress: false }`.
-- [ ] Implement dirty-flag build lock in D1 (`publish_state`: `status`, `dirty`, `lock_until`) so overlapping publishes coalesce into a single follow-up dispatch instead of queuing duplicate CI builds.
-- [ ] Add `GET /api/deploy/job` (HMAC/token-authenticated for the GH Actions runner) and `POST /api/deploy/callback` so GH Actions fetches job payloads/diffs and reports `github_run_id`, `commit_sha`, and final `succeeded`/`failed` status back to `deploy_jobs`.
-- [ ] Configure `IGYM Bot <bot@i-gymyouth.org>` commit attribution (`--author="$AUTHOR_NAME <$AUTHOR_EMAIL>"`, `Initiated-by:`, `GeoHive-Job:`, `[skip ci]`) and `git rebase` conflict protection in the workflow (rejecting diffs touching `.github/workflows/`).
-- [ ] Switch `GITHUB_DEPLOY_WORKFLOW` default in `wrangler.jsonc` from `sheet-sync-deploy.yml` to `geohive-deploy.yml` once deployed on `igymweb`.
+- [x] Authored drop-in workflow [docs/igymweb-geohive-deploy.yml](docs/igymweb-geohive-deploy.yml) (`workflow_dispatch` `inputs: { job_id, author_name, author_email }`, `concurrency: { group: firebase-live-deploy, cancel-in-progress: false }`, `IGYM Bot` commit attribution with `--author`, `Initiated-by:`, `GeoHive-Job:`, `[skip ci]`, `git rebase` safety, and `.github/workflows/` diff rejection).
+- [x] Implemented dirty-flag build lock in D1 ([0005_deploy_glue.sql](migrations/0005_deploy_glue.sql) + [github.ts](src/lib/github.ts)) so overlapping publishes mark `dirty = 1` and coalesce into 1 automatic follow-up run.
+- [x] Built runner pull & callback APIs ([deploy/job.ts](src/pages/api/deploy/job.ts) & [deploy/callback.ts](src/pages/api/deploy/callback.ts)) authenticated via `DEPLOY_CALLBACK_SECRET`.
+- [ ] Copy [docs/igymweb-geohive-deploy.yml](docs/igymweb-geohive-deploy.yml) to `igymyouth/igymweb/.github/workflows/geohive-deploy.yml` with `GEOHIVE_DEPLOY_TOKEN` secret, then switch `GITHUB_DEPLOY_WORKFLOW` in [wrangler.jsonc](wrangler.jsonc) from `sheet-sync-deploy.yml` to `geohive-deploy.yml`.
 
 ---
 

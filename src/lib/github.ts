@@ -9,64 +9,87 @@ export interface DispatchBuildInput {
   passInputs?: boolean;
 }
 
-export async function triggerAttestedDeploy(
+export interface PublishStateRecord {
+  target_repo: string;
+  status: "idle" | "building";
+  dirty: number;
+  active_job_id: string | null;
+  lock_until: string | null;
+  updated_at: string;
+}
+
+const LOCK_DURATION_MS = 15 * 60 * 1000;
+
+export function isSafeDiffPayload(patchText: string): { safe: boolean; reason?: string } {
+  const lines = patchText.replace(/\r\n/g, "\n").split("\n");
+  for (const line of lines) {
+    let candidate = "";
+    if (line.startsWith("diff --git ")) {
+      const m = line.match(/^diff --git a\/(.+?) b\/(.+)$/);
+      candidate = m ? `${m[1]}\n${m[2]}` : line;
+    } else if (line.startsWith("--- ") || line.startsWith("+++ ")) {
+      candidate = line.slice(4).replace(/^[ab]\//, "").trim();
+    }
+    if (!candidate) continue;
+
+    for (const p of candidate.split("\n")) {
+      const norm = p.trim().replace(/\\/g, "/");
+      if (norm === "/dev/null" || !norm) continue;
+      if (
+        norm.startsWith("/") ||
+        norm.includes("..") ||
+        norm.startsWith(".github/workflows/") ||
+        norm === ".github/workflows" ||
+        norm.startsWith(".git/")
+      ) {
+        return { safe: false, reason: `Disallowed path in diff: ${norm}` };
+      }
+    }
+  }
+  return { safe: true };
+}
+
+export async function verifyRunnerSecret(request: Request, env: Partial<GeoHiveEnv>): Promise<boolean> {
+  const configured = env.DEPLOY_CALLBACK_SECRET?.trim();
+  if (!configured) return false;
+
+  const auth = request.headers.get("authorization");
+  const headerToken = request.headers.get("x-geohive-runner-token");
+  const supplied = auth?.startsWith("Bearer ") ? auth.slice(7).trim() : (headerToken || "").trim();
+  if (!supplied) return false;
+
+  const enc = new TextEncoder();
+  const [aHash, bHash] = await Promise.all([
+    crypto.subtle.digest("SHA-256", enc.encode(configured)),
+    crypto.subtle.digest("SHA-256", enc.encode(supplied)),
+  ]);
+  const a = new Uint8Array(aHash);
+  const b = new Uint8Array(bHash);
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+  return diff === 0;
+}
+
+async function dispatchToGitHub(
   env: GeoHiveEnv,
-  user: SessionUser,
-  input: DispatchBuildInput,
-): Promise<{ job: DeployJobRecord; dispatched: boolean; note?: string }> {
-  const owner = env.GITHUB_OWNER || "igymyouth";
-  const repo = env.GITHUB_REPO || "igymweb";
-  const branch = input.targetBranch || env.GITHUB_DEFAULT_BRANCH || "master";
-  const workflowFile = input.workflowFile || env.GITHUB_DEPLOY_WORKFLOW || "sheet-sync-deploy.yml";
-  const jobId = `job_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
-
-  await env.DB.prepare(
-    `INSERT INTO deploy_jobs (
-       id, target_repo, workflow_file, target_branch, summary, payload_json,
-       initiated_by_id, initiated_by_name, initiated_by_email, initiated_by_role, status
-     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'queued')`,
-  )
-    .bind(
-      jobId,
-      `${owner}/${repo}`,
-      workflowFile,
-      branch,
-      input.summary,
-      JSON.stringify(input.payload ?? {}),
-      user.id,
-      user.displayName,
-      user.email,
-      user.role,
-    )
-    .run();
-
+  job: DeployJobRecord,
+  passInputs?: boolean,
+): Promise<{ ok: boolean; error?: string }> {
   const token = env.GITHUB_TOKEN?.trim();
   if (!token) {
-    await env.DB.prepare(
-      `UPDATE deploy_jobs SET status = 'failed', error_message = ?1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?2`,
-    )
-      .bind("GITHUB_TOKEN is not configured", jobId)
-      .run();
-
-    const failedJob = await env.DB.prepare("SELECT * FROM deploy_jobs WHERE id = ?1")
-      .bind(jobId)
-      .first<DeployJobRecord>();
-    return {
-      job: failedJob!,
-      dispatched: false,
-      note: "Recorded job attestation in D1, but GITHUB_TOKEN is missing so workflow_dispatch was not called.",
-    };
+    return { ok: false, error: "GITHUB_TOKEN is not configured" };
   }
 
-  const endpoint = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/actions/workflows/${encodeURIComponent(workflowFile)}/dispatches`;
-  const includeInputs = input.passInputs ?? workflowFile === "geohive-deploy.yml";
+  const [owner, repo] = job.target_repo.split("/");
+  const endpoint = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/actions/workflows/${encodeURIComponent(job.workflow_file)}/dispatches`;
+  const includeInputs = passInputs ?? job.workflow_file === "geohive-deploy.yml";
 
-  const bodyPayload: Record<string, unknown> = { ref: branch };
+  const bodyPayload: Record<string, unknown> = { ref: job.target_branch };
   if (includeInputs) {
     bodyPayload.inputs = {
-      job_id: jobId,
-      author_name: user.displayName,
-      author_email: user.email,
+      job_id: job.id,
+      author_name: job.initiated_by_name,
+      author_email: job.initiated_by_email,
     };
   }
 
@@ -84,10 +107,119 @@ export async function triggerAttestedDeploy(
 
   if (!res.ok) {
     const errText = await res.text();
+    return { ok: false, error: `GitHub dispatch ${res.status}: ${errText.slice(0, 220)}` };
+  }
+  return { ok: true };
+}
+
+export async function triggerAttestedDeploy(
+  env: GeoHiveEnv,
+  user: SessionUser,
+  input: DispatchBuildInput,
+): Promise<{ job: DeployJobRecord; dispatched: boolean; coalesced?: boolean; note?: string }> {
+  const owner = env.GITHUB_OWNER || "igymyouth";
+  const repo = env.GITHUB_REPO || "igymweb";
+  const targetRepo = `${owner}/${repo}`;
+  const branch = input.targetBranch || env.GITHUB_DEFAULT_BRANCH || "master";
+  const workflowFile = input.workflowFile || env.GITHUB_DEPLOY_WORKFLOW || "sheet-sync-deploy.yml";
+
+  const patchText = typeof input.payload?.patch === "string" ? input.payload.patch : "";
+  if (patchText) {
+    const check = isSafeDiffPayload(patchText);
+    if (!check.safe) {
+      throw new Error(check.reason || "Unsafe diff payload");
+    }
+  }
+
+  const jobId = `job_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
+  await env.DB.prepare(
+    `INSERT INTO deploy_jobs (
+       id, target_repo, workflow_file, target_branch, summary, payload_json,
+       initiated_by_id, initiated_by_name, initiated_by_email, initiated_by_role, status
+     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'queued')`,
+  )
+    .bind(
+      jobId,
+      targetRepo,
+      workflowFile,
+      branch,
+      input.summary,
+      JSON.stringify(input.payload ?? {}),
+      user.id,
+      user.displayName,
+      user.email,
+      user.role,
+    )
+    .run();
+
+  const pubState = await env.DB.prepare("SELECT * FROM publish_state WHERE target_repo = ?1")
+    .bind(targetRepo)
+    .first<PublishStateRecord>();
+
+  const lockActive =
+    pubState?.status === "building" &&
+    pubState.lock_until &&
+    Date.parse(pubState.lock_until) > Date.now();
+
+  if (lockActive) {
+    await env.DB.prepare(
+      `UPDATE publish_state
+       SET dirty = 1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+       WHERE target_repo = ?1`,
+    )
+      .bind(targetRepo)
+      .run();
+
+    await writeAuditLog(env, {
+      actorId: user.id,
+      actorEmail: user.email,
+      action: "deploy.coalesced_dirty",
+      targetType: "deploy_job",
+      targetId: jobId,
+      metadata: { targetRepo, activeJobId: pubState.active_job_id },
+    });
+
+    const queuedJob = await env.DB.prepare("SELECT * FROM deploy_jobs WHERE id = ?1")
+      .bind(jobId)
+      .first<DeployJobRecord>();
+    return {
+      job: queuedJob!,
+      dispatched: false,
+      coalesced: true,
+      note: `Active build (${pubState.active_job_id}) is running; queued and marked dirty for 1 automatic follow-up build.`,
+    };
+  }
+
+  const lockUntil = new Date(Date.now() + LOCK_DURATION_MS).toISOString();
+  await env.DB.prepare(
+    `INSERT INTO publish_state (target_repo, status, dirty, active_job_id, lock_until)
+     VALUES (?1, 'building', 0, ?2, ?3)
+     ON CONFLICT(target_repo) DO UPDATE SET
+       status = 'building',
+       dirty = 0,
+       active_job_id = excluded.active_job_id,
+       lock_until = excluded.lock_until,
+       updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
+  )
+    .bind(targetRepo, jobId, lockUntil)
+    .run();
+
+  const createdJob = await env.DB.prepare("SELECT * FROM deploy_jobs WHERE id = ?1")
+    .bind(jobId)
+    .first<DeployJobRecord>();
+
+  const dispatchRes = await dispatchToGitHub(env, createdJob!, input.passInputs);
+  if (!dispatchRes.ok) {
     await env.DB.prepare(
       `UPDATE deploy_jobs SET status = 'failed', error_message = ?1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?2`,
     )
-      .bind(`GitHub dispatch ${res.status}: ${errText.slice(0, 250)}`, jobId)
+      .bind(dispatchRes.error || "Dispatch failed", jobId)
+      .run();
+
+    await env.DB.prepare(
+      `UPDATE publish_state SET status = 'idle', active_job_id = NULL, lock_until = NULL, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE target_repo = ?1`,
+    )
+      .bind(targetRepo)
       .run();
 
     const failedJob = await env.DB.prepare("SELECT * FROM deploy_jobs WHERE id = ?1")
@@ -96,7 +228,7 @@ export async function triggerAttestedDeploy(
     return {
       job: failedJob!,
       dispatched: false,
-      note: `GitHub API returned ${res.status}: ${errText.slice(0, 180)}`,
+      note: dispatchRes.error,
     };
   }
 
@@ -113,7 +245,7 @@ export async function triggerAttestedDeploy(
     targetType: "deploy_job",
     targetId: jobId,
     metadata: {
-      repo: `${owner}/${repo}`,
+      repo: targetRepo,
       workflowFile,
       branch,
       summary: input.summary,
@@ -125,4 +257,117 @@ export async function triggerAttestedDeploy(
     .first<DeployJobRecord>();
 
   return { job: job!, dispatched: true };
+}
+
+export async function completeDeployJob(
+  env: GeoHiveEnv,
+  input: {
+    jobId: string;
+    status: "running" | "succeeded" | "failed";
+    githubRunId?: string | null;
+    commitSha?: string | null;
+    errorMessage?: string | null;
+  },
+): Promise<{ job: DeployJobRecord; followUpDispatched: string | null }> {
+  const existing = await env.DB.prepare("SELECT * FROM deploy_jobs WHERE id = ?1")
+    .bind(input.jobId)
+    .first<DeployJobRecord>();
+  if (!existing) {
+    throw new Error("Deploy job not found");
+  }
+
+  await env.DB.prepare(
+    `UPDATE deploy_jobs
+     SET status = ?1,
+         github_run_id = COALESCE(?2, github_run_id),
+         commit_sha = COALESCE(?3, commit_sha),
+         error_message = COALESCE(?4, error_message),
+         updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+     WHERE id = ?5`,
+  )
+    .bind(
+      input.status,
+      input.githubRunId || null,
+      input.commitSha || null,
+      input.errorMessage || null,
+      existing.id,
+    )
+    .run();
+
+  let followUpDispatched: string | null = null;
+  if (input.status === "succeeded" || input.status === "failed") {
+    await writeAuditLog(env, {
+      actorId: existing.initiated_by_id,
+      actorEmail: existing.initiated_by_email,
+      action: `deploy.${input.status}`,
+      targetType: "deploy_job",
+      targetId: existing.id,
+      metadata: {
+        githubRunId: input.githubRunId || null,
+        commitSha: input.commitSha || null,
+      },
+    });
+
+    const pub = await env.DB.prepare("SELECT * FROM publish_state WHERE target_repo = ?1")
+      .bind(existing.target_repo)
+      .first<PublishStateRecord>();
+
+    if (pub?.dirty === 1) {
+      const nextJob = await env.DB.prepare(
+        "SELECT * FROM deploy_jobs WHERE target_repo = ?1 AND status = 'queued' ORDER BY created_at DESC LIMIT 1",
+      )
+        .bind(existing.target_repo)
+        .first<DeployJobRecord>();
+
+      if (nextJob) {
+        const lockUntil = new Date(Date.now() + LOCK_DURATION_MS).toISOString();
+        await env.DB.prepare(
+          `UPDATE publish_state
+           SET status = 'building', dirty = 0, active_job_id = ?1, lock_until = ?2,
+               updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+           WHERE target_repo = ?3`,
+        )
+          .bind(nextJob.id, lockUntil, existing.target_repo)
+          .run();
+
+        const res = await dispatchToGitHub(env, nextJob);
+        if (res.ok) {
+          await env.DB.prepare(
+            `UPDATE deploy_jobs SET status = 'dispatched', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?1`,
+          )
+            .bind(nextJob.id)
+            .run();
+          followUpDispatched = nextJob.id;
+        } else {
+          await env.DB.prepare(
+            `UPDATE deploy_jobs SET status = 'failed', error_message = ?1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?2`,
+          )
+            .bind(res.error || "Follow-up dispatch failed", nextJob.id)
+            .run();
+          await env.DB.prepare(
+            `UPDATE publish_state SET status = 'idle', active_job_id = NULL, lock_until = NULL, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE target_repo = ?1`,
+          )
+            .bind(existing.target_repo)
+            .run();
+        }
+      } else {
+        await env.DB.prepare(
+          `UPDATE publish_state SET status = 'idle', dirty = 0, active_job_id = NULL, lock_until = NULL, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE target_repo = ?1`,
+        )
+          .bind(existing.target_repo)
+          .run();
+      }
+    } else {
+      await env.DB.prepare(
+        `UPDATE publish_state SET status = 'idle', dirty = 0, active_job_id = NULL, lock_until = NULL, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE target_repo = ?1`,
+      )
+        .bind(existing.target_repo)
+        .run();
+    }
+  }
+
+  const updated = await env.DB.prepare("SELECT * FROM deploy_jobs WHERE id = ?1")
+    .bind(existing.id)
+    .first<DeployJobRecord>();
+  return { job: updated!, followUpDispatched };
 }

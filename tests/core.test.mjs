@@ -47,10 +47,11 @@ describe("GeoHive Core Libraries", () => {
   let firebaseJwt;
   let icsLib;
   let tlmLib;
+  let githubLib;
 
   before(async () => {
     fs.mkdirSync(TMP_TEST_OUT, { recursive: true });
-    [rbac, tickets, emailLib, validation, firestore, firebaseJwt, icsLib, tlmLib] = await Promise.all([
+    [rbac, tickets, emailLib, validation, firestore, firebaseJwt, icsLib, tlmLib, githubLib] = await Promise.all([
       loadTsModule("src/lib/rbac.ts"),
       loadTsModule("src/lib/tickets.ts"),
       loadTsModule("src/lib/email.ts"),
@@ -59,6 +60,7 @@ describe("GeoHive Core Libraries", () => {
       loadTsModule("src/lib/firebase-jwt.ts"),
       loadTsModule("src/lib/ics.ts"),
       loadTsModule("src/lib/tlm.ts"),
+      loadTsModule("src/lib/github.ts"),
     ]);
   });
 
@@ -354,5 +356,29 @@ describe("GeoHive Core Libraries", () => {
       tlmLib.isTlmItemReleased({ published: 1, release_at: "2099-01-01T00:00:00Z" }, Date.parse("2026-12-07T00:00:00Z")),
       false,
     );
+  });
+
+  it("blocks unsafe diff paths touching workflows or traversal and verifies runner tokens", async () => {
+    assert.equal(
+      githubLib.isSafeDiffPayload("diff --git a/src/data/events.js b/src/data/events.js\n--- a/src/data/events.js\n+++ b/src/data/events.js").safe,
+      true,
+    );
+    assert.equal(
+      githubLib.isSafeDiffPayload("diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml").safe,
+      false,
+    );
+    assert.equal(
+      githubLib.isSafeDiffPayload("+++ b/../secrets.json").safe,
+      false,
+    );
+
+    const reqOk = new Request("https://geohive.i-gymyouth.org/api/deploy/callback", {
+      headers: { authorization: "Bearer runner-secret-123456" },
+    });
+    const reqBad = new Request("https://geohive.i-gymyouth.org/api/deploy/callback", {
+      headers: { authorization: "Bearer wrong" },
+    });
+    assert.equal(await githubLib.verifyRunnerSecret(reqOk, { DEPLOY_CALLBACK_SECRET: "runner-secret-123456" }), true);
+    assert.equal(await githubLib.verifyRunnerSecret(reqBad, { DEPLOY_CALLBACK_SECRET: "runner-secret-123456" }), false);
   });
 });

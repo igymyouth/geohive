@@ -2,7 +2,7 @@ import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../lib/cf-env";
 import { getSessionUser } from "../../../lib/session";
 import { canDispatchDeploy } from "../../../lib/rbac";
-import { triggerAttestedDeploy } from "../../../lib/github";
+import { triggerAttestedDeploy, type PublishStateRecord } from "../../../lib/github";
 import type { DeployJobRecord } from "../../../lib/types";
 
 export const prerender = false;
@@ -12,11 +12,20 @@ export const GET: APIRoute = async ({ request }) => {
   const user = await getSessionUser(request, env);
   if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
 
-  const res = await env.DB.prepare(
-    "SELECT * FROM deploy_jobs ORDER BY created_at DESC LIMIT 40",
-  ).all<DeployJobRecord>();
+  const owner = env.GITHUB_OWNER || "igymyouth";
+  const repo = env.GITHUB_REPO || "igymweb";
 
-  return Response.json({ jobs: res.results ?? [] }, { headers: { "cache-control": "no-store" } });
+  const [jobsRes, pubState] = await Promise.all([
+    env.DB.prepare("SELECT * FROM deploy_jobs ORDER BY created_at DESC LIMIT 40").all<DeployJobRecord>(),
+    env.DB.prepare("SELECT * FROM publish_state WHERE target_repo = ?1")
+      .bind(`${owner}/${repo}`)
+      .first<PublishStateRecord>(),
+  ]);
+
+  return Response.json(
+    { jobs: jobsRes.results ?? [], publishState: pubState ?? null },
+    { headers: { "cache-control": "no-store" } },
+  );
 };
 
 export const POST: APIRoute = async ({ request }) => {
@@ -38,12 +47,18 @@ export const POST: APIRoute = async ({ request }) => {
   }
 
   const summary = (body.summary || "Manual attested rebuild from GeoHive").trim().slice(0, 200);
-  const result = await triggerAttestedDeploy(env, user, {
-    summary,
-    workflowFile: body.workflowFile?.trim() || undefined,
-    targetBranch: body.targetBranch?.trim() || undefined,
-    payload: body.payload,
-  });
-
-  return Response.json(result, { status: result.dispatched ? 202 : 200 });
+  try {
+    const result = await triggerAttestedDeploy(env, user, {
+      summary,
+      workflowFile: body.workflowFile?.trim() || undefined,
+      targetBranch: body.targetBranch?.trim() || undefined,
+      payload: body.payload,
+    });
+    return Response.json(result, { status: result.dispatched || result.coalesced ? 202 : 200 });
+  } catch (err) {
+    return Response.json(
+      { error: err instanceof Error ? err.message : "Invalid deploy request" },
+      { status: 400 },
+    );
+  }
 };
