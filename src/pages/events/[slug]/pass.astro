@@ -81,6 +81,9 @@ if (!token || !env.TICKET_SIGNING_SECRET) {
 
           <div style="display: flex; gap: 0.75rem; flex-wrap: wrap; margin-top: 1.25rem;">
             <a href={`/events/${event.slug}`} class="btn btn-ghost btn-sm">Event Details</a>
+            <a href={`/api/events/${encodeURIComponent(event.slug)}/ics`} class="btn btn-ghost btn-sm">
+              Download Calendar (.ics)
+            </a>
             {registration.status !== "cancelled" && (
               <button
                 type="button"

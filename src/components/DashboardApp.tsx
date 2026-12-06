@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { signOutGeoHive } from "../lib/firebase-client";
+import EventCalendar from "./EventCalendar";
 import type {
   CmsConfigRecord,
   DbUser,
@@ -26,17 +27,30 @@ export default function DashboardApp({ initialUser }: Props) {
 
   // Events state
   const [events, setEvents] = useState<EventRecord[]>([]);
+  const [eventsView, setEventsView] = useState<"list" | "calendar">("list");
   const [selectedEvent, setSelectedEvent] = useState<EventRecord | null>(null);
+  const [editingSlug, setEditingSlug] = useState<string | null>(null);
   const [registrations, setRegistrations] = useState<RegistrationRecord[]>([]);
   const [evTitle, setEvTitle] = useState("");
   const [evSlug, setEvSlug] = useState("");
   const [evType, setEvType] = useState<EventRecord["event_type"]>("workshop");
   const [evChapter, setEvChapter] = useState(initialUser.chapterCode || "");
   const [evLocation, setEvLocation] = useState("Online");
+  const [evIsVirtual, setEvIsVirtual] = useState(true);
   const [evStartsAt, setEvStartsAt] = useState("2026-12-28T15:00");
+  const [evEndsAt, setEvEndsAt] = useState("");
+  const [evTimezone, setEvTimezone] = useState("UTC");
+  const [evRegMode, setEvRegMode] = useState<EventRecord["registration_mode"]>("open");
   const [evCapacity, setEvCapacity] = useState("100");
   const [evSummary, setEvSummary] = useState("");
+  const [evDescriptionMd, setEvDescriptionMd] = useState("");
   const [evPublished, setEvPublished] = useState(true);
+
+  // Broadcast emailer state
+  const [bcAudience, setBcAudience] = useState<"confirmed" | "all_active" | "waitlisted">("confirmed");
+  const [bcSubject, setBcSubject] = useState("");
+  const [bcMessageMd, setBcMessageMd] = useState("");
+  const [bcSending, setBcSending] = useState(false);
 
   // Configs state
   const [configs, setConfigs] = useState<CmsConfigRecord[]>([]);
@@ -122,34 +136,150 @@ export default function DashboardApp({ initialUser }: Props) {
     }
   }, [tab, fsCollection, loadFirestore]);
 
+  const resetEventForm = () => {
+    setEditingSlug(null);
+    setEvTitle("");
+    setEvSlug("");
+    setEvType("workshop");
+    setEvChapter(initialUser.chapterCode || "");
+    setEvLocation("Online");
+    setEvIsVirtual(true);
+    setEvStartsAt("2026-12-28T15:00");
+    setEvEndsAt("");
+    setEvTimezone("UTC");
+    setEvRegMode("open");
+    setEvCapacity("100");
+    setEvSummary("");
+    setEvDescriptionMd("");
+    setEvPublished(true);
+  };
+
+  const startEditEvent = (ev: EventRecord) => {
+    setEditingSlug(ev.slug);
+    setEvTitle(ev.title);
+    setEvSlug(ev.slug);
+    setEvType(ev.event_type);
+    setEvChapter(ev.chapter_code || "");
+    setEvLocation(ev.location_text);
+    setEvIsVirtual(ev.is_virtual === 1);
+    setEvStartsAt(ev.starts_at ? ev.starts_at.slice(0, 16) : "");
+    setEvEndsAt(ev.ends_at ? ev.ends_at.slice(0, 16) : "");
+    setEvTimezone(ev.timezone || "UTC");
+    setEvRegMode(ev.registration_mode);
+    setEvCapacity(ev.capacity ? String(ev.capacity) : "");
+    setEvSummary(ev.summary);
+    setEvDescriptionMd(ev.description_md);
+    setEvPublished(ev.published === 1);
+  };
+
   const handleCreateEvent = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
     setBanner(null);
-    const res = await fetch("/api/events", {
-      method: "POST",
+    const isEditing = Boolean(editingSlug);
+    const endpoint = isEditing
+      ? `/api/events/${encodeURIComponent(editingSlug!)}/manage`
+      : "/api/events";
+
+    const res = await fetch(endpoint, {
+      method: isEditing ? "PATCH" : "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         title: evTitle,
-        slug: evSlug || undefined,
+        ...(isEditing ? {} : { slug: evSlug || undefined }),
         eventType: evType,
         chapterCode: isCoreAdmin ? evChapter || null : initialUser.chapterCode,
         locationText: evLocation,
+        isVirtual: evIsVirtual,
         startsAt: evStartsAt,
+        endsAt: evEndsAt || null,
+        timezone: evTimezone,
+        registrationMode: evRegMode,
         capacity: evCapacity ? Number(evCapacity) : null,
         summary: evSummary,
+        descriptionMd: evDescriptionMd,
         published: evPublished,
       }),
     });
     const data = (await res.json().catch(() => ({}))) as { error?: string };
     if (!res.ok) {
-      setBanner({ kind: "err", text: data.error || "Failed to create event." });
+      setBanner({ kind: "err", text: data.error || "Failed to save event." });
       return;
     }
-    setEvTitle("");
-    setEvSlug("");
-    setEvSummary("");
-    setBanner({ kind: "ok", text: "Event created." });
+    resetEventForm();
+    setBanner({ kind: "ok", text: isEditing ? "Event updated." : "Event created." });
     await loadEvents();
+  };
+
+  const handleTriageRegistration = async (
+    reg: RegistrationRecord,
+    patch: { status?: RegistrationRecord["status"]; resendPass?: boolean },
+  ) => {
+    if (!selectedEvent) return;
+    setBanner(null);
+    const res = await fetch(
+      `/api/events/${encodeURIComponent(selectedEvent.slug)}/registrations/${encodeURIComponent(reg.id)}`,
+      {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(patch),
+      },
+    );
+    const data = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      registration?: RegistrationRecord;
+      emailResult?: { ok: boolean; provider: string | null } | null;
+    };
+    if (!res.ok || !data.registration) {
+      setBanner({ kind: "err", text: data.error || "Failed to update registration." });
+      return;
+    }
+    setRegistrations((prev) => prev.map((r) => (r.id === reg.id ? data.registration! : r)));
+    await loadEvents();
+    const emailNote = data.emailResult
+      ? data.emailResult.ok
+        ? ` Email sent via ${data.emailResult.provider}.`
+        : " Email delivery failed (check provider keys)."
+      : "";
+    setBanner({ kind: "ok", text: `Updated ${reg.full_name} (${data.registration.status}).${emailNote}` });
+  };
+
+  const handleBroadcast = async (e: React.SyntheticEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!selectedEvent) return;
+    setBanner(null);
+    setBcSending(true);
+    try {
+      const res = await fetch(`/api/events/${encodeURIComponent(selectedEvent.slug)}/broadcast`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          audience: bcAudience,
+          subject: bcSubject,
+          messageMd: bcMessageMd,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        sentCount?: number;
+        failedCount?: number;
+        total?: number;
+        lastError?: string;
+      };
+      if (!res.ok) {
+        setBanner({ kind: "err", text: data.error || "Broadcast failed." });
+        return;
+      }
+      setBanner({
+        kind: (data.sentCount ?? 0) > 0 ? "ok" : "err",
+        text: `Broadcast processed: ${data.sentCount ?? 0}/${data.total ?? 0} sent, ${data.failedCount ?? 0} failed.${data.lastError ? ` (${data.lastError})` : ""}`,
+      });
+      if ((data.sentCount ?? 0) > 0) {
+        setBcSubject("");
+        setBcMessageMd("");
+      }
+    } finally {
+      setBcSending(false);
+    }
   };
 
   const handleTogglePublish = async (ev: EventRecord) => {
@@ -370,68 +500,107 @@ export default function DashboardApp({ initialUser }: Props) {
       {tab === "events" && (
         <div className="grid-2" style={{ alignItems: "start" }}>
           <div className="card">
-            <h3 style={{ marginTop: 0 }}>Events ({events.length})</h3>
-            <div className="table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Event</th>
-                    <th>Status</th>
-                    <th>Seats</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {events.map((ev) => (
-                    <tr key={ev.id}>
-                      <td>
-                        <strong>{ev.title}</strong>
-                        <div className="mono" style={{ fontSize: "0.78rem", color: "var(--ink-soft)" }}>
-                          /{ev.slug} · {ev.chapter_code ? ev.chapter_code.toUpperCase() : "GLOBAL"}
-                        </div>
-                      </td>
-                      <td>
-                        <span className={`tag ${ev.published ? "tag--ok" : "tag--warn"}`}>
-                          {ev.published ? "published" : "draft"}
-                        </span>
-                      </td>
-                      <td className="mono">
-                        {ev.capacity ? `${ev.registered_count}/${ev.capacity}` : ev.registered_count}
-                      </td>
-                      <td>
-                        <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
-                          <a href={`/events/${ev.slug}`} className="btn btn-ghost btn-sm">
-                            Public
-                          </a>
-                          {(isCoreAdmin || (initialUser.chapterCode && ev.chapter_code === initialUser.chapterCode)) && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => handleTogglePublish(ev)}
-                                className="btn btn-ghost btn-sm"
-                              >
-                                {ev.published ? "Unpublish" : "Publish"}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleInspectRegistrations(ev)}
-                                className="btn btn-primary btn-sm"
-                              >
-                                Roster
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap", marginBottom: "1rem" }}>
+              <h3 style={{ margin: 0 }}>Events ({events.length})</h3>
+              <div style={{ display: "flex", gap: "0.4rem" }}>
+                <button
+                  type="button"
+                  onClick={() => setEventsView("list")}
+                  className={`btn btn-sm ${eventsView === "list" ? "btn-primary" : "btn-ghost"}`}
+                >
+                  List
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEventsView("calendar")}
+                  className={`btn btn-sm ${eventsView === "calendar" ? "btn-primary" : "btn-ghost"}`}
+                >
+                  Calendar
+                </button>
+              </div>
             </div>
+
+            {eventsView === "calendar" ? (
+              <EventCalendar
+                events={events}
+                compact={true}
+                onSelectEvent={(ev) => {
+                  if (isCoreAdmin || (initialUser.chapterCode && ev.chapter_code === initialUser.chapterCode)) {
+                    startEditEvent(ev);
+                  }
+                  handleInspectRegistrations(ev);
+                }}
+              />
+            ) : (
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Event</th>
+                      <th>Status</th>
+                      <th>Seats</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {events.map((ev) => (
+                      <tr key={ev.id}>
+                        <td>
+                          <strong>{ev.title}</strong>
+                          <div className="mono" style={{ fontSize: "0.78rem", color: "var(--ink-soft)" }}>
+                            /{ev.slug} · {ev.chapter_code ? ev.chapter_code.toUpperCase() : "GLOBAL"}
+                          </div>
+                        </td>
+                        <td>
+                          <span className={`tag ${ev.published ? "tag--ok" : "tag--warn"}`}>
+                            {ev.published ? "published" : "draft"}
+                          </span>
+                        </td>
+                        <td className="mono">
+                          {ev.capacity ? `${ev.registered_count}/${ev.capacity}` : ev.registered_count}
+                        </td>
+                        <td>
+                          <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
+                            <a href={`/events/${ev.slug}`} className="btn btn-ghost btn-sm">
+                              Public
+                            </a>
+                            {(isCoreAdmin || (initialUser.chapterCode && ev.chapter_code === initialUser.chapterCode)) && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => startEditEvent(ev)}
+                                  className="btn btn-ghost btn-sm"
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleTogglePublish(ev)}
+                                  className="btn btn-ghost btn-sm"
+                                >
+                                  {ev.published ? "Unpublish" : "Publish"}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleInspectRegistrations(ev)}
+                                  className="btn btn-primary btn-sm"
+                                >
+                                  Roster
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
 
             {selectedEvent && (
               <div style={{ marginTop: "1.5rem" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
                   <h4 style={{ margin: 0 }}>Registrations: {selectedEvent.title}</h4>
                   <button type="button" onClick={exportRegistrationsCsv} className="btn btn-ghost btn-sm">
                     Export CSV
@@ -443,8 +612,8 @@ export default function DashboardApp({ initialUser }: Props) {
                       <tr>
                         <th>Participant</th>
                         <th>Status</th>
-                        <th>Ticket</th>
-                        <th>Email</th>
+                        <th>Ticket / Email</th>
+                        <th>Triage</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -460,12 +629,62 @@ export default function DashboardApp({ initialUser }: Props) {
                               <div className="mono" style={{ fontSize: "0.78rem" }}>{r.email}</div>
                             </td>
                             <td>
-                              <span className="tag">{r.status}</span>
+                              <span
+                                className={`tag ${
+                                  r.status === "confirmed" || r.status === "checked_in"
+                                    ? "tag--ok"
+                                    : r.status === "cancelled"
+                                      ? "tag--err"
+                                      : "tag--warn"
+                                }`}
+                              >
+                                {r.status}
+                              </span>
                             </td>
-                            <td className="mono">{r.ticket_code}</td>
-                            <td className="mono" style={{ fontSize: "0.78rem" }}>
-                              {r.email_delivery_status}
-                              {r.email_provider_used ? ` (${r.email_provider_used})` : ""}
+                            <td className="mono" style={{ fontSize: "0.76rem" }}>
+                              {r.ticket_code}
+                              <div>
+                                {r.email_delivery_status}
+                                {r.email_provider_used ? ` (${r.email_provider_used})` : ""}
+                              </div>
+                            </td>
+                            <td>
+                              <div style={{ display: "flex", gap: "0.3rem", flexWrap: "wrap" }}>
+                                {r.status !== "confirmed" && (
+                                  <button
+                                    type="button"
+                                    className="btn btn-ghost btn-sm"
+                                    onClick={() => handleTriageRegistration(r, { status: "confirmed" })}
+                                  >
+                                    Confirm
+                                  </button>
+                                )}
+                                {r.status !== "checked_in" && (
+                                  <button
+                                    type="button"
+                                    className="btn btn-ghost btn-sm"
+                                    onClick={() => handleTriageRegistration(r, { status: "checked_in" })}
+                                  >
+                                    Check In
+                                  </button>
+                                )}
+                                {r.status !== "cancelled" && (
+                                  <button
+                                    type="button"
+                                    className="btn btn-ghost btn-sm"
+                                    onClick={() => handleTriageRegistration(r, { status: "cancelled" })}
+                                  >
+                                    Cancel
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost btn-sm"
+                                  onClick={() => handleTriageRegistration(r, { resendPass: true })}
+                                >
+                                  Resend Pass
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         ))
@@ -473,13 +692,67 @@ export default function DashboardApp({ initialUser }: Props) {
                     </tbody>
                   </table>
                 </div>
+
+                <form onSubmit={handleBroadcast} className="card" style={{ marginTop: "1rem", background: "var(--stone)" }}>
+                  <h4 style={{ marginTop: 0 }}>Broadcast Update / Reminder Email</h4>
+                  <p style={{ fontSize: "0.84rem" }}>
+                    Routed via Brevo / Resend (<code>mode=&quot;broadcast&quot;</code>) to protect{" "}
+                    <code>igymyouth@gmail.com</code> from bulk limits.
+                  </p>
+                  <div className="grid-2">
+                    <div className="field">
+                      <label htmlFor="bc-aud">Audience</label>
+                      <select
+                        id="bc-aud"
+                        value={bcAudience}
+                        onChange={(e) => setBcAudience(e.target.value as "confirmed" | "all_active" | "waitlisted")}
+                      >
+                        <option value="confirmed">Confirmed &amp; Checked-In</option>
+                        <option value="all_active">All Active (incl. Waitlist/Pending)</option>
+                        <option value="waitlisted">Waitlisted Only</option>
+                      </select>
+                    </div>
+                    <div className="field">
+                      <label htmlFor="bc-sub">Subject *</label>
+                      <input
+                        id="bc-sub"
+                        required
+                        value={bcSubject}
+                        onChange={(e) => setBcSubject(e.target.value)}
+                        placeholder="Joining link & pre-reading"
+                      />
+                    </div>
+                  </div>
+                  <div className="field">
+                    <label htmlFor="bc-msg">Message (Markdown) *</label>
+                    <textarea
+                      id="bc-msg"
+                      required
+                      value={bcMessageMd}
+                      onChange={(e) => setBcMessageMd(e.target.value)}
+                      placeholder="Session link, schedule reminders, or prep notes..."
+                    />
+                  </div>
+                  <button type="submit" className="btn btn-primary btn-sm" disabled={bcSending}>
+                    {bcSending ? "Sending..." : "Send Broadcast"}
+                  </button>
+                </form>
               </div>
             )}
           </div>
 
           {canManageAnyEvent ? (
             <form onSubmit={handleCreateEvent} className="card">
-              <h3 style={{ marginTop: 0 }}>Schedule New Event</h3>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
+                <h3 style={{ marginTop: 0 }}>
+                  {editingSlug ? `Edit Event (/${editingSlug})` : "Schedule New Event"}
+                </h3>
+                {editingSlug && (
+                  <button type="button" onClick={resetEventForm} className="btn btn-ghost btn-sm">
+                    Cancel Edit
+                  </button>
+                )}
+              </div>
               <div className="field">
                 <label htmlFor="ev-title">Title *</label>
                 <input
@@ -492,9 +765,10 @@ export default function DashboardApp({ initialUser }: Props) {
               </div>
               <div className="grid-2">
                 <div className="field">
-                  <label htmlFor="ev-slug">Slug (optional)</label>
+                  <label htmlFor="ev-slug">Slug {editingSlug ? "(locked)" : "(optional)"}</label>
                   <input
                     id="ev-slug"
+                    disabled={Boolean(editingSlug)}
                     value={evSlug}
                     onChange={(e) => setEvSlug(e.target.value)}
                     placeholder="auto-from-title"
@@ -527,25 +801,59 @@ export default function DashboardApp({ initialUser }: Props) {
                   />
                 </div>
                 <div className="field">
-                  <label htmlFor="ev-cap">Capacity (blank = unlimited)</label>
-                  <input
-                    id="ev-cap"
-                    type="number"
-                    min={1}
-                    value={evCapacity}
-                    onChange={(e) => setEvCapacity(e.target.value)}
-                  />
+                  <label htmlFor="ev-mode">Registration Mode</label>
+                  <select
+                    id="ev-mode"
+                    value={evRegMode}
+                    onChange={(e) => setEvRegMode(e.target.value as EventRecord["registration_mode"])}
+                  >
+                    <option value="open">Open (Auto-confirm)</option>
+                    <option value="approval">Approval Required</option>
+                    <option value="closed">Closed</option>
+                    <option value="external">External Link</option>
+                  </select>
                 </div>
               </div>
               <div className="grid-2">
                 <div className="field">
-                  <label htmlFor="ev-start">Starts At (UTC)</label>
+                  <label htmlFor="ev-start">Starts At *</label>
                   <input
                     id="ev-start"
                     type="datetime-local"
                     required
                     value={evStartsAt}
                     onChange={(e) => setEvStartsAt(e.target.value)}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="ev-end">Ends At (optional)</label>
+                  <input
+                    id="ev-end"
+                    type="datetime-local"
+                    value={evEndsAt}
+                    onChange={(e) => setEvEndsAt(e.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="grid-3">
+                <div className="field">
+                  <label htmlFor="ev-tz">Timezone</label>
+                  <input
+                    id="ev-tz"
+                    value={evTimezone}
+                    onChange={(e) => setEvTimezone(e.target.value)}
+                    placeholder="UTC"
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="ev-cap">Capacity</label>
+                  <input
+                    id="ev-cap"
+                    type="number"
+                    min={1}
+                    value={evCapacity}
+                    onChange={(e) => setEvCapacity(e.target.value)}
+                    placeholder="Unlimited"
                   />
                 </div>
                 <div className="field">
@@ -566,16 +874,35 @@ export default function DashboardApp({ initialUser }: Props) {
                   placeholder="Short description shown on the public event directory"
                 />
               </div>
-              <label style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "1rem" }}>
-                <input
-                  type="checkbox"
-                  checked={evPublished}
-                  onChange={(e) => setEvPublished(e.target.checked)}
+              <div className="field">
+                <label htmlFor="ev-desc">Detailed Description (Markdown)</label>
+                <textarea
+                  id="ev-desc"
+                  value={evDescriptionMd}
+                  onChange={(e) => setEvDescriptionMd(e.target.value)}
+                  placeholder="Schedule agenda, speakers, prerequisites (- bullet lists supported)"
                 />
-                Publish immediately to /events
-              </label>
+              </div>
+              <div style={{ display: "flex", gap: "1.25rem", flexWrap: "wrap", marginBottom: "1rem" }}>
+                <label style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
+                  <input
+                    type="checkbox"
+                    checked={evIsVirtual}
+                    onChange={(e) => setEvIsVirtual(e.target.checked)}
+                  />
+                  Virtual event
+                </label>
+                <label style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
+                  <input
+                    type="checkbox"
+                    checked={evPublished}
+                    onChange={(e) => setEvPublished(e.target.checked)}
+                  />
+                  Published to /events
+                </label>
+              </div>
               <button type="submit" className="btn btn-primary">
-                Create Event
+                {editingSlug ? "Save Event Changes" : "Create Event"}
               </button>
             </form>
           ) : (

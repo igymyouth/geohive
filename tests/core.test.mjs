@@ -45,16 +45,18 @@ describe("GeoHive Core Libraries", () => {
   let validation;
   let firestore;
   let firebaseJwt;
+  let icsLib;
 
   before(async () => {
     fs.mkdirSync(TMP_TEST_OUT, { recursive: true });
-    [rbac, tickets, emailLib, validation, firestore, firebaseJwt] = await Promise.all([
+    [rbac, tickets, emailLib, validation, firestore, firebaseJwt, icsLib] = await Promise.all([
       loadTsModule("src/lib/rbac.ts"),
       loadTsModule("src/lib/tickets.ts"),
       loadTsModule("src/lib/email.ts"),
       loadTsModule("src/lib/validation.ts"),
       loadTsModule("src/lib/firestore.ts"),
       loadTsModule("src/lib/firebase-jwt.ts"),
+      loadTsModule("src/lib/ics.ts"),
     ]);
   });
 
@@ -252,5 +254,41 @@ describe("GeoHive Core Libraries", () => {
       email_verified: true,
     });
     await assert.rejects(() => firebaseJwt.verifyFirebaseIdToken(expiredJwt, "igym-geohive", [pubJwk]), /expired/);
+  });
+
+  it("formats RFC 5545 ICS feeds with escaped text and folded lines", () => {
+    const ics = icsLib.buildCalendarIcs(
+      [
+        {
+          id: "evt_test",
+          slug: "field-workshop",
+          title: "Field, Workshop; Part 1",
+          summary: "Line 1\nLine 2 with extra long description text to exercise RFC 5545 75-octet folding behavior cleanly",
+          description_md: "",
+          event_type: "workshop",
+          chapter_code: "in",
+          location_text: "Bengaluru, India",
+          is_virtual: 0,
+          starts_at: "2026-12-20T14:00:00.000Z",
+          ends_at: "2026-12-20T16:00:00.000Z",
+          timezone: "UTC",
+          registration_mode: "open",
+          external_url: null,
+          capacity: 50,
+          registered_count: 1,
+          published: 1,
+          created_by: null,
+          created_at: "2026-12-01T00:00:00.000Z",
+          updated_at: "2026-12-01T00:00:00.000Z",
+        },
+      ],
+      "https://geohive.i-gymyouth.org",
+    );
+    assert.ok(ics.includes("BEGIN:VCALENDAR"));
+    assert.ok(ics.includes("SUMMARY:Field\\, Workshop\\; Part 1"));
+    assert.ok(ics.includes("DTSTART:20261220T140000Z"));
+    assert.ok(ics.includes("DTEND:20261220T160000Z"));
+    assert.ok(ics.includes("\r\n "));
+    assert.ok(ics.includes("END:VCALENDAR"));
   });
 });

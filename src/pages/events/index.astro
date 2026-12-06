@@ -1,5 +1,6 @@
 ---
 import Layout from "../../layouts/Layout.astro";
+import EventCalendar from "../../components/EventCalendar";
 import { getRuntimeEnv } from "../../lib/cf-env";
 import { getSessionUser } from "../../lib/session";
 import { formatEventDateRange, normalizeChapterCode } from "../../lib/validation";
@@ -61,6 +62,14 @@ const past = events.filter((e) => new Date(e.starts_at).getTime() < now).reverse
           Unable to query events: {dbError}
         </div>
       )}
+
+      <div style="margin-bottom: 2.5rem;">
+        <EventCalendar
+          client:load
+          events={events}
+          icsHref={chapterFilter ? `/api/public/events.ics?chapter=${encodeURIComponent(chapterFilter)}` : "/api/public/events.ics"}
+        />
+      </div>
 
       <h2>Upcoming ({upcoming.length})</h2>
       {upcoming.length === 0 ? (

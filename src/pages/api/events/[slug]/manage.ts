@@ -53,11 +53,15 @@ export const PATCH: APIRoute = async ({ params, request }) => {
     title: string;
     summary: string;
     descriptionMd: string;
+    eventType: EventRecord["event_type"];
+    chapterCode: string | null;
     locationText: string;
     isVirtual: boolean;
     startsAt: string;
     endsAt: string | null;
+    timezone: string;
     registrationMode: EventRecord["registration_mode"];
+    externalUrl: string | null;
     capacity: number | null;
     published: boolean;
   }>;
@@ -74,28 +78,56 @@ export const PATCH: APIRoute = async ({ params, request }) => {
         : event.starts_at
       : event.starts_at;
 
+  const nextEndsAt =
+    body.endsAt === null || body.endsAt === ""
+      ? null
+      : body.endsAt !== undefined && !Number.isNaN(new Date(body.endsAt).getTime())
+        ? new Date(body.endsAt).toISOString()
+        : event.ends_at;
+
+  const validTypes = new Set(["flagship", "workshop", "outreach", "webinar", "fieldtrip"]);
+  const nextEventType =
+    body.eventType && validTypes.has(body.eventType) ? body.eventType : event.event_type;
+
+  const nextChapterCode =
+    user.role === "core_admin" && body.chapterCode !== undefined
+      ? body.chapterCode && /^[a-z]{2}$/i.test(body.chapterCode.trim())
+        ? body.chapterCode.trim().toLowerCase()
+        : null
+      : event.chapter_code;
+
   await env.DB.prepare(
     `UPDATE events
      SET title = ?1,
          summary = ?2,
          description_md = ?3,
-         location_text = ?4,
-         is_virtual = ?5,
-         starts_at = ?6,
-         registration_mode = ?7,
-         capacity = ?8,
-         published = ?9,
+         event_type = ?4,
+         chapter_code = ?5,
+         location_text = ?6,
+         is_virtual = ?7,
+         starts_at = ?8,
+         ends_at = ?9,
+         timezone = ?10,
+         registration_mode = ?11,
+         external_url = ?12,
+         capacity = ?13,
+         published = ?14,
          updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-     WHERE id = ?10`,
+     WHERE id = ?15`,
   )
     .bind(
       nextTitle,
       body.summary !== undefined ? body.summary.trim().slice(0, 400) : event.summary,
       body.descriptionMd !== undefined ? body.descriptionMd.trim().slice(0, 10000) : event.description_md,
+      nextEventType,
+      nextChapterCode,
       body.locationText !== undefined ? body.locationText.trim().slice(0, 200) : event.location_text,
       body.isVirtual !== undefined ? (body.isVirtual ? 1 : 0) : event.is_virtual,
       nextStartsAt,
+      nextEndsAt,
+      body.timezone !== undefined ? body.timezone.trim().slice(0, 64) || "UTC" : event.timezone,
       body.registrationMode !== undefined ? body.registrationMode : event.registration_mode,
+      body.externalUrl !== undefined ? (body.externalUrl ? body.externalUrl.trim().slice(0, 500) : null) : event.external_url,
       body.capacity !== undefined ? body.capacity : event.capacity,
       body.published !== undefined ? (body.published ? 1 : 0) : event.published,
       event.id,

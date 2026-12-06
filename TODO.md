@@ -36,11 +36,11 @@
 ---
 
 ## Milestone 2 — Event Scheduling, Calendar Management, Registration & Email Operations
-- [ ] Add full **Edit Event** modal/form in [DashboardApp.tsx](src/components/DashboardApp.tsx) (edit title, markdown description, schedule, timezone, location, capacity, registration mode).
-- [ ] Build **Calendar Management** views: interactive monthly/weekly calendar UI in `/dashboard` and `/events`, timezone display switcher, and a live `.ics` calendar subscription feed (`GET /api/public/events.ics`) plus per-event `.ics` downloads (`GET /api/events/[slug]/ics`).
-- [ ] Add coordinator **Registration Triage API & UI** (`PATCH /api/events/[slug]/registrations/[id]`): approve/reject `approval`-mode signups, promote `waitlisted` -> `confirmed`, mark `checked_in`, and resend confirmation pass emails.
-- [ ] Add **Event Broadcast / Reminder Emailer** (`POST /api/events/[slug]/broadcast`) forced through `mode="broadcast"` (`brevo` -> `resend`) to protect `igymyouth@gmail.com` from bulk-send limits.
-- [ ] Add event status & cache-invalidation notes/tags so updates surface quickly on `/events` and `/api/public/events`.
+- [x] Added full **Edit Event** mode in [DashboardApp.tsx](src/components/DashboardApp.tsx) and [manage.ts](src/pages/api/events/%5Bslug%5D/manage.ts) (title, type, chapter, markdown description, start/end, timezone, location, virtual toggle, capacity, registration mode).
+- [x] Built **Calendar Management** UI ([EventCalendar.tsx](src/components/EventCalendar.tsx)) with timezone switcher in `/events` and `/dashboard`, live `.ics` subscription feed (`GET /api/public/events.ics`), and per-event `.ics` downloads (`GET /api/events/[slug]/ics`).
+- [x] Added coordinator **Registration Triage API & UI** ([registrations/[id].ts](src/pages/api/events/%5Bslug%5D/registrations/%5Bid%5D.ts)): confirm, check in, waitlist, cancel with atomic seat count sync, and resend pass emails.
+- [x] Added **Event Broadcast / Reminder Emailer** ([broadcast.ts](src/pages/api/events/%5Bslug%5D/broadcast.ts)) forced through `mode="broadcast"` (`brevo` -> `resend`) to protect `igymyouth@gmail.com` from bulk limits.
+- [ ] Add optional weekly calendar view & Cloudflare cache purge hook when events are published/edited (currently uses 30s/60s `s-maxage` SWR edge caching).
 
 ---
 

@@ -1,0 +1,160 @@
+import type { APIRoute } from "astro";
+import { getRuntimeEnv } from "../../../../../lib/cf-env";
+import { getSessionUser } from "../../../../../lib/session";
+import { canManageEvent } from "../../../../../lib/rbac";
+import { createTicketToken } from "../../../../../lib/tickets";
+import { sendEmail } from "../../../../../lib/email";
+import { escapeHtml, formatEventDateRange } from "../../../../../lib/validation";
+import { writeAuditLog } from "../../../../../lib/audit";
+import type { EventRecord, RegistrationRecord } from "../../../../../lib/types";
+
+export const prerender = false;
+
+const VALID_STATUSES = new Set<RegistrationRecord["status"]>([
+  "confirmed",
+  "waitlisted",
+  "pending",
+  "cancelled",
+  "checked_in",
+]);
+
+function occupiesSeat(status: RegistrationRecord["status"]): boolean {
+  return status === "confirmed" || status === "checked_in";
+}
+
+export const PATCH: APIRoute = async ({ params, request, url }) => {
+  const env = await getRuntimeEnv();
+  const user = await getSessionUser(request, env);
+  if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+
+  const slug = params.slug?.trim() || "";
+  const regId = params.id?.trim() || "";
+
+  const event = await env.DB.prepare("SELECT * FROM events WHERE slug = ?1")
+    .bind(slug)
+    .first<EventRecord>();
+  if (!event) return Response.json({ error: "Event not found." }, { status: 404 });
+
+  if (!canManageEvent(user, event.chapter_code)) {
+    return Response.json({ error: "Forbidden." }, { status: 403 });
+  }
+
+  const reg = await env.DB.prepare("SELECT * FROM registrations WHERE id = ?1 AND event_id = ?2")
+    .bind(regId, event.id)
+    .first<RegistrationRecord>();
+  if (!reg) return Response.json({ error: "Registration not found." }, { status: 404 });
+
+  const body = (await request.json().catch(() => ({}))) as {
+    status?: RegistrationRecord["status"];
+    resendPass?: boolean;
+  };
+
+  let nextStatus = reg.status;
+  if (body.status && VALID_STATUSES.has(body.status) && body.status !== reg.status) {
+    const wasSeated = occupiesSeat(reg.status);
+    const willBeSeated = occupiesSeat(body.status);
+
+    if (!wasSeated && willBeSeated) {
+      const inc = await env.DB.prepare(
+        `UPDATE events
+         SET registered_count = registered_count + 1,
+             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+         WHERE id = ?1`,
+      )
+        .bind(event.id)
+        .run();
+      if ((inc.meta?.changes ?? 0) === 0) {
+        return Response.json({ error: "Unable to update event seat count." }, { status: 500 });
+      }
+    } else if (wasSeated && !willBeSeated) {
+      await env.DB.prepare(
+        `UPDATE events
+         SET registered_count = MAX(0, registered_count - 1),
+             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+         WHERE id = ?1`,
+      )
+        .bind(event.id)
+        .run();
+    }
+
+    await env.DB.prepare(
+      `UPDATE registrations
+       SET status = ?1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+       WHERE id = ?2`,
+    )
+      .bind(body.status, reg.id)
+      .run();
+    nextStatus = body.status;
+
+    await writeAuditLog(env, {
+      actorId: user.id,
+      actorEmail: user.email,
+      action: "registration.status_updated",
+      targetType: "registration",
+      targetId: reg.id,
+      metadata: { eventSlug: event.slug, from: reg.status, to: nextStatus },
+    });
+  }
+
+  let emailResult: { ok: boolean; provider: string | null } | null = null;
+  if (body.resendPass || (nextStatus === "confirmed" && reg.status !== "confirmed")) {
+    let passUrl = `${url.origin}/events/${encodeURIComponent(event.slug)}`;
+    if (env.TICKET_SIGNING_SECRET && env.TICKET_SIGNING_SECRET.length >= 16) {
+      const token = await createTicketToken(
+        { regId: reg.id, eventId: event.id, ticketCode: reg.ticket_code },
+        env.TICKET_SIGNING_SECRET,
+      );
+      passUrl = `${url.origin}/events/${encodeURIComponent(event.slug)}/pass?t=${encodeURIComponent(token)}`;
+    }
+    const when = formatEventDateRange(event.starts_at, event.ends_at, event.timezone);
+    const sendRes = await sendEmail(
+      env,
+      {
+        to: reg.email,
+        toName: reg.full_name,
+        subject: `[I-GYM GeoHive] Registration Update (${nextStatus}): ${event.title}`,
+        text: [
+          `Hi ${reg.full_name},`,
+          "",
+          `Your registration status for "${event.title}" is now: ${nextStatus.toUpperCase()}.`,
+          `When: ${when}`,
+          `Where: ${event.location_text}`,
+          `Ticket Code: ${reg.ticket_code}`,
+          `Event Pass: ${passUrl}`,
+        ].join("\n"),
+        html: `
+          <div style="font-family: Figtree, Arial, sans-serif; color: #2B1D12; max-width: 560px; margin: 0 auto; padding: 24px; background: #FFFBF3; border: 1px solid #D8BE9C;">
+            <p style="font-family: monospace; font-size: 12px; letter-spacing: 0.1em; color: #B04E17; text-transform: uppercase;">I-GYM GeoHive · Registration Update</p>
+            <h2 style="margin: 8px 0 12px;">${escapeHtml(event.title)}</h2>
+            <p>Hi ${escapeHtml(reg.full_name)},</p>
+            <p>Your registration status is now: <strong>${escapeHtml(nextStatus.toUpperCase())}</strong>.</p>
+            <p><strong>When:</strong> ${escapeHtml(when)}<br/>
+               <strong>Where:</strong> ${escapeHtml(event.location_text)}<br/>
+               <strong>Ticket Code:</strong> <code>${escapeHtml(reg.ticket_code)}</code></p>
+            <p style="margin: 18px 0;">
+              <a href="${escapeHtml(passUrl)}" style="display: inline-block; padding: 10px 18px; background: #B04E17; color: #fff; text-decoration: none; font-weight: 600;">Open Event Pass</a>
+            </p>
+          </div>
+        `,
+      },
+      "transactional",
+    );
+
+    emailResult = { ok: sendRes.ok, provider: sendRes.provider };
+    await env.DB.prepare(
+      `UPDATE registrations
+       SET email_delivery_status = ?1,
+           email_provider_used = ?2,
+           updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+       WHERE id = ?3`,
+    )
+      .bind(sendRes.ok ? "sent" : "failed", sendRes.provider, reg.id)
+      .run();
+  }
+
+  const updated = await env.DB.prepare("SELECT * FROM registrations WHERE id = ?1")
+    .bind(reg.id)
+    .first<RegistrationRecord>();
+
+  return Response.json({ registration: updated, emailResult });
+};
