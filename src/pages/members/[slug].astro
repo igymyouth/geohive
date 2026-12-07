@@ -3,7 +3,7 @@ import Layout from "../../layouts/Layout.astro";
 import { getRuntimeEnv } from "../../lib/cf-env";
 import { getSessionUser } from "../../lib/session";
 import { formatSimpleMarkdown, normalizeSlug } from "../../lib/validation";
-import { parseMemberLinksSafe } from "../../lib/members";
+import { chapterFlagUrl, parseMemberLinksSafe } from "../../lib/members";
 
 export const prerender = false;
 
@@ -48,6 +48,7 @@ if (!member) {
 }
 
 const links = member ? parseMemberLinksSafe(member.links_json) : {};
+const flagImg = member ? chapterFlagUrl(member.chapter_code) : "";
 const initials = member
   ? member.full_name
       .trim()
@@ -99,9 +100,14 @@ const bodyHtml = member
             </div>
           )}
           <div>
-            <span class="eyebrow">
-              {member.flag ? `${member.flag} ` : ""}{member.chapter_name} ({member.chapter_code.toUpperCase()})
-              {member.is_lead === 1 ? " · Chapter Lead" : ""}
+            <span class="eyebrow" style="display: inline-flex; align-items: center; gap: 0.45rem;">
+              {flagImg && (
+                <img src={flagImg} alt="" width="20" height="15" loading="lazy" class="chapter-flag-img" />
+              )}
+              <span>
+                {member.chapter_name} ({member.chapter_code.toUpperCase()})
+                {member.is_lead === 1 ? " · Chapter Lead" : ""}
+              </span>
             </span>
             <h1 style="margin-bottom: 0.3rem;">{member.full_name}</h1>
             <p style="margin: 0;">

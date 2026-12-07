@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import NormalPagesCmsPanel from "./NormalPagesCmsPanel";
-import { escapeCsvCell } from "../lib/members";
+import { chapterFlagUrl, escapeCsvCell } from "../lib/members";
 import type {
   ChapterMemberRecord,
   ChapterRecord,
@@ -548,8 +548,7 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
                   <option value="">All Chapters ({allMembers.length})</option>
                   {chapters.map((c) => (
                     <option key={c.code} value={c.code}>
-                      {c.flag ? `${c.flag} ` : ""}
-                      {c.name} ({c.code.toUpperCase()}) — {c.member_count}
+                      {c.code.toUpperCase()} · {c.name} — {c.member_count}
                     </option>
                   ))}
                 </select>
@@ -891,32 +890,44 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
                   </tr>
                 </thead>
                 <tbody>
-                  {chapters.map((c) => (
-                    <tr key={c.code}>
-                      <td>
-                        <strong>
-                          {c.flag ? `${c.flag} ` : ""}
-                          {c.name}
-                        </strong>{" "}
-                        <span className="mono tag">{c.code.toUpperCase()}</span>
-                        {c.lat !== null && c.lng !== null && (
-                          <div className="mono" style={{ fontSize: "0.72rem", color: "var(--ink-soft)" }}>
-                            {c.lat.toFixed(2)}, {c.lng.toFixed(2)}
+                  {chapters.map((c) => {
+                    const flagImg = chapterFlagUrl(c.code);
+                    return (
+                      <tr key={c.code}>
+                        <td>
+                          <div style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem", flexWrap: "wrap" }}>
+                            {flagImg && (
+                              <img
+                                src={flagImg}
+                                alt=""
+                                width={22}
+                                height={16}
+                                loading="lazy"
+                                className="chapter-flag-img"
+                              />
+                            )}
+                            <strong>{c.name}</strong>{" "}
+                            <span className="mono tag">{c.code.toUpperCase()}</span>
                           </div>
-                        )}
-                      </td>
-                      <td className="mono">{c.member_count}</td>
-                      <td>
-                        <button
-                          type="button"
-                          onClick={() => setSelectedCode(c.code)}
-                          className={`btn btn-sm ${selectedCode === c.code ? "btn-primary" : "btn-ghost"}`}
-                        >
-                          Custom HTML
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                          {c.lat !== null && c.lng !== null && (
+                            <div className="mono" style={{ fontSize: "0.72rem", color: "var(--ink-soft)" }}>
+                              {c.lat.toFixed(2)}, {c.lng.toFixed(2)}
+                            </div>
+                          )}
+                        </td>
+                        <td className="mono">{c.member_count}</td>
+                        <td>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedCode(c.code)}
+                            className={`btn btn-sm ${selectedCode === c.code ? "btn-primary" : "btn-ghost"}`}
+                          >
+                            Custom HTML
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -934,8 +945,8 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
                     <input id="ch-name" required value={chName} onChange={(e) => setChName(e.target.value)} placeholder="India" />
                   </div>
                   <div className="field">
-                    <label htmlFor="ch-flag">Flag Emoji</label>
-                    <input id="ch-flag" value={chFlag} onChange={(e) => setChFlag(e.target.value)} placeholder="🇮🇳" />
+                    <label htmlFor="ch-flag">Flag Override (optional)</label>
+                    <input id="ch-flag" value={chFlag} onChange={(e) => setChFlag(e.target.value)} placeholder="SVG auto-resolved by ISO-2" />
                   </div>
                 </div>
                 <div className="grid-2">

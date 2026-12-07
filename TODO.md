@@ -111,7 +111,7 @@
 ---
 
 ## Milestone 6 — Hardening, End-to-End Tests & WASM Preview Stack
-- [x] Added Astro security middleware ([src/middleware.ts](src/middleware.ts)) + static [public/_headers](public/_headers) with strict CSP (`challenges.cloudflare.com`, `apis.google.com`, `igym-geohive.firebaseapp.com`, `fonts.googleapis.com`), `X-Content-Type-Options: nosniff`, `Referrer-Policy`, and `X-Frame-Options: SAMEORIGIN`.
+- [x] Added Astro security middleware ([src/middleware.ts](src/middleware.ts)) + static [public/_headers](public/_headers) with strict CSP (`challenges.cloudflare.com`, `apis.google.com`, `igym-geohive.firebaseapp.com`, `fonts.googleapis.com`, `cdn.jsdelivr.net` for 4:3 SVG flags replacing broken Windows Chromium flag emojis via [members.ts](src/lib/members.ts) & [global.css](src/styles/global.css)), `X-Content-Type-Options: nosniff`, `Referrer-Policy`, and `X-Frame-Options: SAMEORIGIN`.
 - [x] Added Wrangler/Workerd + local D1 HTTP integration tests ([tests/integration.test.mjs](tests/integration.test.mjs)) verifying `/api/health`, security headers/CSP, JSON & ICS feeds, atomic capacity + duplicate rejection + waitlist overflow + pass cancellation, and `401`/`302` auth enforcement.
 - [x] Expanded Workerd + local D1 integration tests ([tests/integration.test.mjs](tests/integration.test.mjs)) to cover authenticated `403` coordinator role boundaries, `400` config schema validation, `409` optimistic lock conflicts, and TLM quiz auto-grading.
 - [x] Added Astro/Vite CI artifact caching & doc `paths-ignore` in [ci-deploy.yml](.github/workflows/ci-deploy.yml) and [docs/igymweb-geohive-deploy.yml](docs/igymweb-geohive-deploy.yml) so image/Vite caches persist across CI runs.

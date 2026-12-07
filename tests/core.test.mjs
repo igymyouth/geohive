@@ -668,8 +668,13 @@ describe("GeoHive Core Libraries", () => {
     assert.ok(rendered.html.includes("https://geohive.i-gymyouth.org/privacy"));
   });
 
-  it("escapes CSV cells cleanly and maintains whitespace around inline tags across UI files", () => {
+  it("escapes CSV cells cleanly and prevents raw regional-indicator flag emoji & inline tag spacing issues", () => {
     assert.equal(membersLib.escapeCsvCell('a,"b"'), '"a,""b"""');
+    assert.equal(
+      membersLib.chapterFlagUrl("IN"),
+      "https://cdn.jsdelivr.net/gh/lipis/flag-icons@7.2.3/flags/4x3/in.svg",
+    );
+    assert.equal(membersLib.chapterFlagUrl("invalid"), "");
 
     const srcDir = path.join(ROOT, "src");
     const walk = (d) =>
@@ -686,6 +691,12 @@ describe("GeoHive Core Libraries", () => {
         const next = lines[i + 1] || "";
         const trimmedEnd = line.trimEnd();
         const nextTrim = next.trimStart();
+        if (/[\u{1F1E6}-\u{1F1FF}]/u.test(line) || /\.(flag)\b/.test(line.replace(/chapter\.flag/g, "")) && !/import|SELECT|placeholder/.test(line)) {
+          issues.push(`${rel}:${i + 1} raw regional-indicator flag emoji renders as letters on Windows Chromium`);
+        }
+        if (/\b(?:c|ch|member|profile)\.flag\b/.test(line) && !/SELECT/.test(line)) {
+          issues.push(`${rel}:${i + 1} renders raw .flag text instead of chapterFlagUrl SVG`);
+        }
         if (/[A-Za-z0-9.,;:!?)]<(a|strong|em|code|span|b|i)\b/.test(line)) {
           issues.push(`${rel}:${i + 1} missing space before inline tag`);
         }

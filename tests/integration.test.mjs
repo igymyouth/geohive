@@ -631,6 +631,10 @@ describe("GeoHive Built Worker + D1 Integration", () => {
 
     const homeRes = await worker.fetch("http://geohive.local/");
     assert.equal(homeRes.status, 200);
+    assert.ok(
+      (homeRes.headers.get("content-security-policy") || "").includes("https://cdn.jsdelivr.net"),
+      "Expected CSP img-src to allow jsdelivr flag SVGs",
+    );
     const homeHtml = await homeRes.text();
     assert.ok(homeHtml.includes('builds for <a href="https://i-gymyouth.org"'), "Expected space before i-gymyouth.org link");
     assert.doesNotMatch(homeHtml, /\w<a\b/);

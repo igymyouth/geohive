@@ -37,9 +37,9 @@
   --err:         #A12B1E;
   --err-pale:    #FBE4E1;
 
-  --font-display: "Fraunces", "Georgia", serif;
-  --font-body: "Figtree", "Helvetica Neue", Arial, sans-serif;
-  --font-mono: "IBM Plex Mono", "Courier New", monospace;
+  --font-display: "Fraunces", "Georgia", serif, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
+  --font-body: "Figtree", "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
+  --font-mono: "IBM Plex Mono", "Courier New", monospace, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
 
   --step--1: clamp(0.83rem, 0.8rem + 0.15vw, 0.9rem);
   --step-0:  clamp(1rem, 0.96rem + 0.2vw, 1.0625rem);
@@ -321,3 +321,14 @@ section { position: relative; }
 }
 .data-table tr:last-child td { border-bottom: 0; }
 .mono { font-family: var(--font-mono); }
+
+.chapter-flag-img {
+  width: 22px;
+  height: 16px;
+  object-fit: cover;
+  border-radius: 2px;
+  border: 1px solid var(--line);
+  flex-shrink: 0;
+  display: inline-block;
+  vertical-align: middle;
+}

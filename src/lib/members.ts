@@ -177,3 +177,9 @@ export function escapeCsvCell(value: unknown): string {
   }
   return str;
 }
+
+export function chapterFlagUrl(code?: string | null): string {
+  const clean = (code || "").trim().toLowerCase();
+  if (!/^[a-z]{2}$/.test(clean)) return "";
+  return `https://cdn.jsdelivr.net/gh/lipis/flag-icons@7.2.3/flags/4x3/${clean}.svg`;
+}
