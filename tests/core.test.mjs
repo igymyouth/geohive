@@ -55,10 +55,11 @@ describe("GeoHive Core Libraries", () => {
   let membersLib;
   let financeLib;
   let eventsEmailLib;
+  let chaptersCustomLib;
 
   before(async () => {
     fs.mkdirSync(TMP_TEST_OUT, { recursive: true });
-    [rbac, tickets, emailLib, validation, firestore, firebaseJwt, icsLib, tlmLib, githubLib, b2Lib, membersLib, financeLib, eventsEmailLib] = await Promise.all([
+    [rbac, tickets, emailLib, validation, firestore, firebaseJwt, icsLib, tlmLib, githubLib, b2Lib, membersLib, financeLib, eventsEmailLib, chaptersCustomLib] = await Promise.all([
       loadTsModule("src/lib/rbac.ts"),
       loadTsModule("src/lib/tickets.ts"),
       loadTsModule("src/lib/email.ts"),
@@ -72,6 +73,7 @@ describe("GeoHive Core Libraries", () => {
       loadTsModule("src/lib/members.ts"),
       loadTsModule("src/lib/finance.ts"),
       loadTsModule("src/lib/events-email.ts"),
+      loadTsModule("src/lib/chapters-custom.ts"),
     ]);
   });
 
@@ -666,5 +668,64 @@ describe("GeoHive Core Libraries", () => {
     assert.ok(rendered.text.includes("International Geoscience Youth Movement (I-GYM)"));
     assert.ok(rendered.html.includes("https://geohive.i-gymyouth.org/events/earth-summit/pass?t=signed.token"));
     assert.ok(rendered.html.includes("https://geohive.i-gymyouth.org/privacy"));
+  });
+
+  it("validates structured chapter showcases and maintains whitespace around inline tags", () => {
+    const validShowcase = chaptersCustomLib.validateAndSerializeChapterCustom({
+      eyebrow: "Chapter showcase",
+      title: "Geological Sites of Canada",
+      description: "Atlas across provinces",
+      embedUrl: "/ca/geological-sites-of-canada.html",
+      links: [{ label: "Open full-screen", href: "/ca/geological-sites-of-canada.html", primary: true, external: true }],
+    });
+    assert.equal(validShowcase.ok, true);
+    const parsed = chaptersCustomLib.parseChapterCustomContent(validShowcase.json);
+    assert.equal(parsed?.title, "Geological Sites of Canada");
+    assert.equal(parsed?.links.length, 1);
+
+    const badShowcase = chaptersCustomLib.validateAndSerializeChapterCustom({
+      title: "Bad",
+      embedUrl: "javascript:alert(1)",
+    });
+    assert.equal(badShowcase.ok, false);
+    assert.equal(chaptersCustomLib.escapeCsvCell('a,"b"'), '"a,""b"""');
+
+    const srcDir = path.join(ROOT, "src");
+    const walk = (d) =>
+      fs.readdirSync(d, { withFileTypes: true }).flatMap((e) =>
+        e.isDirectory() ? walk(path.join(d, e.name)) : path.join(d, e.name),
+      );
+    const uiFiles = walk(srcDir).filter((f) => /\.(astro|tsx)$/.test(f));
+    const issues = [];
+    for (const file of uiFiles) {
+      const rel = path.relative(ROOT, file).replace(/\\/g, "/");
+      const lines = fs.readFileSync(file, "utf8").split(/\r?\n/);
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        const next = lines[i + 1] || "";
+        const trimmedEnd = line.trimEnd();
+        const nextTrim = next.trimStart();
+        if (/[A-Za-z0-9.,;:!?)]<(a|strong|em|code|span|b|i)\b/.test(line)) {
+          issues.push(`${rel}:${i + 1} missing space before inline tag`);
+        }
+        if (
+          /[A-Za-z0-9,:;)]$/.test(trimmedEnd) &&
+          !trimmedEnd.endsWith("}") &&
+          /^<(a|strong|em|code|span|b|i)\b/.test(nextTrim) &&
+          !line.includes("`") &&
+          !line.trimStart().startsWith("//") &&
+          !(rel === "src/components/Nav.astro" && nextTrim.includes('class="brand-sub"'))
+        ) {
+          issues.push(`${rel}:${i + 1} newline before inline tag without {" "}`);
+        }
+        if (/<\/(a|strong|em|code|span|b|i)>[A-Za-z0-9(]/.test(line)) {
+          issues.push(`${rel}:${i + 1} missing space after inline closing tag`);
+        }
+        if (/<\/(a|strong|em|code|span|b|i)>$/.test(trimmedEnd) && /^[A-Za-z0-9(]/.test(nextTrim)) {
+          issues.push(`${rel}:${i + 1} newline after inline closing tag`);
+        }
+      }
+    }
+    assert.deepEqual(issues, []);
   });
 });

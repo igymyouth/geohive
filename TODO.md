@@ -50,9 +50,9 @@
 ---
 
 ## Milestone 3 — Applications Monitor, Members List & CMS Work (Pre-Cutover)
-- [x] **Members List Management (Public Directory vs. RBAC Roster):**
-  - [x] Added D1 migration [0003_cms_chapters.sql](migrations/0003_cms_chapters.sql) (`chapters`, `chapter_members`, `outreach_items`, `past_events`, `application_triage`).
-  - [x] Built **Chapters & Members List** APIs ([chapters/index.ts](src/pages/api/chapters/index.ts), [members.ts](src/pages/api/chapters/%5Bcode%5D/members.ts), [public/chapters.ts](src/pages/api/public/chapters.ts)), one-time Firestore `Chapters` importer, and [ChaptersPanel.tsx](src/components/ChaptersPanel.tsx).
+- [x] **Members List Management (Spreadsheet Analog vs. RBAC Roster):**
+  - [x] Added D1 migrations [0003_cms_chapters.sql](migrations/0003_cms_chapters.sql) & [0009_chapter_custom_json.sql](migrations/0009_chapter_custom_json.sql) (`chapters`, `chapter_members`, `custom_json` with seeded Canada Geo Atlas showcase, `outreach_items`, `past_events`, `application_triage`).
+  - [x] Built **Global Member Sheet (`GET /api/chapters?include=members`, `/api/chapters/all/members`)** & structured showcase APIs ([chapters/index.ts](src/pages/api/chapters/index.ts), [chapters-custom.ts](src/lib/chapters-custom.ts), [members.ts](src/pages/api/chapters/%5Bcode%5D/members.ts), [public/chapters.ts](src/pages/api/public/chapters.ts)), Firestore `Chapters` importer, inline spreadsheet editor + CSV export/paste in [ChaptersPanel.tsx](src/components/ChaptersPanel.tsx) (**Members Sheet & CMS** tab), and [ChapterShowcaseEditor.tsx](src/components/ChapterShowcaseEditor.tsx) for interactive chapter maps/links (including Canada's `Geological Sites of Canada`).
 - [x] **Applications Monitor:**
   - [x] Built **Applications Explorer** ([ApplicationsBridgePanel.tsx](src/components/ApplicationsBridgePanel.tsx) + [triage.ts](src/pages/api/igymweb/triage.ts)): filterable Firestore `Applications` list, D1-backed triage status & notes, CSV export, and 1-click **"Approve + Add"** to public chapter members.
   - [x] Added **Applications Digest Check** endpoint ([notify-new.ts](src/pages/api/igymweb/notify-new.ts)) and scheduled workflow ([applications-digest.yml](.github/workflows/applications-digest.yml)) with `GEOHIVE_CRON_TOKEN` secret configured.

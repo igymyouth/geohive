@@ -111,6 +111,23 @@ export interface DeployJobRecord {
   updated_at: string;
 }
 
+export interface ChapterCustomLink {
+  label: string;
+  href: string;
+  primary?: boolean;
+  external?: boolean;
+  download?: string;
+}
+
+export interface ChapterCustomContent {
+  eyebrow: string;
+  title: string;
+  description: string;
+  embedUrl: string;
+  embedTitle: string;
+  links: ChapterCustomLink[];
+}
+
 export interface ChapterRecord {
   code: string;
   name: string;
@@ -118,6 +135,7 @@ export interface ChapterRecord {
   lat: number | null;
   lng: number | null;
   custom_html: string;
+  custom_json?: string;
   published: number;
   updated_by: string | null;
   created_at: string;

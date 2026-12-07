@@ -44,7 +44,7 @@ export default function DashboardApp({ initialUser }: Props) {
 
   const visibleTabs: Array<[TabKey, string]> = [
     ...(caps.events && canManageAnyEvent ? ([["events", "Events & Registration"]] as Array<[TabKey, string]>) : []),
-    ...(caps.cms && canManageAnyEvent ? ([["chapters", "Chapters & CMS"]] as Array<[TabKey, string]>) : []),
+    ...(caps.cms && canManageAnyEvent ? ([["chapters", "Members Sheet & CMS"]] as Array<[TabKey, string]>) : []),
     ...(caps.tlm && canManageAnyEvent ? ([["tlm", "TLM / LMS"]] as Array<[TabKey, string]>) : []),
     ...(caps.media && canManageAnyEvent ? ([["media", "Media & B2"]] as Array<[TabKey, string]>) : []),
     ...(caps.expenses ? ([["expenses", "Expenses & Budgets"]] as Array<[TabKey, string]>) : []),
@@ -97,7 +97,7 @@ export default function DashboardApp({ initialUser }: Props) {
   const [jobs, setJobs] = useState<DeployJobRecord[]>([]);
   const [publishState, setPublishState] = useState<{ status: string; dirty: number; active_job_id: string | null } | null>(null);
   const [deploySummary, setDeploySummary] = useState("Sync GeoHive event/chapter updates to igymweb");
-  const [deployWorkflow, setDeployWorkflow] = useState("sheet-sync-deploy.yml");
+  const [deployWorkflow, setDeployWorkflow] = useState("geohive-deploy.yml");
 
   // Users state
   const [users, setUsers] = useState<Omit<DbUser, "firebase_uid" | "auth_providers">[]>([]);

@@ -6,24 +6,48 @@ import { canManageEvent, isCoreAdmin } from "../../../lib/rbac";
 import { normalizeChapterCode } from "../../../lib/validation";
 import { verifyRunnerSecret } from "../../../lib/github";
 import { syncChaptersFromFirestore } from "../../../lib/chapters-sync";
+import { validateAndSerializeChapterCustom } from "../../../lib/chapters-custom";
 import { writeAuditLog } from "../../../lib/audit";
-import type { ChapterRecord } from "../../../lib/types";
+import type { ChapterMemberRecord, ChapterRecord } from "../../../lib/types";
 
 export const prerender = false;
 
-export const GET: APIRoute = async ({ request }) => {
+function parseLatLng(raw: unknown, min: number, max: number, label: string): { ok: true; val: number | null } | { ok: false; error: string } {
+  if (raw === undefined || raw === null || raw === "") return { ok: true, val: null };
+  const num = typeof raw === "number" ? raw : Number(raw);
+  if (!Number.isFinite(num) || num < min || num > max) {
+    return { ok: false, error: `${label} must be between ${min} and ${max}.` };
+  }
+  return { ok: true, val: num };
+}
+
+export const GET: APIRoute = async ({ request, url }) => {
   const env = await getRuntimeEnv();
-  const user = await getSessionUser(request, env);
-  if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const gate = await requireFeatureAccess(env, request, "cms");
+  if (!gate.ok) return gate.response;
 
-  const res = await env.DB.prepare(
-    `SELECT c.*,
-       (SELECT COUNT(*) FROM chapter_members m WHERE m.chapter_code = c.code) AS member_count
-     FROM chapters c
-     ORDER BY c.name ASC`,
-  ).all<ChapterRecord & { member_count: number }>();
+  const includeMembers = url.searchParams.get("include") === "members";
+  const [res, membersRes] = await Promise.all([
+    env.DB.prepare(
+      `SELECT c.*,
+         (SELECT COUNT(*) FROM chapter_members m WHERE m.chapter_code = c.code) AS member_count
+       FROM chapters c
+       ORDER BY c.name ASC`,
+    ).all<ChapterRecord & { member_count: number }>(),
+    includeMembers
+      ? env.DB.prepare(
+          "SELECT * FROM chapter_members ORDER BY chapter_code ASC, is_lead DESC, sort_order ASC, full_name ASC",
+        ).all<ChapterMemberRecord>()
+      : Promise.resolve({ results: [] as ChapterMemberRecord[] }),
+  ]);
 
-  return Response.json({ chapters: res.results ?? [] }, { headers: { "cache-control": "no-store" } });
+  return Response.json(
+    {
+      chapters: res.results ?? [],
+      ...(includeMembers ? { members: membersRes.results ?? [] } : {}),
+    },
+    { headers: { "cache-control": "no-store" } },
+  );
 };
 
 export const POST: APIRoute = async ({ request, url }) => {
@@ -82,9 +106,10 @@ export const POST: APIRoute = async ({ request, url }) => {
     code?: string;
     name?: string;
     flag?: string;
-    lat?: number | null;
-    lng?: number | null;
+    lat?: number | string | null;
+    lng?: number | string | null;
     customHtml?: string;
+    customJson?: unknown;
     published?: boolean;
   };
 
@@ -94,16 +119,23 @@ export const POST: APIRoute = async ({ request, url }) => {
   if (name.length < 2 || name.length > 100) {
     return Response.json({ error: "Chapter name must be 2–100 characters." }, { status: 400 });
   }
+  const latRes = parseLatLng(body.lat, -90, 90, "Latitude");
+  if (!latRes.ok) return Response.json({ error: latRes.error }, { status: 400 });
+  const lngRes = parseLatLng(body.lng, -180, 180, "Longitude");
+  if (!lngRes.ok) return Response.json({ error: lngRes.error }, { status: 400 });
+  const customCheck = validateAndSerializeChapterCustom(body.customJson);
+  if (!customCheck.ok) return Response.json({ error: customCheck.error }, { status: 400 });
 
   await env.DB.prepare(
-    `INSERT INTO chapters (code, name, flag, lat, lng, custom_html, published, updated_by)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+    `INSERT INTO chapters (code, name, flag, lat, lng, custom_html, custom_json, published, updated_by)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
      ON CONFLICT(code) DO UPDATE SET
        name = excluded.name,
        flag = excluded.flag,
-       lat = excluded.lat,
-       lng = excluded.lng,
-       custom_html = excluded.custom_html,
+       lat = COALESCE(excluded.lat, chapters.lat),
+       lng = COALESCE(excluded.lng, chapters.lng),
+       custom_html = CASE WHEN ?6 != '' THEN excluded.custom_html ELSE chapters.custom_html END,
+       custom_json = CASE WHEN ?7 != '{}' THEN excluded.custom_json ELSE chapters.custom_json END,
        published = excluded.published,
        updated_by = excluded.updated_by,
        updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
@@ -112,9 +144,10 @@ export const POST: APIRoute = async ({ request, url }) => {
       code,
       name,
       (body.flag || "").trim(),
-      typeof body.lat === "number" ? body.lat : null,
-      typeof body.lng === "number" ? body.lng : null,
+      latRes.val,
+      lngRes.val,
       (body.customHtml || "").slice(0, 20000),
+      customCheck.json,
       body.published === false ? 0 : 1,
       user.id,
     )
@@ -143,7 +176,10 @@ export const PATCH: APIRoute = async ({ request }) => {
     code?: string;
     name?: string;
     flag?: string;
+    lat?: number | string | null;
+    lng?: number | string | null;
     customHtml?: string;
+    customJson?: unknown;
     published?: boolean;
   };
   const code = normalizeChapterCode(body.code);
@@ -158,25 +194,59 @@ export const PATCH: APIRoute = async ({ request }) => {
     .first<ChapterRecord>();
   if (!existing) return Response.json({ error: "Chapter not found." }, { status: 404 });
 
+  let nextLat = existing.lat;
+  if (body.lat !== undefined) {
+    const latRes = parseLatLng(body.lat, -90, 90, "Latitude");
+    if (!latRes.ok) return Response.json({ error: latRes.error }, { status: 400 });
+    nextLat = latRes.val;
+  }
+  let nextLng = existing.lng;
+  if (body.lng !== undefined) {
+    const lngRes = parseLatLng(body.lng, -180, 180, "Longitude");
+    if (!lngRes.ok) return Response.json({ error: lngRes.error }, { status: 400 });
+    nextLng = lngRes.val;
+  }
+  let nextCustomJson = existing.custom_json || "{}";
+  if (body.customJson !== undefined) {
+    const customCheck = validateAndSerializeChapterCustom(body.customJson);
+    if (!customCheck.ok) return Response.json({ error: customCheck.error }, { status: 400 });
+    nextCustomJson = customCheck.json;
+  }
+
   await env.DB.prepare(
     `UPDATE chapters
      SET name = ?1,
          flag = ?2,
-         custom_html = ?3,
-         published = ?4,
-         updated_by = ?5,
+         lat = ?3,
+         lng = ?4,
+         custom_html = ?5,
+         custom_json = ?6,
+         published = ?7,
+         updated_by = ?8,
          updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-     WHERE code = ?6`,
+     WHERE code = ?9`,
   )
     .bind(
       body.name !== undefined ? body.name.trim() : existing.name,
       body.flag !== undefined ? body.flag.trim() : existing.flag,
+      nextLat,
+      nextLng,
       body.customHtml !== undefined ? body.customHtml.slice(0, 20000) : existing.custom_html,
+      nextCustomJson,
       isCoreAdmin(user) && body.published !== undefined ? (body.published ? 1 : 0) : existing.published,
       user.id,
       code,
     )
     .run();
+
+  await writeAuditLog(env, {
+    actorId: user.id,
+    actorEmail: user.email,
+    action: "chapter.updated",
+    targetType: "chapter",
+    targetId: code,
+    metadata: { hasCustomShowcase: nextCustomJson !== "{}" },
+  });
 
   const updated = await env.DB.prepare("SELECT * FROM chapters WHERE code = ?1").bind(code).first<ChapterRecord>();
   return Response.json({ chapter: updated });

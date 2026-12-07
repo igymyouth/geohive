@@ -1,6 +1,5 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../../lib/cf-env";
-import { getSessionUser } from "../../../../lib/session";
 import { requireFeatureAccess } from "../../../../lib/features-server";
 import { canManageEvent, isCoreAdmin } from "../../../../lib/rbac";
 import { normalizeChapterCode, normalizeSlug } from "../../../../lib/validation";
@@ -18,10 +17,18 @@ export const prerender = false;
 
 export const GET: APIRoute = async ({ params, request }) => {
   const env = await getRuntimeEnv();
-  const user = await getSessionUser(request, env);
-  if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const gate = await requireFeatureAccess(env, request, "cms");
+  if (!gate.ok) return gate.response;
 
-  const code = normalizeChapterCode(params.code);
+  const rawCode = (params.code || "").trim().toLowerCase();
+  if (rawCode === "all") {
+    const res = await env.DB.prepare(
+      "SELECT * FROM chapter_members ORDER BY chapter_code ASC, is_lead DESC, sort_order ASC, full_name ASC",
+    ).all<ChapterMemberRecord>();
+    return Response.json({ members: res.results ?? [] }, { headers: { "cache-control": "no-store" } });
+  }
+
+  const code = normalizeChapterCode(rawCode);
   if (!code) return Response.json({ error: "Invalid chapter code." }, { status: 400 });
 
   const res = await env.DB.prepare(
@@ -175,6 +182,7 @@ export const PATCH: APIRoute = async ({ params, request }) => {
     linksJson?: unknown;
     isLead?: boolean;
     published?: boolean;
+    sortOrder?: number;
   };
   if (!body.id) return Response.json({ error: "Member id is required." }, { status: 400 });
 
@@ -222,9 +230,9 @@ export const PATCH: APIRoute = async ({ params, request }) => {
      SET full_name = ?1, role_title = ?2, bio = ?3, contact = ?4,
          slug = ?5, user_id = ?6, institution = ?7, photo_url = ?8,
          bio_md = ?9, research_interests = ?10, links_json = ?11,
-         is_lead = ?12, published = ?13,
-         updated_by = ?14, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-     WHERE id = ?15`,
+         is_lead = ?12, published = ?13, sort_order = ?14,
+         updated_by = ?15, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+     WHERE id = ?16`,
   )
     .bind(
       body.fullName !== undefined ? body.fullName.trim() : existing.full_name,
@@ -240,6 +248,9 @@ export const PATCH: APIRoute = async ({ params, request }) => {
       nextLinksJson,
       body.isLead !== undefined ? (body.isLead ? 1 : 0) : existing.is_lead,
       body.published !== undefined ? (body.published ? 1 : 0) : existing.published,
+      typeof body.sortOrder === "number" && Number.isFinite(body.sortOrder)
+        ? Math.floor(body.sortOrder)
+        : existing.sort_order,
       user.id,
       existing.id,
     )

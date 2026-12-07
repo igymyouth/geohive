@@ -625,4 +625,69 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     });
     assert.equal(missingConsentRes.status, 400);
   });
+
+  it("serves global member sheet, structured chapter showcase JSON (CA map), and proper home inline link spacing", async () => {
+    const adminCookie = createSignedSessionCookie("usr_admin", "admin@i-gymyouth.org");
+
+    const homeRes = await worker.fetch("http://geohive.local/");
+    assert.equal(homeRes.status, 200);
+    const homeHtml = await homeRes.text();
+    assert.ok(homeHtml.includes('builds for <a href="https://i-gymyouth.org"'), "Expected space before i-gymyouth.org link");
+    assert.doesNotMatch(homeHtml, /\w<a\b/);
+
+    const createCa = await worker.fetch("http://geohive.local/api/chapters", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({
+        code: "ca",
+        name: "Canada",
+        flag: "🇨🇦",
+        lat: 56.1304,
+        lng: -106.3468,
+      }),
+    });
+    assert.equal(createCa.status, 201);
+
+    const saveCaShowcase = await worker.fetch("http://geohive.local/api/chapters", {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({
+        code: "ca",
+        lat: 56.1304,
+        lng: -106.3468,
+        customJson: {
+          eyebrow: "Chapter showcase",
+          title: "Geological Sites of Canada",
+          description: "Interactive atlas across provinces",
+          embedUrl: "/ca/geological-sites-of-canada.html",
+          embedTitle: "Geological Sites of Canada",
+          links: [{ label: "Open full-screen", href: "/ca/geological-sites-of-canada.html", primary: true, external: true }],
+        },
+      }),
+    });
+    assert.equal(saveCaShowcase.status, 200);
+
+    const sheetRes = await worker.fetch("http://geohive.local/api/chapters?include=members", {
+      headers: { cookie: adminCookie },
+    });
+    assert.equal(sheetRes.status, 200);
+    const sheetJson = await sheetRes.json();
+    assert.ok(Array.isArray(sheetJson.members));
+    assert.ok(sheetJson.members.length >= 1);
+
+    const allMembersRes = await worker.fetch("http://geohive.local/api/chapters/all/members", {
+      headers: { cookie: adminCookie },
+    });
+    assert.equal(allMembersRes.status, 200);
+    const allMembersJson = await allMembersRes.json();
+    assert.ok(allMembersJson.members.length >= 1);
+
+    const pubChaptersRes = await worker.fetch("http://geohive.local/api/public/chapters");
+    assert.equal(pubChaptersRes.status, 200);
+    const pubJson = await pubChaptersRes.json();
+    const ca = pubJson.chapters.find((c) => c.code === "ca");
+    assert.ok(ca);
+    assert.equal(ca.custom?.title, "Geological Sites of Canada");
+    assert.equal(ca.custom?.embedUrl, "/ca/geological-sites-of-canada.html");
+  });
 });
