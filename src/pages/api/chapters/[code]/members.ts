@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../../lib/cf-env";
 import { getSessionUser } from "../../../../lib/session";
+import { requireFeatureAccess } from "../../../../lib/features-server";
 import { canManageEvent, isCoreAdmin } from "../../../../lib/rbac";
 import { normalizeChapterCode, normalizeSlug } from "../../../../lib/validation";
 import {
@@ -34,8 +35,9 @@ export const GET: APIRoute = async ({ params, request }) => {
 
 export const POST: APIRoute = async ({ params, request }) => {
   const env = await getRuntimeEnv();
-  const user = await getSessionUser(request, env);
-  if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const gate = await requireFeatureAccess(env, request, "cms");
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
 
   const code = normalizeChapterCode(params.code);
   if (!code) return Response.json({ error: "Invalid chapter code." }, { status: 400 });
@@ -148,8 +150,9 @@ export const POST: APIRoute = async ({ params, request }) => {
 
 export const PATCH: APIRoute = async ({ params, request }) => {
   const env = await getRuntimeEnv();
-  const user = await getSessionUser(request, env);
-  if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const gate = await requireFeatureAccess(env, request, "cms");
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
 
   const code = normalizeChapterCode(params.code);
   if (!code) return Response.json({ error: "Invalid chapter code." }, { status: 400 });
@@ -250,8 +253,9 @@ export const PATCH: APIRoute = async ({ params, request }) => {
 
 export const DELETE: APIRoute = async ({ params, request, url }) => {
   const env = await getRuntimeEnv();
-  const user = await getSessionUser(request, env);
-  if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const gate = await requireFeatureAccess(env, request, "cms");
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
 
   const code = normalizeChapterCode(params.code);
   if (!code) return Response.json({ error: "Invalid chapter code." }, { status: 400 });

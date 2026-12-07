@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../lib/cf-env";
 import { getSessionUser } from "../../../lib/session";
+import { getEffectiveCapabilities, requireFeatureAccess } from "../../../lib/features-server";
 import { canManageEvent, isCoreAdmin } from "../../../lib/rbac";
 import { normalizeChapterCode } from "../../../lib/validation";
 import { verifyRunnerSecret } from "../../../lib/github";
@@ -32,6 +33,12 @@ export const POST: APIRoute = async ({ request, url }) => {
   const user = isRunner ? null : await getSessionUser(request, env);
 
   if (!isRunner && !user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  if (!isRunner && user) {
+    const { capabilities } = await getEffectiveCapabilities(env, user);
+    if (!capabilities.cms) {
+      return Response.json({ error: 'Forbidden: "cms" access is disabled for your account.' }, { status: 403 });
+    }
+  }
   if (!isRunner && !isCoreAdmin(user)) {
     return Response.json({ error: "Forbidden: Core Admin required." }, { status: 403 });
   }
@@ -128,8 +135,9 @@ export const POST: APIRoute = async ({ request, url }) => {
 
 export const PATCH: APIRoute = async ({ request }) => {
   const env = await getRuntimeEnv();
-  const user = await getSessionUser(request, env);
-  if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const gate = await requireFeatureAccess(env, request, "cms");
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
 
   const body = (await request.json().catch(() => ({}))) as {
     code?: string;

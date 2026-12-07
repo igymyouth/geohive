@@ -1,6 +1,20 @@
 export type UserRole = "core_admin" | "chapter_coordinator" | "member";
 export type UserStatus = "active" | "invited" | "suspended";
 
+export type FeatureKey =
+  | "events"
+  | "cms"
+  | "tlm"
+  | "media"
+  | "configs"
+  | "deploys"
+  | "applications"
+  | "expenses"
+  | "profile";
+
+export type FeatureMap = Record<FeatureKey, boolean>;
+export type FeatureOverrides = Partial<Record<FeatureKey, boolean>>;
+
 export interface DbUser {
   id: string;
   email: string;
@@ -10,6 +24,7 @@ export interface DbUser {
   status: UserStatus;
   firebase_uid: string | null;
   auth_providers: string;
+  feature_overrides_json?: string;
   created_at: string;
   updated_at: string;
 }
@@ -21,6 +36,8 @@ export interface SessionUser {
   role: UserRole;
   chapterCode: string | null;
   status: UserStatus;
+  featureOverrides?: FeatureOverrides;
+  capabilities?: FeatureMap;
 }
 
 export type EventType = "flagship" | "workshop" | "outreach" | "webinar" | "fieldtrip";
@@ -261,6 +278,74 @@ export interface MediaAssetRecord {
   tlm_item_id: string | null;
   uploaded_by: string | null;
   created_at: string;
+}
+
+export type FinancePermission = "viewer" | "submitter" | "approver" | "manager";
+export type FinancePortfolioKind = "operations" | "chapter" | "event_grant" | "infrastructure" | "program";
+export type FinanceEntryKind = "recurring_bill" | "expense" | "event_grant" | "inflow" | "reimbursement";
+export type FinanceCadence = "none" | "monthly" | "quarterly" | "annual";
+export type FinanceEntryStatus = "pending" | "approved" | "paid" | "rejected" | "cancelled";
+
+export interface FinancePortfolioRecord {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  portfolio_kind: FinancePortfolioKind;
+  parent_portfolio_id: string | null;
+  chapter_code: string | null;
+  event_id: string | null;
+  currency: string;
+  budget_minor: number;
+  status: "active" | "archived";
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface FinancePortfolioLinkRecord {
+  id: string;
+  source_portfolio_id: string;
+  target_portfolio_id: string;
+  link_type: "linked" | "grant_source" | "co_funded";
+  notes: string;
+  created_by: string | null;
+  created_at: string;
+}
+
+export interface FinancePortfolioGrantRecord {
+  id: string;
+  portfolio_id: string;
+  user_id: string;
+  permission: FinancePermission;
+  expires_at: string | null;
+  created_by: string | null;
+  created_at: string;
+}
+
+export interface FinanceEntryRecord {
+  id: string;
+  portfolio_id: string;
+  entry_kind: FinanceEntryKind;
+  title: string;
+  vendor_or_source: string;
+  category: string;
+  amount_minor: number;
+  currency: string;
+  is_recurring: number;
+  cadence: FinanceCadence;
+  next_due_at: string | null;
+  event_id: string | null;
+  status: FinanceEntryStatus;
+  receipt_object_key: string | null;
+  receipt_filename: string;
+  receipt_content_type: string;
+  notes: string;
+  submitted_by: string | null;
+  approved_by: string | null;
+  paid_at: string | null;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface GeoHiveEnv {

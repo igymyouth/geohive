@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../lib/cf-env";
-import { getSessionUser } from "../../../lib/session";
+import { requireFeatureAccess } from "../../../lib/features-server";
 import { deleteB2Object } from "../../../lib/b2";
 import { canUserAccessAssetDelete } from "../../../lib/media-server";
 import { writeAuditLog } from "../../../lib/audit";
@@ -10,8 +10,9 @@ export const prerender = false;
 
 export const DELETE: APIRoute = async ({ params, request }) => {
   const env = await getRuntimeEnv();
-  const user = await getSessionUser(request, env);
-  if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const gate = await requireFeatureAccess(env, request, "media");
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
 
   const id = (params.id || "").trim();
   if (!id) return Response.json({ error: "Asset id is required." }, { status: 400 });

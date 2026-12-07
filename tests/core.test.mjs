@@ -33,6 +33,7 @@ describe("GeoHive Project Structure & Configs", () => {
     assert.ok(fs.existsSync(path.join(ROOT, "migrations", "0002_seed_defaults.sql")));
     assert.ok(fs.existsSync(path.join(ROOT, "migrations", "0006_media_b2.sql")));
     assert.ok(fs.existsSync(path.join(ROOT, "migrations", "0007_cms_pages_members.sql")));
+    assert.ok(fs.existsSync(path.join(ROOT, "migrations", "0008_finance_portfolios.sql")));
   });
 
   it("produces built worker output in dist/", () => {
@@ -52,10 +53,11 @@ describe("GeoHive Core Libraries", () => {
   let githubLib;
   let b2Lib;
   let membersLib;
+  let financeLib;
 
   before(async () => {
     fs.mkdirSync(TMP_TEST_OUT, { recursive: true });
-    [rbac, tickets, emailLib, validation, firestore, firebaseJwt, icsLib, tlmLib, githubLib, b2Lib, membersLib] = await Promise.all([
+    [rbac, tickets, emailLib, validation, firestore, firebaseJwt, icsLib, tlmLib, githubLib, b2Lib, membersLib, financeLib] = await Promise.all([
       loadTsModule("src/lib/rbac.ts"),
       loadTsModule("src/lib/tickets.ts"),
       loadTsModule("src/lib/email.ts"),
@@ -67,6 +69,7 @@ describe("GeoHive Core Libraries", () => {
       loadTsModule("src/lib/github.ts"),
       loadTsModule("src/lib/b2.ts"),
       loadTsModule("src/lib/members.ts"),
+      loadTsModule("src/lib/finance.ts"),
     ]);
   });
 
@@ -507,5 +510,133 @@ describe("GeoHive Core Libraries", () => {
     const okLinks = membersLib.validateMemberLinks({ orcid: "https://orcid.org/0000-0001-2345-6789" });
     assert.equal(okLinks.ok, true);
     assert.equal(membersLib.sanitizePublicUrl("/api/media/public/in/photo.webp", true), "/api/media/public/in/photo.webp");
+  });
+
+  it("enforces surgical feature capabilities and computes linked finance portfolio rollups", () => {
+    const coord = {
+      id: "u_c",
+      email: "c@x.org",
+      displayName: "C",
+      role: "chapter_coordinator",
+      chapterCode: "in",
+      status: "active",
+      featureOverrides: { applications: true, media: false },
+    };
+    const capsNoGrant = rbac.resolveUserCapabilities(coord, { expenses: true }, false);
+    assert.equal(capsNoGrant.expenses, false);
+    assert.equal(capsNoGrant.applications, true);
+    assert.equal(capsNoGrant.media, false);
+
+    const capsWithGrant = rbac.resolveUserCapabilities(coord, { expenses: true }, true);
+    assert.equal(capsWithGrant.expenses, true);
+    const capsGlobalOff = rbac.resolveUserCapabilities(coord, { expenses: false }, true);
+    assert.equal(capsGlobalOff.expenses, false);
+
+    // Prevent non-admin escalation on global configs even if overridden
+    const hackedCaps = rbac.resolveUserCapabilities({ ...coord, featureOverrides: { configs: true } }, {}, false);
+    assert.equal(hackedCaps.configs, false);
+
+    assert.equal(validation.validateKnownConfigPayload("geohive.feature_toggles", { expenses: false }).ok, true);
+    assert.equal(validation.validateKnownConfigPayload("geohive.feature_toggles", { bogus: true }).ok, false);
+
+    assert.equal(financeLib.hasPortfolioPermission("approver", "submitter"), true);
+    assert.equal(financeLib.hasPortfolioPermission("viewer", "submitter"), false);
+    assert.equal(
+      financeLib.advanceRecurringDueDate("2026-12-01T00:00:00.000Z", "monthly")?.slice(0, 10),
+      "2027-01-01",
+    );
+
+    const rollups = financeLib.computePortfolioRollups(
+      [
+        {
+          id: "pf_parent",
+          slug: "ops",
+          name: "Global Ops",
+          description: "",
+          portfolio_kind: "operations",
+          parent_portfolio_id: null,
+          chapter_code: null,
+          event_id: null,
+          currency: "USD",
+          budget_minor: 100000,
+          status: "active",
+          created_by: null,
+          created_at: "",
+          updated_at: "",
+        },
+        {
+          id: "pf_child",
+          slug: "in-grants",
+          name: "IN Grants",
+          description: "",
+          portfolio_kind: "chapter",
+          parent_portfolio_id: "pf_parent",
+          chapter_code: "in",
+          event_id: null,
+          currency: "USD",
+          budget_minor: 20000,
+          status: "active",
+          created_by: null,
+          created_at: "",
+          updated_at: "",
+        },
+      ],
+      [
+        {
+          id: "e1",
+          portfolio_id: "pf_child",
+          entry_kind: "event_grant",
+          title: "Microgrant",
+          vendor_or_source: "IGEO",
+          category: "grant",
+          amount_minor: 50000,
+          currency: "USD",
+          is_recurring: 0,
+          cadence: "none",
+          next_due_at: null,
+          event_id: null,
+          status: "paid",
+          receipt_object_key: null,
+          receipt_filename: "",
+          receipt_content_type: "",
+          notes: "",
+          submitted_by: null,
+          approved_by: null,
+          paid_at: null,
+          created_at: "",
+          updated_at: "",
+        },
+        {
+          id: "e2",
+          portfolio_id: "pf_child",
+          entry_kind: "recurring_bill",
+          title: "Cloud DNS",
+          vendor_or_source: "CF",
+          category: "infra",
+          amount_minor: 15000,
+          currency: "USD",
+          is_recurring: 1,
+          cadence: "monthly",
+          next_due_at: null,
+          event_id: null,
+          status: "paid",
+          receipt_object_key: null,
+          receipt_filename: "",
+          receipt_content_type: "",
+          notes: "",
+          submitted_by: null,
+          approved_by: null,
+          paid_at: null,
+          created_at: "",
+          updated_at: "",
+        },
+      ],
+    );
+
+    const parentRollup = rollups.get("pf_parent");
+    assert.ok(parentRollup);
+    assert.equal(parentRollup.linkedChildInflowMinor, 50000);
+    assert.equal(parentRollup.linkedChildPaidMinor, 15000);
+    assert.equal(parentRollup.effectiveRemainingMinor, 135000);
   });
 });

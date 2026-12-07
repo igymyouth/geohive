@@ -1,7 +1,6 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../lib/cf-env";
-import { getSessionUser } from "../../../lib/session";
-import { isActiveUser } from "../../../lib/rbac";
+import { requireFeatureAccess } from "../../../lib/features-server";
 import { normalizeSlug } from "../../../lib/validation";
 import {
   correlateUserWithChapterMembers,
@@ -15,8 +14,9 @@ export const prerender = false;
 
 export const GET: APIRoute = async ({ request }) => {
   const env = await getRuntimeEnv();
-  const user = await getSessionUser(request, env);
-  if (!isActiveUser(user)) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const gate = await requireFeatureAccess(env, request, "profile");
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
 
   await correlateUserWithChapterMembers(env.DB, user).catch(() => null);
   const profile = await env.DB.prepare("SELECT * FROM chapter_members WHERE user_id = ?1 LIMIT 1")
@@ -31,8 +31,9 @@ export const GET: APIRoute = async ({ request }) => {
 
 export const PUT: APIRoute = async ({ request }) => {
   const env = await getRuntimeEnv();
-  const user = await getSessionUser(request, env);
-  if (!isActiveUser(user)) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const gate = await requireFeatureAccess(env, request, "profile");
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
 
   const existing = await env.DB.prepare("SELECT * FROM chapter_members WHERE user_id = ?1 LIMIT 1")
     .bind(user.id)

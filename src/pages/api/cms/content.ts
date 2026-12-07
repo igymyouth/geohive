@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../lib/cf-env";
-import { getSessionUser } from "../../../lib/session";
+import { requireFeatureAccess } from "../../../lib/features-server";
 import { canManageEvent, isCoreAdmin } from "../../../lib/rbac";
 import { normalizeChapterCode, normalizeSlug } from "../../../lib/validation";
 import { writeAuditLog } from "../../../lib/audit";
@@ -10,8 +10,8 @@ export const prerender = false;
 
 export const GET: APIRoute = async ({ request }) => {
   const env = await getRuntimeEnv();
-  const user = await getSessionUser(request, env);
-  if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const gate = await requireFeatureAccess(env, request, "cms");
+  if (!gate.ok) return gate.response;
 
   const [outreachRes, pastRes] = await Promise.all([
     env.DB.prepare("SELECT * FROM outreach_items ORDER BY created_at DESC LIMIT 200").all<OutreachItemRecord>(),
@@ -26,8 +26,9 @@ export const GET: APIRoute = async ({ request }) => {
 
 export const POST: APIRoute = async ({ request }) => {
   const env = await getRuntimeEnv();
-  const user = await getSessionUser(request, env);
-  if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const gate = await requireFeatureAccess(env, request, "cms");
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
 
   const body = (await request.json().catch(() => ({}))) as {
     kind?: "outreach" | "past_event";
@@ -113,8 +114,9 @@ export const POST: APIRoute = async ({ request }) => {
 
 export const PATCH: APIRoute = async ({ request }) => {
   const env = await getRuntimeEnv();
-  const user = await getSessionUser(request, env);
-  if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const gate = await requireFeatureAccess(env, request, "cms");
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
 
   const body = (await request.json().catch(() => ({}))) as {
     kind?: "outreach" | "past_event";
@@ -228,8 +230,9 @@ export const PATCH: APIRoute = async ({ request }) => {
 
 export const DELETE: APIRoute = async ({ request, url }) => {
   const env = await getRuntimeEnv();
-  const user = await getSessionUser(request, env);
-  if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const gate = await requireFeatureAccess(env, request, "cms");
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
   if (!isCoreAdmin(user)) return Response.json({ error: "Core Admin required." }, { status: 403 });
 
   const kind = url.searchParams.get("kind");

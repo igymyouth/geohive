@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../../lib/cf-env";
-import { getSessionUser } from "../../../../lib/session";
+import { requireFeatureAccess } from "../../../../lib/features-server";
 import { canCreateEvent, canManageEvent, isCoreAdmin } from "../../../../lib/rbac";
 import { normalizeChapterCode, normalizeSlug } from "../../../../lib/validation";
 import { writeAuditLog } from "../../../../lib/audit";
@@ -10,8 +10,9 @@ export const prerender = false;
 
 export const GET: APIRoute = async ({ request, url }) => {
   const env = await getRuntimeEnv();
-  const user = await getSessionUser(request, env);
-  if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const gate = await requireFeatureAccess(env, request, "tlm");
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
 
   const collectionId = url.searchParams.get("id")?.trim();
   if (collectionId) {
@@ -52,8 +53,9 @@ export const GET: APIRoute = async ({ request, url }) => {
 
 export const POST: APIRoute = async ({ request }) => {
   const env = await getRuntimeEnv();
-  const user = await getSessionUser(request, env);
-  if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const gate = await requireFeatureAccess(env, request, "tlm");
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
 
   const body = (await request.json().catch(() => ({}))) as {
     title?: string;
@@ -125,8 +127,9 @@ export const POST: APIRoute = async ({ request }) => {
 
 export const PATCH: APIRoute = async ({ request }) => {
   const env = await getRuntimeEnv();
-  const user = await getSessionUser(request, env);
-  if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const gate = await requireFeatureAccess(env, request, "tlm");
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
 
   const body = (await request.json().catch(() => ({}))) as {
     action?: "update_collection" | "upsert_item" | "delete_item" | "add_grant" | "delete_grant";
@@ -283,8 +286,9 @@ export const PATCH: APIRoute = async ({ request }) => {
 
 export const DELETE: APIRoute = async ({ request, url }) => {
   const env = await getRuntimeEnv();
-  const user = await getSessionUser(request, env);
-  if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const gate = await requireFeatureAccess(env, request, "tlm");
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
 
   const id = url.searchParams.get("id")?.trim() || "";
   const col = await env.DB.prepare("SELECT * FROM tlm_collections WHERE id = ?1")

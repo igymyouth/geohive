@@ -127,6 +127,26 @@ export function validateKnownConfigPayload(
         }
       }
     }
+  } else if (key === "geohive.feature_toggles") {
+    const allowedFeatures = new Set([
+      "events",
+      "cms",
+      "tlm",
+      "media",
+      "configs",
+      "deploys",
+      "applications",
+      "expenses",
+      "profile",
+    ]);
+    for (const [fKey, fVal] of Object.entries(obj)) {
+      if (!allowedFeatures.has(fKey)) {
+        return { ok: false, error: `Unknown feature key "${fKey}" in geohive.feature_toggles.` };
+      }
+      if (typeof fVal !== "boolean") {
+        return { ok: false, error: `Feature toggle "${fKey}" must be a boolean.` };
+      }
+    }
   }
 
   return { ok: true };

@@ -1,6 +1,7 @@
 import type { DbUser, GeoHiveEnv, SessionUser } from "./types";
 import { verifyFirebaseIdToken } from "./firebase-jwt";
 import { signPayload, verifySignedPayload } from "./tickets";
+import { parseFeatureOverrides } from "./rbac";
 
 export const SESSION_COOKIE_NAME = "geohive_session";
 const SESSION_TTL_SECONDS = 60 * 60 * 12; // 12 hours
@@ -19,6 +20,7 @@ function toSessionUser(row: DbUser): SessionUser {
     role: row.role,
     chapterCode: row.chapter_code,
     status: row.status,
+    featureOverrides: parseFeatureOverrides(row.feature_overrides_json),
   };
 }
 

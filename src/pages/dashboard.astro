@@ -3,15 +3,19 @@ import Layout from "../layouts/Layout.astro";
 import DashboardApp from "../components/DashboardApp";
 import { getRuntimeEnv } from "../lib/cf-env";
 import { getSessionUser } from "../lib/session";
+import { getEffectiveCapabilities } from "../lib/features-server";
 
 export const prerender = false;
 
 const env = await getRuntimeEnv();
-const user = await getSessionUser(Astro.request, env);
+const rawUser = await getSessionUser(Astro.request, env);
 
-if (!user) {
+if (!rawUser) {
   return Astro.redirect("/login");
 }
+
+const { capabilities } = await getEffectiveCapabilities(env, rawUser);
+const user = { ...rawUser, capabilities };
 
 Astro.response.headers.set("Cache-Control", "no-store");
 ---

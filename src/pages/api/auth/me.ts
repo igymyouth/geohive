@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../lib/cf-env";
 import { getSessionUser } from "../../../lib/session";
+import { getEffectiveCapabilities } from "../../../lib/features-server";
 
 export const prerender = false;
 
@@ -10,5 +11,9 @@ export const GET: APIRoute = async ({ request }) => {
   if (!user) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
-  return Response.json({ user }, { headers: { "cache-control": "no-store" } });
+  const { capabilities } = await getEffectiveCapabilities(env, user);
+  return Response.json(
+    { user: { ...user, capabilities } },
+    { headers: { "cache-control": "no-store" } },
+  );
 };

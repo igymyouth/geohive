@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../lib/cf-env";
-import { getSessionUser } from "../../../lib/session";
+import { requireFeatureAccess } from "../../../lib/features-server";
 import { createB2PresignedUrl, parseB2Config } from "../../../lib/b2";
 import { MAX_PRESIGNED_UPLOAD_BYTES, validateUploadParams } from "../../../lib/media-server";
 
@@ -8,8 +8,9 @@ export const prerender = false;
 
 export const POST: APIRoute = async ({ request }) => {
   const env = await getRuntimeEnv();
-  const user = await getSessionUser(request, env);
-  if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const gate = await requireFeatureAccess(env, request, "media");
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
 
   const b2Config = parseB2Config(env);
   if (!b2Config) {

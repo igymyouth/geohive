@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../lib/cf-env";
-import { getSessionUser } from "../../../lib/session";
-import { isCoreAdmin, canCreateEvent } from "../../../lib/rbac";
+import { requireFeatureAccess } from "../../../lib/features-server";
+import { isCoreAdmin } from "../../../lib/rbac";
 import { parseB2Config } from "../../../lib/b2";
 import { serializeMediaAsset } from "../../../lib/media-server";
 import type { MediaAssetRecord } from "../../../lib/types";
@@ -10,11 +10,9 @@ export const prerender = false;
 
 export const GET: APIRoute = async ({ request, url }) => {
   const env = await getRuntimeEnv();
-  const user = await getSessionUser(request, env);
-  if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
-  if (!isCoreAdmin(user) && !canCreateEvent(user, user.chapterCode)) {
-    return Response.json({ error: "Forbidden" }, { status: 403 });
-  }
+  const gate = await requireFeatureAccess(env, request, "media");
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
 
   const visFilter = url.searchParams.get("visibility");
   const params: string[] = [];

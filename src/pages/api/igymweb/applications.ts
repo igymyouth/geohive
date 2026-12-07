@@ -1,22 +1,24 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../lib/cf-env";
+import { requireFeatureAccess } from "../../../lib/features-server";
 import { getSessionUser } from "../../../lib/session";
-import { canReadApplications, isCoreAdmin } from "../../../lib/rbac";
+import { isCoreAdmin } from "../../../lib/rbac";
 import { fetchFirestoreCollection } from "../../../lib/firestore";
 
 export const prerender = false;
 
 export const GET: APIRoute = async ({ request, url }) => {
   const env = await getRuntimeEnv();
-  const user = await getSessionUser(request, env);
-  if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
-
   const collection = url.searchParams.get("collection") === "Chapters" ? "Chapters" : "Applications";
-  if (collection === "Applications" && !canReadApplications(user)) {
-    return Response.json({ error: "Forbidden: Applications require Core Admin role." }, { status: 403 });
-  }
-  if (!isCoreAdmin(user) && collection === "Chapters" && user.role !== "chapter_coordinator") {
-    return Response.json({ error: "Forbidden" }, { status: 403 });
+  if (collection === "Applications") {
+    const gate = await requireFeatureAccess(env, request, "applications");
+    if (!gate.ok) return gate.response;
+  } else {
+    const user = await getSessionUser(request, env);
+    if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+    if (!isCoreAdmin(user) && user.role !== "chapter_coordinator") {
+      return Response.json({ error: "Forbidden" }, { status: 403 });
+    }
   }
 
   const saRaw = env.FIREBASE_SERVICE_ACCOUNT?.trim();

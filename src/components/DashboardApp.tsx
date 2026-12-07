@@ -6,11 +6,14 @@ import TlmManagerPanel from "./TlmManagerPanel";
 import ApplicationsBridgePanel from "./ApplicationsBridgePanel";
 import MediaLibraryPanel from "./MediaLibraryPanel";
 import MemberProfilePanel from "./MemberProfilePanel";
+import FinancePanel from "./FinancePanel";
+import { parseFeatureOverrides, resolveUserCapabilities } from "../lib/rbac";
 import type {
   CmsConfigRecord,
   DbUser,
   DeployJobRecord,
   EventRecord,
+  FeatureKey,
   RegistrationRecord,
   SessionUser,
   UserRole,
@@ -21,13 +24,38 @@ interface Props {
   initialUser: SessionUser;
 }
 
-type TabKey = "events" | "chapters" | "tlm" | "media" | "profile" | "configs" | "deploys" | "users" | "igymweb";
+type TabKey = "events" | "chapters" | "tlm" | "media" | "expenses" | "profile" | "configs" | "deploys" | "users" | "igymweb";
+
+const SURGICAL_FEATURE_KEYS: FeatureKey[] = [
+  "events",
+  "cms",
+  "tlm",
+  "media",
+  "expenses",
+  "deploys",
+  "applications",
+  "profile",
+];
 
 export default function DashboardApp({ initialUser }: Props) {
   const isCoreAdmin = initialUser.role === "core_admin";
   const canManageAnyEvent = isCoreAdmin || initialUser.role === "chapter_coordinator";
+  const caps = initialUser.capabilities ?? resolveUserCapabilities(initialUser);
 
-  const [tab, setTab] = useState<TabKey>(canManageAnyEvent ? "events" : "profile");
+  const visibleTabs: Array<[TabKey, string]> = [
+    ...(caps.events && canManageAnyEvent ? ([["events", "Events & Registration"]] as Array<[TabKey, string]>) : []),
+    ...(caps.cms && canManageAnyEvent ? ([["chapters", "Chapters & CMS"]] as Array<[TabKey, string]>) : []),
+    ...(caps.tlm && canManageAnyEvent ? ([["tlm", "TLM / LMS"]] as Array<[TabKey, string]>) : []),
+    ...(caps.media && canManageAnyEvent ? ([["media", "Media & B2"]] as Array<[TabKey, string]>) : []),
+    ...(caps.expenses ? ([["expenses", "Expenses & Budgets"]] as Array<[TabKey, string]>) : []),
+    ...(caps.deploys ? ([["deploys", "Attested Deploys"]] as Array<[TabKey, string]>) : []),
+    ...(caps.applications ? ([["igymweb", "Applications & Audit"]] as Array<[TabKey, string]>) : []),
+    ...(isCoreAdmin && caps.configs ? ([["configs", "Config & Flags"]] as Array<[TabKey, string]>) : []),
+    ...(isCoreAdmin ? ([["users", "RBAC Roster"]] as Array<[TabKey, string]>) : []),
+    ...(caps.profile ? ([["profile", "My Personal Page"]] as Array<[TabKey, string]>) : []),
+  ];
+
+  const [tab, setTab] = useState<TabKey>(visibleTabs[0]?.[0] || "profile");
   const [banner, setBanner] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
 
   // Events state
@@ -116,11 +144,11 @@ export default function DashboardApp({ initialUser }: Props) {
   }, [isCoreAdmin]);
 
   useEffect(() => {
-    loadEvents();
-    loadConfigs();
-    loadDeploys();
+    if (caps.events && canManageAnyEvent) loadEvents();
+    if (caps.configs && isCoreAdmin) loadConfigs();
+    if (caps.deploys) loadDeploys();
     loadUsers();
-  }, [loadEvents, loadConfigs, loadDeploys, loadUsers]);
+  }, [caps.events, caps.configs, caps.deploys, canManageAnyEvent, isCoreAdmin, loadEvents, loadConfigs, loadDeploys, loadUsers]);
 
   const resetEventForm = () => {
     setEditingSlug(null);
@@ -420,6 +448,31 @@ export default function DashboardApp({ initialUser }: Props) {
     await loadUsers();
   };
 
+  const handleToggleUserFeature = async (
+    targetUser: Omit<DbUser, "firebase_uid" | "auth_providers">,
+    feature: FeatureKey,
+  ) => {
+    const current = parseFeatureOverrides(targetUser.feature_overrides_json);
+    const prev = current[feature];
+    const next: Record<string, boolean> = { ...current };
+    if (prev === undefined) next[feature] = true;
+    else if (prev === true) next[feature] = false;
+    else delete next[feature];
+
+    const res = await fetch("/api/users", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id: targetUser.id, featureOverrides: next }),
+    });
+    if (!res.ok) {
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      setBanner({ kind: "err", text: data.error || "Failed to update feature override." });
+      return;
+    }
+    setBanner({ kind: "ok", text: `Updated surgical "${feature}" gate for ${targetUser.display_name}.` });
+    await loadUsers();
+  };
+
   const handleSignOut = async () => {
     await signOutGeoHive();
     window.location.href = "/login";
@@ -464,27 +517,7 @@ export default function DashboardApp({ initialUser }: Props) {
       )}
 
       <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginBottom: "1.5rem" }}>
-        {(
-          [
-            ...(canManageAnyEvent
-              ? ([
-                  ["events", "Events & Registration"],
-                  ["chapters", "Chapters & CMS"],
-                  ["tlm", "TLM / LMS"],
-                  ["media", "Media & B2"],
-                  ["deploys", "Attested Deploys"],
-                  ["igymweb", "Applications & Audit"],
-                ] as Array<[TabKey, string]>)
-              : []),
-            ...(isCoreAdmin
-              ? ([
-                  ["configs", "Config & Flags"],
-                  ["users", "RBAC Roster"],
-                ] as Array<[TabKey, string]>)
-              : []),
-            ["profile", "My Personal Page"],
-          ] as Array<[TabKey, string]>
-        ).map(([key, label]) => (
+        {visibleTabs.map(([key, label]) => (
           <button
             key={key}
             type="button"
@@ -496,7 +529,7 @@ export default function DashboardApp({ initialUser }: Props) {
         ))}
       </div>
 
-      {tab === "events" && (
+      {tab === "events" && caps.events && canManageAnyEvent && (
         <div className="grid-2" style={{ alignItems: "start" }}>
           <div className="card">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap", marginBottom: "1rem" }}>
@@ -1139,36 +1172,56 @@ export default function DashboardApp({ initialUser }: Props) {
                   </tr>
                 </thead>
                 <tbody>
-                  {users.map((u) => (
-                    <tr key={u.id}>
-                      <td>
-                        <strong>{u.display_name}</strong>
-                        <div className="mono" style={{ fontSize: "0.78rem" }}>{u.email}</div>
-                      </td>
-                      <td className="mono">
-                        {u.role}
-                        {u.chapter_code ? ` (${u.chapter_code})` : ""}
-                      </td>
-                      <td>
-                        <span className={`tag ${u.status === "active" ? "tag--ok" : "tag--warn"}`}>
-                          {u.status}
-                        </span>
-                      </td>
-                      <td>
-                        {u.id !== initialUser.id && (
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-sm"
-                            onClick={() =>
-                              handleUpdateUserStatus(u.id, u.status === "suspended" ? "active" : "suspended")
-                            }
-                          >
-                            {u.status === "suspended" ? "Restore" : "Suspend"}
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
+                  {users.map((u) => {
+                    const overrides = parseFeatureOverrides(u.feature_overrides_json);
+                    return (
+                      <tr key={u.id}>
+                        <td>
+                          <strong>{u.display_name}</strong>
+                          <div className="mono" style={{ fontSize: "0.78rem" }}>{u.email}</div>
+                          <div style={{ display: "flex", gap: "0.25rem", flexWrap: "wrap", marginTop: "0.35rem" }}>
+                            {SURGICAL_FEATURE_KEYS.map((fk) => {
+                              const ov = overrides[fk];
+                              return (
+                                <button
+                                  key={fk}
+                                  type="button"
+                                  title={`Click to cycle ${fk}: auto -> on -> off`}
+                                  onClick={() => handleToggleUserFeature(u, fk)}
+                                  className={`tag mono ${ov === true ? "tag--ok" : ov === false ? "tag--err" : ""}`}
+                                  style={{ cursor: "pointer", fontSize: "0.68rem", border: "1px solid var(--line)" }}
+                                >
+                                  {fk}:{ov === true ? "on" : ov === false ? "off" : "auto"}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </td>
+                        <td className="mono">
+                          {u.role}
+                          {u.chapter_code ? ` (${u.chapter_code})` : ""}
+                        </td>
+                        <td>
+                          <span className={`tag ${u.status === "active" ? "tag--ok" : "tag--warn"}`}>
+                            {u.status}
+                          </span>
+                        </td>
+                        <td>
+                          {u.id !== initialUser.id && (
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              onClick={() =>
+                                handleUpdateUserStatus(u.id, u.status === "suspended" ? "active" : "suspended")
+                              }
+                            >
+                              {u.status === "suspended" ? "Restore" : "Suspend"}
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -1225,23 +1278,27 @@ export default function DashboardApp({ initialUser }: Props) {
         </div>
       )}
 
-      {tab === "chapters" && canManageAnyEvent && (
+      {tab === "chapters" && caps.cms && canManageAnyEvent && (
         <ChaptersPanel user={initialUser} onBanner={setBanner} />
       )}
 
-      {tab === "tlm" && canManageAnyEvent && (
+      {tab === "tlm" && caps.tlm && canManageAnyEvent && (
         <TlmManagerPanel user={initialUser} events={events} onBanner={setBanner} />
       )}
 
-      {tab === "media" && canManageAnyEvent && (
+      {tab === "media" && caps.media && canManageAnyEvent && (
         <MediaLibraryPanel user={initialUser} onBanner={setBanner} />
       )}
 
-      {tab === "igymweb" && canManageAnyEvent && (
+      {tab === "expenses" && caps.expenses && (
+        <FinancePanel user={initialUser} onBanner={setBanner} />
+      )}
+
+      {tab === "igymweb" && caps.applications && (
         <ApplicationsBridgePanel user={initialUser} onBanner={setBanner} />
       )}
 
-      {tab === "profile" && (
+      {tab === "profile" && caps.profile && (
         <MemberProfilePanel user={initialUser} onBanner={setBanner} />
       )}
     </div>

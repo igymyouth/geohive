@@ -459,5 +459,127 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     const personalHtml = await personalHtmlRes.text();
     assert.ok(personalHtml.includes("IISc Bengaluru"));
     assert.ok(personalHtml.includes("Tectonics &amp; Paleoclimate"));
+
+    // 8. Invisible Expense Tab & Surgical Finance Portfolio RBAC + Recurring Bills
+    const unpermittedFinance = await worker.fetch("http://geohive.local/api/finance", {
+      headers: { cookie: coordCookie },
+    });
+    assert.equal(unpermittedFinance.status, 403);
+
+    const coordDashBefore = await (await worker.fetch("http://geohive.local/dashboard", { headers: { cookie: coordCookie } })).text();
+    assert.equal(coordDashBefore.includes("Expenses &amp; Budgets"), false);
+
+    const pfGlobalRes = await worker.fetch("http://geohive.local/api/finance/portfolios", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({
+        name: "Global Infra",
+        portfolioKind: "infrastructure",
+        currency: "USD",
+        budgetMinor: 100000,
+      }),
+    });
+    assert.equal(pfGlobalRes.status, 201);
+    const pfGlobalJson = await pfGlobalRes.json();
+
+    const pfChildRes = await worker.fetch("http://geohive.local/api/finance/portfolios", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({
+        name: "India Event Grants",
+        portfolioKind: "chapter",
+        parentPortfolioId: pfGlobalJson.portfolio.id,
+        chapterCode: "in",
+        currency: "USD",
+        budgetMinor: 30000,
+      }),
+    });
+    assert.equal(pfChildRes.status, 201);
+    const pfChildJson = await pfChildRes.json();
+
+    // Surgical viewer grant ONLY on India Event Grants
+    const grantViewer = await worker.fetch("http://geohive.local/api/finance/portfolios", {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({
+        action: "upsert_grant",
+        portfolioId: pfChildJson.portfolio.id,
+        userId: "usr_coord_in",
+        permission: "viewer",
+      }),
+    });
+    assert.equal(grantViewer.status, 200);
+
+    const coordFin = await worker.fetch("http://geohive.local/api/finance", {
+      headers: { cookie: coordCookie },
+    });
+    assert.equal(coordFin.status, 200);
+    const coordFinJson = await coordFin.json();
+    assert.equal(coordFinJson.portfolios.length, 1);
+    assert.equal(coordFinJson.portfolios[0].id, pfChildJson.portfolio.id);
+
+    const viewerSubmitDeny = await worker.fetch("http://geohive.local/api/finance/entries", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: coordCookie },
+      body: JSON.stringify({
+        portfolioId: pfChildJson.portfolio.id,
+        entryKind: "recurring_bill",
+        title: "Blocked Bill",
+        amountMinor: 1500,
+      }),
+    });
+    assert.equal(viewerSubmitDeny.status, 403);
+
+    // Upgrade surgical grant to approver -> submit & pay recurring bill -> verify next cycle spawns
+    await worker.fetch("http://geohive.local/api/finance/portfolios", {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({
+        action: "upsert_grant",
+        portfolioId: pfChildJson.portfolio.id,
+        userId: "usr_coord_in",
+        permission: "approver",
+      }),
+    });
+
+    const billCreate = await worker.fetch("http://geohive.local/api/finance/entries", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: coordCookie },
+      body: JSON.stringify({
+        portfolioId: pfChildJson.portfolio.id,
+        entryKind: "recurring_bill",
+        title: "Domain Renewal Reserve",
+        amountMinor: 1200,
+        cadence: "monthly",
+        nextDueAt: "2026-12-15T00:00:00.000Z",
+      }),
+    });
+    assert.equal(billCreate.status, 201);
+    const billJson = await billCreate.json();
+
+    const billPay = await worker.fetch("http://geohive.local/api/finance/entries", {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: coordCookie },
+      body: JSON.stringify({ id: billJson.entry.id, status: "paid", advanceCycle: true }),
+    });
+    assert.equal(billPay.status, 200);
+    const billPayJson = await billPay.json();
+    assert.ok(billPayJson.spawnedNextId);
+
+    // 9. Global surgical per-user feature override kills media access on API
+    const disableMedia = await worker.fetch("http://geohive.local/api/users", {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({
+        id: "usr_coord_in",
+        featureOverrides: { media: false },
+      }),
+    });
+    assert.equal(disableMedia.status, 200);
+
+    const mediaDenied = await worker.fetch("http://geohive.local/api/media", {
+      headers: { cookie: coordCookie },
+    });
+    assert.equal(mediaDenied.status, 403);
   });
 });

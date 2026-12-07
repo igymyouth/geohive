@@ -1,7 +1,6 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../lib/cf-env";
-import { getSessionUser } from "../../../lib/session";
-import { canReadApplications } from "../../../lib/rbac";
+import { requireFeatureAccess } from "../../../lib/features-server";
 import { normalizeChapterCode } from "../../../lib/validation";
 import { writeAuditLog } from "../../../lib/audit";
 import type { ApplicationTriageRecord } from "../../../lib/types";
@@ -17,9 +16,8 @@ const VALID_STATUSES = new Set<ApplicationTriageRecord["status"]>([
 
 export const GET: APIRoute = async ({ request }) => {
   const env = await getRuntimeEnv();
-  const user = await getSessionUser(request, env);
-  if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
-  if (!canReadApplications(user)) return Response.json({ error: "Forbidden" }, { status: 403 });
+  const gate = await requireFeatureAccess(env, request, "applications");
+  if (!gate.ok) return gate.response;
 
   const res = await env.DB.prepare("SELECT * FROM application_triage ORDER BY updated_at DESC LIMIT 500").all<ApplicationTriageRecord>();
   return Response.json({ triage: res.results ?? [] }, { headers: { "cache-control": "no-store" } });
@@ -27,9 +25,9 @@ export const GET: APIRoute = async ({ request }) => {
 
 export const PATCH: APIRoute = async ({ request }) => {
   const env = await getRuntimeEnv();
-  const user = await getSessionUser(request, env);
-  if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
-  if (!canReadApplications(user)) return Response.json({ error: "Forbidden" }, { status: 403 });
+  const gate = await requireFeatureAccess(env, request, "applications");
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
 
   const body = (await request.json().catch(() => ({}))) as {
     firestoreDocId?: string;

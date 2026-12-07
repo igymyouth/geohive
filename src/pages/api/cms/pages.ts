@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../lib/cf-env";
-import { getSessionUser } from "../../../lib/session";
+import { requireFeatureAccess } from "../../../lib/features-server";
 import { isCoreAdmin } from "../../../lib/rbac";
 import { normalizeSlug } from "../../../lib/validation";
 import { sanitizePublicUrl } from "../../../lib/members";
@@ -11,8 +11,8 @@ export const prerender = false;
 
 export const GET: APIRoute = async ({ request }) => {
   const env = await getRuntimeEnv();
-  const user = await getSessionUser(request, env);
-  if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const gate = await requireFeatureAccess(env, request, "cms");
+  if (!gate.ok) return gate.response;
 
   const res = await env.DB.prepare("SELECT * FROM cms_pages ORDER BY slug ASC").all<CmsPageRecord>();
   return Response.json({ pages: res.results ?? [] }, { headers: { "cache-control": "no-store" } });
@@ -20,8 +20,9 @@ export const GET: APIRoute = async ({ request }) => {
 
 export const PUT: APIRoute = async ({ request }) => {
   const env = await getRuntimeEnv();
-  const user = await getSessionUser(request, env);
-  if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const gate = await requireFeatureAccess(env, request, "cms");
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
   if (!isCoreAdmin(user)) return Response.json({ error: "Forbidden: Core Admin required." }, { status: 403 });
 
   const body = (await request.json().catch(() => ({}))) as {
@@ -151,8 +152,9 @@ export const PUT: APIRoute = async ({ request }) => {
 
 export const DELETE: APIRoute = async ({ request, url }) => {
   const env = await getRuntimeEnv();
-  const user = await getSessionUser(request, env);
-  if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const gate = await requireFeatureAccess(env, request, "cms");
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
   if (!isCoreAdmin(user)) return Response.json({ error: "Forbidden: Core Admin required." }, { status: 403 });
 
   const slug = normalizeSlug(url.searchParams.get("slug") || "");
