@@ -129,6 +129,14 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
     [isCoreAdmin, user.chapterCode],
   );
 
+  const countryNameByCode = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const c of chapters) {
+      map.set(c.code.toLowerCase(), c.name);
+    }
+    return map;
+  }, [chapters]);
+
   const filteredMembers = useMemo(() => {
     const q = sheetSearch.trim().toLowerCase();
     return allMembers.filter((m) => {
@@ -137,16 +145,18 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
       }
       if (leadsOnly && m.is_lead !== 1) return false;
       if (!q) return true;
+      const countryName = (countryNameByCode.get(m.chapter_code.toLowerCase()) || "").toLowerCase();
       return (
         m.full_name.toLowerCase().includes(q) ||
         m.role_title.toLowerCase().includes(q) ||
         m.institution.toLowerCase().includes(q) ||
         m.contact.toLowerCase().includes(q) ||
         (m.slug || "").toLowerCase().includes(q) ||
-        m.chapter_code.toLowerCase().includes(q)
+        m.chapter_code.toLowerCase().includes(q) ||
+        countryName.includes(q)
       );
     });
-  }, [allMembers, sheetChapterFilter, leadsOnly, sheetSearch]);
+  }, [allMembers, countryNameByCode, sheetChapterFilter, leadsOnly, sheetSearch]);
 
   const setDraftField = <K extends keyof DraftRowPatch>(id: string, field: K, value: DraftRowPatch[K]) => {
     setDrafts((prev) => ({
@@ -196,6 +206,7 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
   const handleExportCsv = () => {
     const headers = [
       "id",
+      "country",
       "chapter_code",
       "full_name",
       "role_title",
@@ -211,6 +222,7 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
     const rows = filteredMembers.map((m) =>
       [
         m.id,
+        countryNameByCode.get(m.chapter_code.toLowerCase()) || m.chapter_code.toUpperCase(),
         m.chapter_code,
         m.full_name,
         m.role_title,
@@ -535,20 +547,20 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
                   id="sheet-search"
                   value={sheetSearch}
                   onChange={(e) => setSheetSearch(e.target.value)}
-                  placeholder="Name, email, role, school, slug..."
+                  placeholder="Name, country, email, role, school..."
                 />
               </div>
               <div className="field" style={{ marginBottom: 0 }}>
-                <label htmlFor="sheet-chapter">Chapter Column Filter</label>
+                <label htmlFor="sheet-chapter">Country Column Filter</label>
                 <select
                   id="sheet-chapter"
                   value={sheetChapterFilter}
                   onChange={(e) => setSheetChapterFilter(e.target.value)}
                 >
-                  <option value="">All Chapters ({allMembers.length})</option>
+                  <option value="">All Countries ({allMembers.length})</option>
                   {chapters.map((c) => (
                     <option key={c.code} value={c.code}>
-                      {c.code.toUpperCase()} · {c.name} — {c.member_count}
+                      {c.name} ({c.code.toUpperCase()}) — {c.member_count}
                     </option>
                   ))}
                 </select>
@@ -563,7 +575,7 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>Ch</th>
+                    <th>Country</th>
                     <th>Full Name</th>
                     <th>Role Title</th>
                     <th>Institution</th>
@@ -595,14 +607,29 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
                       const sortVal = d.sort_order ?? m.sort_order;
                       const leadVal = (d.is_lead ?? m.is_lead) === 1;
                       const pubVal = (d.published ?? m.published) === 1;
+                      const countryName =
+                        countryNameByCode.get(m.chapter_code.toLowerCase()) || m.chapter_code.toUpperCase();
+                      const flagImg = chapterFlagUrl(m.chapter_code);
 
                       return (
                         <tr
                           key={m.id}
                           style={dirty ? { background: "var(--yellow-pale)" } : undefined}
                         >
-                          <td className="mono">
-                            <span className="tag">{m.chapter_code.toUpperCase()}</span>
+                          <td style={{ whiteSpace: "nowrap" }}>
+                            <span style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
+                              {flagImg && (
+                                <img
+                                  src={flagImg}
+                                  alt=""
+                                  width={20}
+                                  height={15}
+                                  loading="lazy"
+                                  className="chapter-flag-img"
+                                />
+                              )}
+                              <span>{countryName}</span>
+                            </span>
                           </td>
                           <td>
                             {editable ? (
@@ -773,7 +800,7 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
 
               <div className="grid-3">
                 <div className="field">
-                  <label htmlFor="mem-ch">Chapter *</label>
+                  <label htmlFor="mem-ch">Country *</label>
                   <select
                     id="mem-ch"
                     required
@@ -783,7 +810,7 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
                   >
                     {chapters.map((c) => (
                       <option key={c.code} value={c.code}>
-                        {c.code.toUpperCase()} — {c.name}
+                        {c.name} ({c.code.toUpperCase()})
                       </option>
                     ))}
                   </select>
