@@ -96,6 +96,7 @@
 - [x] Implemented dirty-flag build lock in D1 ([0005_deploy_glue.sql](migrations/0005_deploy_glue.sql) + [github.ts](src/lib/github.ts)) so overlapping publishes mark `dirty = 1` and coalesce into 1 automatic follow-up run.
 - [x] Built runner pull & callback APIs ([deploy/job.ts](src/pages/api/deploy/job.ts) & [deploy/callback.ts](src/pages/api/deploy/callback.ts)) authenticated via `DEPLOY_CALLBACK_SECRET`.
 - [ ] Copy [docs/igymweb-geohive-deploy.yml](docs/igymweb-geohive-deploy.yml) to `igymyouth/igymweb/.github/workflows/geohive-deploy.yml` with `GEOHIVE_DEPLOY_TOKEN` secret, then switch `GITHUB_DEPLOY_WORKFLOW` in [wrangler.jsonc](wrangler.jsonc) from `sheet-sync-deploy.yml` to `geohive-deploy.yml`.
+- [ ] **Open PR-Only GeoHive CTA Preview on `igymweb`:** Add a prominent `GeoHive` button on `igymweb`'s home page and top navigation bar (`https://geohive.i-gymyouth.org`) in a dedicated branch/PR **only** (not merged to `main` yet) so a Firebase Hosting PR preview channel is automatically generated for review before cutover.
 
 ---
 
