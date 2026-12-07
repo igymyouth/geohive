@@ -99,9 +99,10 @@
 
 ---
 
-## Milestone 5 — `igymweb` DB-Shim Cutover *(Only Once GeoHive Is Ready)*
-- [ ] Replace `igymweb`'s hardcoded `src/data/events.js`, `src/data/member-details.js`, `CHAPTER_CUSTOM_CONTENT`, and normal/member page copy with build-time/runtime GeoHive API/DB query shims (`/api/public/events`, `/api/public/chapters`, `/api/public/pages`, `/api/public/members`).
-- [ ] Generate static ISO-2 redirects in `igymweb` from GeoHive's `igymweb.redirects` config and allow `geohive.i-gymyouth.org` in `igymweb/firebase.json` CSP if client live-schedule fetch is enabled.
+## Milestone 5 — `igymweb` DB-Shim & Cloudflare Hybrid SSR Cutover *(Only Once GeoHive Is Ready)*
+- [ ] **Switch `igymweb` host to `@astrojs/cloudflare` Hybrid SSR + Cloudflare Cache Rule:** Keep core static routes (`/`, `/about`, `/mentors`, `/get-involved`, `/privacy`, `/ca/photos/*`, `/_astro/*`) prerendered on unlimited `ASSETS` (`0` Worker CPU), render dynamic routes (`/[country]`, `/events`, `/members/[slug]`, `/events/past`, `/events/outreach`) per-URL on demand with `s-maxage` + Cloudflare CDN Cache Rule (`0` Worker calls on cache hits), migrate `firebase.json` headers/CSP to `public/_headers` + middleware + `tests/build.test.mjs`, and retire Firebase Hosting's `360 MB/day` cap.
+- [ ] Replace `igymweb`'s hardcoded `src/data/events.js`, `src/data/member-details.js`, `CHAPTER_CUSTOM_CONTENT`, and normal/member page copy with build-time/runtime GeoHive API/D1 query shims (`/api/public/events`, `/api/public/chapters`, `/api/public/pages`, `/api/public/members`).
+- [ ] Generate static/edge ISO-2 redirects in `igymweb` from GeoHive's `igymweb.redirects` config and allow `geohive.i-gymyouth.org` in CSP if client live-schedule fetch is enabled.
 - [ ] Retire Google Sheets (`GYM members 2026 Updated list`) Apps Script sync & `sheet-sync-deploy.yml` after verifying parity.
 
 ---
