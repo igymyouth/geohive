@@ -1,8 +1,8 @@
 # GeoHive (`igymyouth/geohive`) — Project TODO
 
-> Maintained at `geohive/TODO.md` and updated every turn as work progresses.
+> Maintained at `geohive/TODO.md` alongside [igymweb/TODO.md](../igymweb/TODO.md) and governed by [AGENTS.md](./AGENTS.md) / [../AGENTS.md](../AGENTS.md).
 >
-> **Standing Maintenance Rule:** Always keep all documentation (`geohive/TODO.md`, `geohive/README.md`, `PROJECT_CONTEXT.md`, `EXPANSION_CONTEXT.md`) and legal/compliance coverage (`/privacy`, `/terms`, minor consent notices, broadcast opt-out & contact footers) updated after every turn.
+> **Standing Execution Standard (Every Turn):** Always update `geohive/TODO.md`, `geohive/README.md` (when structure/routes/secrets/commands change), `../igymweb/TODO.md` (when cross-repo contracts change), `../PROJECT_CONTEXT.md`, `../EXPANSION_CONTEXT.md`, and legal/compliance coverage (`/privacy`, `/terms`, minor consent notices, broadcast opt-out & contact footers) after every turn, run verification checks before code changes, and **git-commit repo changes in `geohive/` every turn** (never committing secrets or pushing unless asked).
 
 ---
 
@@ -113,6 +113,8 @@
 - [ ] **Dedicated Chapter Geo Maps CMS Panel *(Future, Once Geo Maps Are `igymweb` Pages Backed by GeoHive)*:** Not every country has geo maps yet and full GeoHive-backed chapter geo maps are not built yet; once interactive country geological site atlases/maps become GeoHive-backed `igymweb` pages across chapters, add a standalone **Chapter Geo Maps** panel & schema in GeoHive Dashboard.
 - [x] Generated edge `301` redirects in `igymweb` (`src/middleware.ts`) from GeoHive's `igymweb.redirects` config (`GET /api/public/config`) and allowed `https://geohive.i-gymyouth.org` in CSP (`connect-src` and `img-src`).
 - [x] Retired `sheet-sync-deploy.yml` in `igymweb` and revoked the external Google Sheets (`GYM members 2026 Updated list`) Apps Script sync PAT in favor of GeoHive `Member Sheet` + `geohive-deploy.yml`.
+- [ ] **Post-Cutover `igymweb` SSR-Native & GeoHive-Native Tidy-Up (Tracked in [../igymweb/TODO.md](../igymweb/TODO.md)):**
+  - [ ] Convert remaining GeoHive-backed prerendered pages (`/`, `/youth-leaders` with prebuilt SVG outlines, `/about`, `/i-gym-committee`) to `prerender = false`, migrate `igym-2025`/`igym-2026` + `outreach-local.ts` into GeoHive D1/B2, reorder `igymweb/src/middleware.ts` `caches.default` before config fetch, and add debounced Cloudflare Zone Cache Purge from GeoHive so CMS edits no longer depend on CI rebuilds.
 
 ---
 
@@ -121,7 +123,9 @@
 - [x] Added Wrangler/Workerd + local D1 HTTP integration tests ([tests/integration.test.mjs](tests/integration.test.mjs)) verifying `/api/health`, security headers/CSP, JSON & ICS feeds, atomic capacity + duplicate rejection + waitlist overflow + pass cancellation, and `401`/`302` auth enforcement.
 - [x] Expanded Workerd + local D1 integration tests ([tests/integration.test.mjs](tests/integration.test.mjs)) to cover authenticated `403` coordinator role boundaries, `400` config schema validation, `409` optimistic lock conflicts, and TLM quiz auto-grading.
 - [x] Added Astro/Vite CI artifact caching & doc `paths-ignore` in [ci-deploy.yml](.github/workflows/ci-deploy.yml) and [docs/igymweb-geohive-deploy.yml](docs/igymweb-geohive-deploy.yml) so image/Vite caches persist across CI runs.
-- [ ] **WASM Live Preview Stack (v2 Studio):**
+- [ ] **Signed SSR Draft Preview Mode (Primary CMS Preview Path — Replaces Heavy WASM for Content):**
+  - [ ] Mint short-lived HMAC-signed preview tokens in GeoHive (`PREVIEW_SIGNING_SECRET`) so editors can preview unpublished D1/CMS drafts directly on `igymweb`'s SSR Worker (`Cache-Control: private, no-store`, invalid tokens ignored so rate limits are protected), paired with client-side React typing previews (`0` SSR calls).
+- [ ] **WASM Live Preview Stack (Optional Code/Theme Studio Only):**
   - [ ] Add `ASTRO_PREVIEW_MODE=1` support in `igymweb` (`vite.build.cssMinify: false` to bypass native-only `lightningcss`, `passthroughImageService()` to skip `sharp` WASM).
   - [ ] Set up browser WASM runner (`@webcontainer/api` or OSS Node/WASI-threads shim) with `COOP`/`COEP` headers (and vendored fonts/SVGs for iOS Safari `require-corp` compatibility).
   - [ ] Pack `< 25 MiB` `node_modules` + `.vite` pre-warmed snapshot chunks for zero-egress static hosting on Cloudflare.

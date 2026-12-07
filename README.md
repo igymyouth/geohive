@@ -59,3 +59,7 @@ npm run typecheck
 npm run build
 npm test
 ```
+
+## Execution & Documentation Standards
+
+Governed by [AGENTS.md](AGENTS.md) and [TODO.md](TODO.md): every work turn must update `TODO.md`, `README.md` (when routes, migrations, secrets, or commands change), parent `PROJECT_CONTEXT.md` & `EXPANSION_CONTEXT.md`, and `/privacy` + `/terms` (when data/consent flows change), verify checks on code changes, and commit repository changes before finishing (never committing `.dev.vars` or `.secrets.prod.json`).
