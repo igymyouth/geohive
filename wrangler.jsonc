@@ -26,6 +26,6 @@
     "GITHUB_OWNER": "igymyouth",
     "GITHUB_REPO": "igymweb",
     "GITHUB_DEFAULT_BRANCH": "master",
-    "GITHUB_DEPLOY_WORKFLOW": "sheet-sync-deploy.yml"
+    "GITHUB_DEPLOY_WORKFLOW": "geohive-deploy.yml"
   }
 }
