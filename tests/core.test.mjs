@@ -55,11 +55,10 @@ describe("GeoHive Core Libraries", () => {
   let membersLib;
   let financeLib;
   let eventsEmailLib;
-  let chaptersCustomLib;
 
   before(async () => {
     fs.mkdirSync(TMP_TEST_OUT, { recursive: true });
-    [rbac, tickets, emailLib, validation, firestore, firebaseJwt, icsLib, tlmLib, githubLib, b2Lib, membersLib, financeLib, eventsEmailLib, chaptersCustomLib] = await Promise.all([
+    [rbac, tickets, emailLib, validation, firestore, firebaseJwt, icsLib, tlmLib, githubLib, b2Lib, membersLib, financeLib, eventsEmailLib] = await Promise.all([
       loadTsModule("src/lib/rbac.ts"),
       loadTsModule("src/lib/tickets.ts"),
       loadTsModule("src/lib/email.ts"),
@@ -73,7 +72,6 @@ describe("GeoHive Core Libraries", () => {
       loadTsModule("src/lib/members.ts"),
       loadTsModule("src/lib/finance.ts"),
       loadTsModule("src/lib/events-email.ts"),
-      loadTsModule("src/lib/chapters-custom.ts"),
     ]);
   });
 
@@ -670,25 +668,8 @@ describe("GeoHive Core Libraries", () => {
     assert.ok(rendered.html.includes("https://geohive.i-gymyouth.org/privacy"));
   });
 
-  it("validates structured chapter showcases and maintains whitespace around inline tags", () => {
-    const validShowcase = chaptersCustomLib.validateAndSerializeChapterCustom({
-      eyebrow: "Chapter showcase",
-      title: "Geological Sites of Canada",
-      description: "Atlas across provinces",
-      embedUrl: "/ca/geological-sites-of-canada.html",
-      links: [{ label: "Open full-screen", href: "/ca/geological-sites-of-canada.html", primary: true, external: true }],
-    });
-    assert.equal(validShowcase.ok, true);
-    const parsed = chaptersCustomLib.parseChapterCustomContent(validShowcase.json);
-    assert.equal(parsed?.title, "Geological Sites of Canada");
-    assert.equal(parsed?.links.length, 1);
-
-    const badShowcase = chaptersCustomLib.validateAndSerializeChapterCustom({
-      title: "Bad",
-      embedUrl: "javascript:alert(1)",
-    });
-    assert.equal(badShowcase.ok, false);
-    assert.equal(chaptersCustomLib.escapeCsvCell('a,"b"'), '"a,""b"""');
+  it("escapes CSV cells cleanly and maintains whitespace around inline tags across UI files", () => {
+    assert.equal(membersLib.escapeCsvCell('a,"b"'), '"a,""b"""');
 
     const srcDir = path.join(ROOT, "src");
     const walk = (d) =>

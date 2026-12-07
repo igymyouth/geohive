@@ -6,7 +6,6 @@ import { canManageEvent, isCoreAdmin } from "../../../lib/rbac";
 import { normalizeChapterCode } from "../../../lib/validation";
 import { verifyRunnerSecret } from "../../../lib/github";
 import { syncChaptersFromFirestore } from "../../../lib/chapters-sync";
-import { validateAndSerializeChapterCustom } from "../../../lib/chapters-custom";
 import { writeAuditLog } from "../../../lib/audit";
 import type { ChapterMemberRecord, ChapterRecord } from "../../../lib/types";
 
@@ -109,7 +108,6 @@ export const POST: APIRoute = async ({ request, url }) => {
     lat?: number | string | null;
     lng?: number | string | null;
     customHtml?: string;
-    customJson?: unknown;
     published?: boolean;
   };
 
@@ -123,19 +121,16 @@ export const POST: APIRoute = async ({ request, url }) => {
   if (!latRes.ok) return Response.json({ error: latRes.error }, { status: 400 });
   const lngRes = parseLatLng(body.lng, -180, 180, "Longitude");
   if (!lngRes.ok) return Response.json({ error: lngRes.error }, { status: 400 });
-  const customCheck = validateAndSerializeChapterCustom(body.customJson);
-  if (!customCheck.ok) return Response.json({ error: customCheck.error }, { status: 400 });
 
   await env.DB.prepare(
-    `INSERT INTO chapters (code, name, flag, lat, lng, custom_html, custom_json, published, updated_by)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+    `INSERT INTO chapters (code, name, flag, lat, lng, custom_html, published, updated_by)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
      ON CONFLICT(code) DO UPDATE SET
        name = excluded.name,
        flag = excluded.flag,
        lat = COALESCE(excluded.lat, chapters.lat),
        lng = COALESCE(excluded.lng, chapters.lng),
        custom_html = CASE WHEN ?6 != '' THEN excluded.custom_html ELSE chapters.custom_html END,
-       custom_json = CASE WHEN ?7 != '{}' THEN excluded.custom_json ELSE chapters.custom_json END,
        published = excluded.published,
        updated_by = excluded.updated_by,
        updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
@@ -147,7 +142,6 @@ export const POST: APIRoute = async ({ request, url }) => {
       latRes.val,
       lngRes.val,
       (body.customHtml || "").slice(0, 20000),
-      customCheck.json,
       body.published === false ? 0 : 1,
       user.id,
     )
@@ -179,7 +173,6 @@ export const PATCH: APIRoute = async ({ request }) => {
     lat?: number | string | null;
     lng?: number | string | null;
     customHtml?: string;
-    customJson?: unknown;
     published?: boolean;
   };
   const code = normalizeChapterCode(body.code);
@@ -206,12 +199,6 @@ export const PATCH: APIRoute = async ({ request }) => {
     if (!lngRes.ok) return Response.json({ error: lngRes.error }, { status: 400 });
     nextLng = lngRes.val;
   }
-  let nextCustomJson = existing.custom_json || "{}";
-  if (body.customJson !== undefined) {
-    const customCheck = validateAndSerializeChapterCustom(body.customJson);
-    if (!customCheck.ok) return Response.json({ error: customCheck.error }, { status: 400 });
-    nextCustomJson = customCheck.json;
-  }
 
   await env.DB.prepare(
     `UPDATE chapters
@@ -220,11 +207,10 @@ export const PATCH: APIRoute = async ({ request }) => {
          lat = ?3,
          lng = ?4,
          custom_html = ?5,
-         custom_json = ?6,
-         published = ?7,
-         updated_by = ?8,
+         published = ?6,
+         updated_by = ?7,
          updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-     WHERE code = ?9`,
+     WHERE code = ?8`,
   )
     .bind(
       body.name !== undefined ? body.name.trim() : existing.name,
@@ -232,7 +218,6 @@ export const PATCH: APIRoute = async ({ request }) => {
       nextLat,
       nextLng,
       body.customHtml !== undefined ? body.customHtml.slice(0, 20000) : existing.custom_html,
-      nextCustomJson,
       isCoreAdmin(user) && body.published !== undefined ? (body.published ? 1 : 0) : existing.published,
       user.id,
       code,
@@ -245,7 +230,7 @@ export const PATCH: APIRoute = async ({ request }) => {
     action: "chapter.updated",
     targetType: "chapter",
     targetId: code,
-    metadata: { hasCustomShowcase: nextCustomJson !== "{}" },
+    metadata: { name: body.name ?? existing.name },
   });
 
   const updated = await env.DB.prepare("SELECT * FROM chapters WHERE code = ?1").bind(code).first<ChapterRecord>();

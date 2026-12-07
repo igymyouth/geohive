@@ -169,3 +169,11 @@ export async function correlateUserWithChapterMembers(
 
   return null;
 }
+
+export function escapeCsvCell(value: unknown): string {
+  const str = String(value ?? "");
+  if (/[",\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}

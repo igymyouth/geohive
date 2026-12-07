@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import ChapterShowcaseEditor from "./ChapterShowcaseEditor";
 import NormalPagesCmsPanel from "./NormalPagesCmsPanel";
-import { escapeCsvCell, parseChapterCustomContent } from "../lib/chapters-custom";
+import { escapeCsvCell } from "../lib/members";
 import type {
   ChapterMemberRecord,
   ChapterRecord,
@@ -47,13 +46,14 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
   const [drafts, setDrafts] = useState<Record<string, DraftRowPatch>>({});
   const [savingRowId, setSavingRowId] = useState<string | null>(null);
 
-  // Selected chapter for Chapters & Showcase tab + Full Add/Edit member form
-  const [selectedCode, setSelectedCode] = useState(user.chapterCode || "ca");
+  // Selected chapter for Chapters tab + Full Add/Edit member form
+  const [selectedCode, setSelectedCode] = useState(user.chapterCode || "");
   const [chCode, setChCode] = useState("");
   const [chName, setChName] = useState("");
   const [chFlag, setChFlag] = useState("");
   const [chLat, setChLat] = useState("");
   const [chLng, setChLng] = useState("");
+  const [showcaseHtml, setShowcaseHtml] = useState("");
 
   // Detailed Add/Edit Member Form
   const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
@@ -438,6 +438,28 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
     await loadCms();
   };
 
+  const handleSaveShowcase = async (e: React.SyntheticEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!selectedCode) return;
+    const res = await fetch("/api/chapters", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ code: selectedCode, customHtml: showcaseHtml }),
+    });
+    const data = (await res.json().catch(() => ({}))) as { error?: string };
+    if (!res.ok) {
+      onBanner({ kind: "err", text: data.error || "Failed to save chapter showcase." });
+      return;
+    }
+    onBanner({ kind: "ok", text: `Saved showcase HTML for ${selectedCode.toUpperCase()}.` });
+    await loadChaptersAndMembers();
+  };
+
+  useEffect(() => {
+    const ch = chapters.find((c) => c.code === selectedCode);
+    setShowcaseHtml(ch?.custom_html || "");
+  }, [selectedCode, chapters]);
+
   const selectedChapterObj = chapters.find((c) => c.code === selectedCode) || null;
   const dirtyCount = Object.keys(drafts).length;
 
@@ -457,7 +479,7 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
             onClick={() => setSubView("chapters")}
             className={`btn btn-sm ${subView === "chapters" ? "btn-primary" : "btn-ghost"}`}
           >
-            Chapters &amp; Showcases ({chapters.length})
+            Chapters ({chapters.length})
           </button>
           <button
             type="button"
@@ -864,50 +886,37 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
                 <thead>
                   <tr>
                     <th>Chapter</th>
-                    <th>Map / Showcase</th>
                     <th>Members</th>
-                    <th>Edit</th>
+                    <th>Select</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {chapters.map((c) => {
-                    const custom = parseChapterCustomContent(c.custom_json);
-                    return (
-                      <tr key={c.code}>
-                        <td>
-                          <strong>
-                            {c.flag ? `${c.flag} ` : ""}
-                            {c.name}
-                          </strong>{" "}
-                          <span className="mono tag">{c.code.toUpperCase()}</span>
-                          {c.lat !== null && c.lng !== null && (
-                            <div className="mono" style={{ fontSize: "0.72rem", color: "var(--ink-soft)" }}>
-                              {c.lat.toFixed(2)}, {c.lng.toFixed(2)}
-                            </div>
-                          )}
-                        </td>
-                        <td>
-                          {custom ? (
-                            <span className="tag tag--ok">{custom.title}</span>
-                          ) : c.custom_html ? (
-                            <span className="tag">Custom HTML</span>
-                          ) : (
-                            <span style={{ fontSize: "0.8rem", color: "var(--ink-soft)" }}>—</span>
-                          )}
-                        </td>
-                        <td className="mono">{c.member_count}</td>
-                        <td>
-                          <button
-                            type="button"
-                            onClick={() => setSelectedCode(c.code)}
-                            className={`btn btn-sm ${selectedCode === c.code ? "btn-primary" : "btn-ghost"}`}
-                          >
-                            Showcase
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
+                  {chapters.map((c) => (
+                    <tr key={c.code}>
+                      <td>
+                        <strong>
+                          {c.flag ? `${c.flag} ` : ""}
+                          {c.name}
+                        </strong>{" "}
+                        <span className="mono tag">{c.code.toUpperCase()}</span>
+                        {c.lat !== null && c.lng !== null && (
+                          <div className="mono" style={{ fontSize: "0.72rem", color: "var(--ink-soft)" }}>
+                            {c.lat.toFixed(2)}, {c.lng.toFixed(2)}
+                          </div>
+                        )}
+                      </td>
+                      <td className="mono">{c.member_count}</td>
+                      <td>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedCode(c.code)}
+                          className={`btn btn-sm ${selectedCode === c.code ? "btn-primary" : "btn-ghost"}`}
+                        >
+                          Custom HTML
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
@@ -918,25 +927,25 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
                 <div className="grid-3">
                   <div className="field">
                     <label htmlFor="ch-code">ISO-2 *</label>
-                    <input id="ch-code" required maxLength={2} value={chCode} onChange={(e) => setChCode(e.target.value)} placeholder="ca" />
+                    <input id="ch-code" required maxLength={2} value={chCode} onChange={(e) => setChCode(e.target.value)} placeholder="in" />
                   </div>
                   <div className="field">
                     <label htmlFor="ch-name">Country *</label>
-                    <input id="ch-name" required value={chName} onChange={(e) => setChName(e.target.value)} placeholder="Canada" />
+                    <input id="ch-name" required value={chName} onChange={(e) => setChName(e.target.value)} placeholder="India" />
                   </div>
                   <div className="field">
                     <label htmlFor="ch-flag">Flag Emoji</label>
-                    <input id="ch-flag" value={chFlag} onChange={(e) => setChFlag(e.target.value)} placeholder="🇨🇦" />
+                    <input id="ch-flag" value={chFlag} onChange={(e) => setChFlag(e.target.value)} placeholder="🇮🇳" />
                   </div>
                 </div>
                 <div className="grid-2">
                   <div className="field">
                     <label htmlFor="ch-lat">Latitude</label>
-                    <input id="ch-lat" value={chLat} onChange={(e) => setChLat(e.target.value)} placeholder="56.1304" />
+                    <input id="ch-lat" value={chLat} onChange={(e) => setChLat(e.target.value)} placeholder="20.5937" />
                   </div>
                   <div className="field">
                     <label htmlFor="ch-lng">Longitude</label>
-                    <input id="ch-lng" value={chLng} onChange={(e) => setChLng(e.target.value)} placeholder="-106.3468" />
+                    <input id="ch-lng" value={chLng} onChange={(e) => setChLng(e.target.value)} placeholder="78.9629" />
                   </div>
                 </div>
                 <button type="submit" className="btn btn-primary btn-sm">
@@ -947,16 +956,29 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
           </div>
 
           <div>
-            {selectedChapterObj ? (
-              <ChapterShowcaseEditor
-                chapter={selectedChapterObj}
-                canEdit={canEditChapter(selectedChapterObj.code)}
-                onSaved={loadChaptersAndMembers}
-                onBanner={onBanner}
-              />
+            {selectedChapterObj && canEditChapter(selectedChapterObj.code) ? (
+              <form onSubmit={handleSaveShowcase} className="card">
+                <h3 style={{ marginTop: 0 }}>
+                  Chapter Custom HTML — {selectedChapterObj.name} ({selectedChapterObj.code.toUpperCase()})
+                </h3>
+                <div className="field">
+                  <label htmlFor="ch-showcase">Custom HTML / Embed</label>
+                  <textarea
+                    id="ch-showcase"
+                    className="mono"
+                    style={{ fontSize: "0.8rem" }}
+                    value={showcaseHtml}
+                    onChange={(e) => setShowcaseHtml(e.target.value)}
+                    placeholder="Optional custom showcase markup for /<iso2> page"
+                  />
+                </div>
+                <button type="submit" className="btn btn-ghost btn-sm">
+                  Save Custom HTML
+                </button>
+              </form>
             ) : (
               <div className="card">
-                <p style={{ margin: 0 }}>Select a chapter on the left to edit its map coordinates or showcase (such as Canada&apos;s Geo Atlas).</p>
+                <p style={{ margin: 0 }}>Select a chapter you manage to view or edit optional custom HTML.</p>
               </div>
             )}
           </div>
