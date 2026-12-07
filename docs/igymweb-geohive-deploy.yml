@@ -1,7 +1,8 @@
 # Drop-in workflow for igymyouth/igymweb (.github/workflows/geohive-deploy.yml)
 # Required secrets in igymyouth/igymweb:
 #   - GEOHIVE_DEPLOY_TOKEN (must match GeoHive's DEPLOY_CALLBACK_SECRET)
-#   - FIREBASE_SERVICE_ACCOUNT_IGYMWEB
+#   - CLOUDFLARE_API_TOKEN
+#   - CLOUDFLARE_ACCOUNT_ID
 #   - PUBLIC_FIREBASE_APP_CHECK_SITE_KEY (vars)
 
 name: Deploy from GeoHive (Attested Bot Build)
@@ -23,7 +24,7 @@ on:
         type: string
 
 concurrency:
-  group: firebase-live-deploy
+  group: igymweb-live-deploy
   cancel-in-progress: false
 
 permissions:
@@ -37,6 +38,7 @@ jobs:
       JOB_ID: ${{ inputs.job_id }}
       AUTHOR_NAME: ${{ inputs.author_name }}
       AUTHOR_EMAIL: ${{ inputs.author_email }}
+      HAS_CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -126,17 +128,18 @@ jobs:
             ${{ runner.os }}-igymweb-astro-${{ hashFiles('package-lock.json', 'astro.config.mjs') }}-
             ${{ runner.os }}-igymweb-astro-
 
-      - run: npm run check && npm run typecheck && npm run build && npm test
+      - run: npm run cf-typegen && npm run check && npm run typecheck && npm run build && npm test
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_IGYMWEB }}
           PUBLIC_FIREBASE_APP_CHECK_SITE_KEY: ${{ vars.PUBLIC_FIREBASE_APP_CHECK_SITE_KEY }}
 
-      - uses: FirebaseExtended/action-hosting-deploy@v0
+      - name: Deploy to Cloudflare Workers
+        if: env.HAS_CF_TOKEN == 'true'
+        uses: cloudflare/wrangler-action@v3
         with:
-          repoToken: ${{ secrets.GITHUB_TOKEN }}
-          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_IGYMWEB }}
-          channelId: live
-          projectId: igymweb
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy
 
       - name: Report Completion to GeoHive
         if: always()
