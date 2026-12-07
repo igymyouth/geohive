@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import CmsEventsPanel from "./CmsEventsPanel";
 import NormalPagesCmsPanel from "./NormalPagesCmsPanel";
 import { chapterFlagUrl, escapeCsvCell } from "../lib/members";
 import { isCoreAdmin as checkCoreAdmin } from "../lib/rbac";
@@ -73,13 +74,6 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
   // Bulk CSV/TSV Import
   const [bulkText, setBulkText] = useState("");
   const [importingBulk, setImportingBulk] = useState(false);
-
-  // CMS Outreach / Past Event
-  const [editingCmsId, setEditingCmsId] = useState<string | null>(null);
-  const [cmsKind, setCmsKind] = useState<"outreach" | "past_event">("outreach");
-  const [cmsTitle, setCmsTitle] = useState("");
-  const [cmsDateLabel, setCmsDateLabel] = useState("");
-  const [cmsSummary, setCmsSummary] = useState("");
 
   const loadChaptersAndMembers = useCallback(async () => {
     const res = await fetch("/api/chapters?include=members");
@@ -421,34 +415,6 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
       onBanner({ kind: "ok", text: `Removed ${m.full_name} from ${m.chapter_code.toUpperCase()}.` });
       await loadChaptersAndMembers();
     }
-  };
-
-  const handleSaveCms = async (e: React.SyntheticEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const res = await fetch("/api/cms/content", {
-      method: editingCmsId ? "PATCH" : "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        ...(editingCmsId ? { id: editingCmsId } : {}),
-        kind: cmsKind,
-        chapterCode: isCoreAdmin ? selectedCode || null : user.chapterCode,
-        title: cmsTitle,
-        dateLabel: cmsDateLabel,
-        yearLabel: cmsDateLabel,
-        summary: cmsSummary,
-      }),
-    });
-    const data = (await res.json().catch(() => ({}))) as { error?: string };
-    if (!res.ok) {
-      onBanner({ kind: "err", text: data.error || "Failed to save CMS item." });
-      return;
-    }
-    setEditingCmsId(null);
-    setCmsTitle("");
-    setCmsDateLabel("");
-    setCmsSummary("");
-    onBanner({ kind: "ok", text: "Saved CMS entry." });
-    await loadCms();
   };
 
   const handleSaveShowcase = async (e: React.SyntheticEvent<HTMLFormElement>) => {
@@ -1025,135 +991,14 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
       )}
 
       {subView === "cms_events" && (
-        <div className="grid-2" style={{ alignItems: "start" }}>
-          <div className="card">
-            <h3 style={{ marginTop: 0 }}>
-              CMS: Outreach ({outreach.length}) &amp; Past Events ({pastEvents.length})
-            </h3>
-            <div className="table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Kind</th>
-                    <th>Title</th>
-                    <th>Scope</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {outreach.map((o) => (
-                    <tr key={o.id}>
-                      <td><span className="tag">outreach</span></td>
-                      <td>
-                        <strong>{o.title}</strong>
-                        <div style={{ fontSize: "0.82rem" }}>{o.summary}</div>
-                      </td>
-                      <td className="mono">
-                        {o.chapter_code?.toUpperCase() || "GLOBAL"}{" "}
-                        {(isCoreAdmin ||
-                          (user.chapterCode &&
-                            o.chapter_code?.toLowerCase() === user.chapterCode.toLowerCase())) && (
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-sm"
-                            onClick={() => {
-                              setEditingCmsId(o.id);
-                              setCmsKind("outreach");
-                              setCmsTitle(o.title);
-                              setCmsDateLabel(o.date_label);
-                              setCmsSummary(o.summary);
-                            }}
-                          >
-                            Edit
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                  {pastEvents.map((p) => (
-                    <tr key={p.id}>
-                      <td><span className="tag tag--ok">past</span></td>
-                      <td>
-                        <strong>{p.title}</strong>
-                        <div style={{ fontSize: "0.82rem" }}>{p.summary}</div>
-                      </td>
-                      <td className="mono">
-                        {p.year_label || "-"}{" "}
-                        {isCoreAdmin && (
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-sm"
-                            onClick={() => {
-                              setEditingCmsId(p.id);
-                              setCmsKind("past_event");
-                              setCmsTitle(p.title);
-                              setCmsDateLabel(p.year_label);
-                              setCmsSummary(p.summary);
-                            }}
-                          >
-                            Edit
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <form onSubmit={handleSaveCms} className="card">
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
-              <h3 style={{ marginTop: 0 }}>{editingCmsId ? "Edit CMS Entry" : "Add CMS Entry"}</h3>
-              {editingCmsId && (
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => {
-                    setEditingCmsId(null);
-                    setCmsTitle("");
-                    setCmsDateLabel("");
-                    setCmsSummary("");
-                  }}
-                >
-                  Cancel
-                </button>
-              )}
-            </div>
-            <div className="grid-2">
-              <div className="field">
-                <label htmlFor="cms-kind">Type</label>
-                <select
-                  id="cms-kind"
-                  value={cmsKind}
-                  onChange={(e) => setCmsKind(e.target.value as "outreach" | "past_event")}
-                >
-                  <option value="outreach">Outreach Initiative</option>
-                  {isCoreAdmin && <option value="past_event">Past Event Archive</option>}
-                </select>
-              </div>
-              <div className="field">
-                <label htmlFor="cms-date">Date / Year Label</label>
-                <input
-                  id="cms-date"
-                  value={cmsDateLabel}
-                  onChange={(e) => setCmsDateLabel(e.target.value)}
-                  placeholder="July 2026"
-                />
-              </div>
-            </div>
-            <div className="field">
-              <label htmlFor="cms-title">Title *</label>
-              <input id="cms-title" required value={cmsTitle} onChange={(e) => setCmsTitle(e.target.value)} />
-            </div>
-            <div className="field">
-              <label htmlFor="cms-sum">Summary</label>
-              <textarea id="cms-sum" value={cmsSummary} onChange={(e) => setCmsSummary(e.target.value)} />
-            </div>
-            <button type="submit" className="btn btn-primary btn-sm">
-              {editingCmsId ? "Save Changes" : "Save CMS Entry"}
-            </button>
-          </form>
-        </div>
+        <CmsEventsPanel
+          user={user}
+          chapters={chapters}
+          outreach={outreach}
+          pastEvents={pastEvents}
+          onReloadCms={loadCms}
+          onBanner={onBanner}
+        />
       )}
 
       {subView === "pages" && isCoreAdmin && <NormalPagesCmsPanel onBanner={onBanner} />}

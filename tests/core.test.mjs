@@ -34,6 +34,7 @@ describe("GeoHive Project Structure & Configs", () => {
     assert.ok(fs.existsSync(path.join(ROOT, "migrations", "0006_media_b2.sql")));
     assert.ok(fs.existsSync(path.join(ROOT, "migrations", "0007_cms_pages_members.sql")));
     assert.ok(fs.existsSync(path.join(ROOT, "migrations", "0008_finance_portfolios.sql")));
+    assert.ok(fs.existsSync(path.join(ROOT, "migrations", "0012_m5_cms_enrichment.sql")));
   });
 
   it("produces built worker output in dist/", () => {
@@ -55,10 +56,11 @@ describe("GeoHive Core Libraries", () => {
   let membersLib;
   let financeLib;
   let eventsEmailLib;
+  let cmsLib;
 
   before(async () => {
     fs.mkdirSync(TMP_TEST_OUT, { recursive: true });
-    [rbac, tickets, emailLib, validation, firestore, firebaseJwt, icsLib, tlmLib, githubLib, b2Lib, membersLib, financeLib, eventsEmailLib] = await Promise.all([
+    [rbac, tickets, emailLib, validation, firestore, firebaseJwt, icsLib, tlmLib, githubLib, b2Lib, membersLib, financeLib, eventsEmailLib, cmsLib] = await Promise.all([
       loadTsModule("src/lib/rbac.ts"),
       loadTsModule("src/lib/tickets.ts"),
       loadTsModule("src/lib/email.ts"),
@@ -72,6 +74,7 @@ describe("GeoHive Core Libraries", () => {
       loadTsModule("src/lib/members.ts"),
       loadTsModule("src/lib/finance.ts"),
       loadTsModule("src/lib/events-email.ts"),
+      loadTsModule("src/lib/cms.ts"),
     ]);
   });
 
@@ -739,5 +742,26 @@ describe("GeoHive Core Libraries", () => {
       }
     }
     assert.deepEqual(issues, []);
+  });
+
+  it("validates rich outreach stories, past event metadata, and B2 image galleries safely", () => {
+    const stepsOk = cmsLib.validateOutreachSteps([{ title: "Observe", text: "Field study" }]);
+    assert.equal(stepsOk.ok, true);
+    assert.equal(stepsOk.items.length, 1);
+
+    const factsOk = cmsLib.validateCmsFacts([{ label: "Venue", value: "Prayoga" }]);
+    assert.equal(factsOk.ok, true);
+
+    const imgsOk = cmsLib.validateOutreachImages([
+      { url: "/api/media/public/outreach/in/photo.webp", layout: "lead", alt: "Fieldwork", caption: "Day 1" },
+    ]);
+    assert.equal(imgsOk.ok, true);
+    assert.equal(imgsOk.items[0].layout, "lead");
+
+    const badImgUrl = cmsLib.validateOutreachImages([{ url: "javascript:alert(1)", layout: "wide" }]);
+    assert.equal(badImgUrl.ok, false);
+
+    const badLayout = cmsLib.validateOutreachImages([{ url: "/api/media/public/a.webp", layout: "banner" }]);
+    assert.equal(badLayout.ok, false);
   });
 });

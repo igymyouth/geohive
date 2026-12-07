@@ -183,11 +183,24 @@ export interface CmsPageRecord {
 
 export interface OutreachItemRecord {
   id: string;
+  slug: string | null;
   chapter_code: string | null;
   title: string;
   summary: string;
   date_label: string;
   event_url: string;
+  kicker: string;
+  byline_text: string;
+  byline_name: string;
+  lede: string;
+  body_md: string;
+  steps_json: string;
+  facts_json: string;
+  acknowledgements_json: string;
+  afterword: string;
+  closing: string;
+  images_json: string;
+  sort_order: number;
   published: number;
   updated_by: string | null;
   created_at: string;
@@ -198,9 +211,18 @@ export interface PastEventRecord {
   id: string;
   slug: string;
   title: string;
+  subtitle: string;
   year_label: string;
+  dates_label: string;
+  venue: string;
+  location: string;
   summary: string;
   body_md: string;
+  facts_json: string;
+  sections_json: string;
+  aims_json: string;
+  vision: string;
+  sort_order: number;
   published: number;
   updated_by: string | null;
   created_at: string;

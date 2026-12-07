@@ -97,6 +97,23 @@ export default function NormalPagesCmsPanel({ onBanner }: Props) {
     }
   };
 
+  const appendSectionTemplate = () => {
+    try {
+      const current = JSON.parse(sectionsJson || "[]");
+      const arr = Array.isArray(current) ? current : [];
+      arr.push({
+        id: `sec_${arr.length + 1}`,
+        eyebrow: "Section",
+        heading: "New Section Heading",
+        body: "",
+        imageUrl: "",
+      });
+      setSectionsJson(JSON.stringify(arr, null, 2));
+    } catch {
+      onBanner({ kind: "err", text: "Fix invalid JSON in Structured Sections before appending a template." });
+    }
+  };
+
   return (
     <div className="grid-2" style={{ alignItems: "start" }}>
       <div className="card">
@@ -215,7 +232,12 @@ export default function NormalPagesCmsPanel({ onBanner }: Props) {
         </div>
 
         <div className="field">
-          <label htmlFor="pg-sec">Structured Sections (JSON array)</label>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", marginBottom: "0.35rem" }}>
+            <label htmlFor="pg-sec" style={{ margin: 0 }}>Structured Sections (JSON array)</label>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={appendSectionTemplate}>
+              + Append Section Template
+            </button>
+          </div>
           <textarea
             id="pg-sec"
             className="mono"

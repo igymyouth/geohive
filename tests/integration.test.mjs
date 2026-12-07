@@ -776,4 +776,101 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     });
     assert.equal(delTemp.status, 200);
   });
+
+  it("serves public igymweb config feed and rich outreach / past event CMS payloads", async () => {
+    const adminCookie = createSignedSessionCookie("usr_admin", "admin@i-gymyouth.org");
+
+    // 1. Public config feed exposes igymweb-scoped entries only
+    const cfgRes = await worker.fetch("http://geohive.local/api/public/config");
+    assert.equal(cfgRes.status, 200);
+    const cfgJson = await cfgRes.json();
+    assert.equal(cfgJson.redirects["/uk"], "/gb");
+    assert.equal(cfgJson.configs["geohive.email_routing"], undefined);
+
+    const redirRes = await worker.fetch("http://geohive.local/api/public/config?key=igymweb.redirects");
+    assert.equal(redirRes.status, 200);
+    const redirJson = await redirRes.json();
+    assert.equal(redirJson.config.value["/uk"], "/gb");
+
+    const hiddenCfg = await worker.fetch("http://geohive.local/api/public/config?key=geohive.email_routing");
+    assert.equal(hiddenCfg.status, 404);
+
+    // 2. Reject invalid image URL in outreach CMS payload (400)
+    const badOutreach = await worker.fetch("http://geohive.local/api/cms/content", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({
+        kind: "outreach",
+        title: "Invalid Gallery Test",
+        images: [{ url: "javascript:alert(1)", layout: "lead" }],
+      }),
+    });
+    assert.equal(badOutreach.status, 400);
+
+    // 3. Create rich outreach story & rich past event and verify /api/public/chapters
+    const okOutreach = await worker.fetch("http://geohive.local/api/cms/content", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({
+        kind: "outreach",
+        chapterCode: "in",
+        slug: "jalgaon-rural-outreach",
+        title: "Bringing Earth Science to Rural Communities",
+        kicker: "India · Jalgaon district",
+        bylineText: "Led by",
+        bylineName: "Apurva Patil",
+        lede: "Community Earth Science learning across three villages.",
+        bodyMd: "Paragraph one.\n\nParagraph two.",
+        steps: [{ title: "Observe", text: "Local geology" }],
+        facts: [{ label: "Villages", value: "Awar, Dhamangaon, Turkheda" }],
+        acknowledgements: ["Thank you to Maay Mati Foundation."],
+        closing: "Grassroots Earth Science in action.",
+        images: [
+          {
+            url: "/api/media/public/outreach/in/reading.webp",
+            layout: "lead",
+            alt: "Reading session",
+            caption: "Community library",
+          },
+        ],
+      }),
+    });
+    assert.equal(okOutreach.status, 201);
+
+    const okPast = await worker.fetch("http://geohive.local/api/cms/content", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({
+        kind: "past_event",
+        slug: "igym-2026",
+        title: "I-GYM International Workshop 2026",
+        subtitle: "Advancing Scientific Understanding Through Progressive Learning",
+        yearLabel: "July 2026",
+        datesLabel: "24–28 July 2026",
+        venue: "Prayoga Institute",
+        location: "Bangalore, India",
+        facts: [{ label: "Format", value: "Two learning tracks" }],
+        aims: ["Empower Youth Leaders"],
+        vision: "Inspire young minds.",
+        sections: [{ kind: "track", title: "Foundational Geoscience Training" }],
+      }),
+    });
+    assert.equal(okPast.status, 201);
+
+    const pubChaptersRes = await worker.fetch("http://geohive.local/api/public/chapters");
+    assert.equal(pubChaptersRes.status, 200);
+    const pubChapters = await pubChaptersRes.json();
+    const out = pubChapters.outreach.find((o) => o.slug === "jalgaon-rural-outreach");
+    assert.ok(out);
+    assert.equal(out.chapter_code, "in");
+    assert.equal(out.byline_name, "Apurva Patil");
+    assert.equal(out.images.length, 1);
+    assert.equal(out.images[0].layout, "lead");
+
+    const past = pubChapters.pastEvents.find((p) => p.slug === "igym-2026");
+    assert.ok(past);
+    assert.equal(past.dates_label, "24–28 July 2026");
+    assert.equal(past.aims[0], "Empower Youth Leaders");
+    assert.equal(past.sections[0].title, "Foundational Geoscience Training");
+  });
 });

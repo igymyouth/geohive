@@ -3,13 +3,13 @@
 Centralized operations hub, RBAC control centre, configuration & CMS manager, Backblaze B2 media library, TLM/LMS portal, attested deployment trigger, and public event scheduling & registration system for the **International Geoscience Youth Movement (I-GYM)**.
 
 - **Live Hub:** `https://geohive.i-gymyouth.org`
-- **Public Feeds:** `/api/public/events`, `/api/public/events.ics`, `/api/public/chapters`, `/api/public/members`, `/api/public/pages`
+- **Public Feeds:** `/api/public/events`, `/api/public/events.ics`, `/api/public/chapters`, `/api/public/members`, `/api/public/pages`, `/api/public/config`
 - **Public Portals & Legal:** `/events`, `/learn`, `/members/<slug>`, `/privacy`, `/terms`
 
 ## Architecture ($0/month Serverless Split)
 
 - **Hosting & API Wrappers:** Astro 7 (`output: "server"`) + React 19 islands on **Cloudflare Workers** (`@astrojs/cloudflare`)
-- **Primary Database:** **Cloudflare D1** (`migrations/0001_initial.sql` through `0011_rbac_custom_roles.sql`) for dynamic RBAC role templates (`rbac_roles`), users, surgical feature toggles, centralized events & waitlists, optimistic-locked CMS pages & configs, spreadsheet-style Member Sheet & chapter/member profiles, TLM/LMS modules, media metadata, linked finance portfolios & recurring bills, attested deploy locks, and audit logs
+- **Primary Database:** **Cloudflare D1** (`migrations/0001_initial.sql` through `0012_m5_cms_enrichment.sql`) for dynamic RBAC role templates (`rbac_roles`), users, surgical feature toggles, centralized events & waitlists, optimistic-locked CMS pages & configs, spreadsheet-style Member Sheet & rich outreach/past-event/chapter profiles (incl. Canada's `Geological Sites of Canada` `custom_html`), TLM/LMS modules, media metadata, linked finance portfolios & recurring bills, attested deploy locks, and audit logs
 - **Hybrid Auth & RBAC:** Dedicated **`igym-geohive`** Firebase Auth (Google Sign-In + Email/Password fallback) verified via WebCrypto JWK in the Worker and mapped to customizable `rbac_roles` (`core_admin`, `chapter_coordinator`, `member`, plus custom roles), per-user feature capabilities (`events`, `cms`, `tlm`, `media`, `configs`, `deploys`, `applications`, `expenses`, `roles`, `profile`), and portfolio grants with signed `HttpOnly` `geohive_session` cookies
 - **External Participant Access:** Zero core-account bloat — public registration protected by **Cloudflare Turnstile** and under-16 / privacy consent acknowledgement, with HMAC-signed personal pass links (`/events/<slug>/pass?t=...` & `/events/<slug>/materials?t=...`) and one-click registration cancellation / broadcast opt-out
 - **Media, Gated TLM & Private Receipt Storage:** **Backblaze B2** (`EU Central`, Private bucket, Object Lock off) via WebCrypto AWS SigV4 ([src/lib/b2.ts](src/lib/b2.ts)), browser-side WebP conversion ([client-media.ts](src/lib/client-media.ts)), Cloudflare Edge Cache + Bandwidth Alliance (`GET /api/media/public/...`), and RBAC/pass-gated streaming (`GET /api/tlm/items/[id]/download`, `GET /api/finance/receipt`)

@@ -1,5 +1,11 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../lib/cf-env";
+import {
+  parseJsonArraySafe,
+  type CmsFact,
+  type OutreachImage,
+  type OutreachStep,
+} from "../../../lib/cms";
 import type { ChapterMemberRecord, ChapterRecord, OutreachItemRecord, PastEventRecord } from "../../../lib/types";
 
 export const prerender = false;
@@ -7,12 +13,29 @@ export const prerender = false;
 export const GET: APIRoute = async () => {
   const env = await getRuntimeEnv();
   const [chaptersRes, membersRes, outreachRes, pastRes] = await Promise.all([
-    env.DB.prepare("SELECT code, name, flag, lat, lng, custom_html, updated_at FROM chapters WHERE published = 1 ORDER BY name ASC").all<ChapterRecord>(),
+    env.DB.prepare(
+      "SELECT code, name, flag, lat, lng, custom_html, updated_at FROM chapters WHERE published = 1 ORDER BY name ASC",
+    ).all<ChapterRecord>(),
     env.DB.prepare(
       "SELECT id, slug, chapter_code, full_name, role_title, institution, photo_url, bio, is_lead FROM chapter_members WHERE published = 1 ORDER BY is_lead DESC, sort_order ASC, full_name ASC",
     ).all<ChapterMemberRecord>(),
-    env.DB.prepare("SELECT id, chapter_code, title, summary, date_label, event_url FROM outreach_items WHERE published = 1 ORDER BY created_at DESC").all<OutreachItemRecord>(),
-    env.DB.prepare("SELECT id, slug, title, year_label, summary, body_md FROM past_events WHERE published = 1 ORDER BY year_label DESC, created_at DESC").all<PastEventRecord>(),
+    env.DB.prepare(
+      `SELECT id, slug, chapter_code, title, summary, date_label, event_url,
+              kicker, byline_text, byline_name, lede, body_md,
+              steps_json, facts_json, acknowledgements_json, afterword, closing, images_json,
+              sort_order, updated_at
+       FROM outreach_items
+       WHERE published = 1
+       ORDER BY sort_order ASC, created_at DESC`,
+    ).all<OutreachItemRecord>(),
+    env.DB.prepare(
+      `SELECT id, slug, title, subtitle, year_label, dates_label, venue, location,
+              summary, body_md, facts_json, sections_json, aims_json, vision,
+              sort_order, updated_at
+       FROM past_events
+       WHERE published = 1
+       ORDER BY sort_order ASC, year_label DESC, created_at DESC`,
+    ).all<PastEventRecord>(),
   ]);
 
   const membersByChapter = new Map<string, ChapterMemberRecord[]>();
@@ -40,11 +63,53 @@ export const GET: APIRoute = async () => {
     };
   });
 
+  const outreach = (outreachRes.results ?? []).map((o) => ({
+    id: o.id,
+    slug: o.slug,
+    chapter_code: o.chapter_code,
+    title: o.title,
+    summary: o.summary,
+    date_label: o.date_label,
+    event_url: o.event_url,
+    kicker: o.kicker,
+    byline_text: o.byline_text,
+    byline_name: o.byline_name,
+    lede: o.lede,
+    body_md: o.body_md,
+    steps: parseJsonArraySafe<OutreachStep>(o.steps_json),
+    facts: parseJsonArraySafe<CmsFact>(o.facts_json),
+    acknowledgements: parseJsonArraySafe<string>(o.acknowledgements_json),
+    afterword: o.afterword,
+    closing: o.closing,
+    images: parseJsonArraySafe<OutreachImage>(o.images_json),
+    sort_order: o.sort_order,
+    updated_at: o.updated_at,
+  }));
+
+  const pastEvents = (pastRes.results ?? []).map((p) => ({
+    id: p.id,
+    slug: p.slug,
+    title: p.title,
+    subtitle: p.subtitle,
+    year_label: p.year_label,
+    dates_label: p.dates_label,
+    venue: p.venue,
+    location: p.location,
+    summary: p.summary,
+    body_md: p.body_md,
+    facts: parseJsonArraySafe<CmsFact>(p.facts_json),
+    sections: parseJsonArraySafe<Record<string, unknown>>(p.sections_json),
+    aims: parseJsonArraySafe<string>(p.aims_json),
+    vision: p.vision,
+    sort_order: p.sort_order,
+    updated_at: p.updated_at,
+  }));
+
   return Response.json(
     {
       chapters,
-      outreach: outreachRes.results ?? [],
-      pastEvents: pastRes.results ?? [],
+      outreach,
+      pastEvents,
       generatedAt: new Date().toISOString(),
     },
     {
