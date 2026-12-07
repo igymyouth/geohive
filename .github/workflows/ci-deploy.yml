@@ -3,6 +3,10 @@ name: GeoHive CI & Cloudflare Deploy
 on:
   push:
     branches: [main, master]
+    paths-ignore:
+      - "TODO.md"
+      - "README.md"
+      - "docs/**"
   pull_request:
 
 jobs:
@@ -19,6 +23,19 @@ jobs:
           cache: npm
 
       - run: npm ci
+
+      - name: Cache Astro & Vite Build Artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            .astro
+            node_modules/.astro
+            node_modules/.vite
+          key: ${{ runner.os }}-astro-${{ hashFiles('package-lock.json', 'astro.config.mjs') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-astro-${{ hashFiles('package-lock.json', 'astro.config.mjs') }}-
+            ${{ runner.os }}-astro-
+
       - run: npm run cf-typegen
       - run: npm run check
       - run: npm run typecheck

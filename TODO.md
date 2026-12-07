@@ -72,10 +72,22 @@
   - [x] Built fine-grained TLM access resolver & quiz grader ([tlm.ts](src/lib/tlm.ts)) supporting both **GeoHive RBAC users** and **external event participants** (via `/events/[slug]/pass` token).
   - [x] Built **TLM Manager** ([TlmManagerPanel.tsx](src/components/TlmManagerPanel.tsx) + [collections/index.ts](src/pages/api/tlm/collections/index.ts)) and **TLM Reader & LMS Portal** ([TlmPortal.tsx](src/components/TlmPortal.tsx), [/learn](src/pages/learn/index.astro), [/events/[slug]/materials](src/pages/events/%5Bslug%5D/materials.astro), [progress.ts](src/pages/api/tlm/progress.ts)).
   - [x] Wired gated binary file storage for private TLM PDFs/datasets/videos in Backblaze B2 ([download.ts](src/pages/api/tlm/items/%5Bid%5D/download.ts), [TlmManagerPanel.tsx](src/components/TlmManagerPanel.tsx), [TlmPortal.tsx](src/components/TlmPortal.tsx) inline video + download, gated by RBAC + event `/pass` token + drip release, `Cache-Control: private, no-store`).
+  - [x] **RBAC UI Hygiene & Navbar Refresh:**
+    - [x] Updated [Nav.astro](src/components/Nav.astro) to display `"Supported by IGEO"` cleanly after the GeoHive logo on the left and keep Sign In / User pill isolated in the top-right corner.
+    - [x] Enforced strict Dashboard tab gating in [DashboardApp.tsx](src/components/DashboardApp.tsx) (`Config & Flags` / `RBAC Roster` Core Admin only; `Events`, `Chapters & CMS`, `TLM Manager`, `Media & B2`, `Deploys`, `Applications` Manager only; `member` defaults to `My Personal Page`).
+    - [ ] **Global Surgical Feature/Tab Access Gating:** Add per-user / global feature & tab capability flags (`events`, `cms`, `tlm`, `media`, `configs`, `deploys`, `applications`, `expenses`) so any feature or tab can be enabled/disabled globally or surgically per user across both UI visibility and API authorization.
 - [ ] **Expense Management, Budgeting & Surgical Portfolio RBAC (`migrations/0008_finance_portfolios.sql`):**
   - [ ] **Portfolios & Linking:** Create `finance_portfolios` (global ops, chapter funds, event grant budgets, infrastructure; optional `parent_portfolio_id` / linked sub-portfolios, currency, budget cap) so budgets can be linked across chapters, events, and core ops.
   - [ ] **Surgical RBAC & Invisible Tab Gating:** Add `finance_portfolio_grants` (`portfolio_id`, `user_id`, scoped permission `viewer | submitter | approver | manager`); default-deny all `/api/finance/*` routes AND omit the **Expenses & Budgets** Dashboard tab completely whenever a user has no permitted portfolio.
   - [ ] **Recurring Bills, Event Grants & Receipts:** Track `finance_entries` supporting recurring organizational bills (`monthly`/`quarterly`/`annual`, next due alerts), event grant allocations/inflows, reimbursements, approval workflow (`pending`/`approved`/`paid`), budget vs actual rollups, and private Backblaze B2 receipt attachments.
+
+---
+
+## Legal, Privacy & Compliance
+- [ ] Publish dedicated `/privacy` and `/terms` pages on `geohive.i-gymyouth.org` covering Firebase Auth + HttpOnly session cookies, event registrations & HMAC pass links, Cloudflare Turnstile, 3-provider email delivery (`geohive@i-gymyouth.org` via Brevo/Resend/Gmail), TLM quiz/progress records, correlated member personal profiles (`/members/[slug]`), and Backblaze B2 (`EU Central`) uploads; link both in [Footer.astro](src/components/Footer.astro), [RegistrationForm.tsx](src/components/RegistrationForm.tsx), and [LoginForm.tsx](src/components/LoginForm.tsx).
+- [ ] Add explicit under-16 / minor guardian consent notice on public event registration & member profile publishing forms (GDPR / DPDP / COPPA alignment, matching `igymweb/src/pages/privacy.astro`).
+- [ ] Include organizational contact info and clear opt-out/cancellation link (`/events/[slug]/pass?t=...`) on `[GeoHive · Events Broadcast]` emails.
+- [ ] Configure verified `/privacy` and `/terms` URLs under GCP `igym-geohive` **Google Auth Platform → Branding** if external OAuth branding verification is submitted.
 
 ---
 
@@ -98,6 +110,7 @@
 - [x] Added Astro security middleware ([src/middleware.ts](src/middleware.ts)) + static [public/_headers](public/_headers) with strict CSP (`challenges.cloudflare.com`, `apis.google.com`, `igym-geohive.firebaseapp.com`, `fonts.googleapis.com`), `X-Content-Type-Options: nosniff`, `Referrer-Policy`, and `X-Frame-Options: SAMEORIGIN`.
 - [x] Added Wrangler/Workerd + local D1 HTTP integration tests ([tests/integration.test.mjs](tests/integration.test.mjs)) verifying `/api/health`, security headers/CSP, JSON & ICS feeds, atomic capacity + duplicate rejection + waitlist overflow + pass cancellation, and `401`/`302` auth enforcement.
 - [x] Expanded Workerd + local D1 integration tests ([tests/integration.test.mjs](tests/integration.test.mjs)) to cover authenticated `403` coordinator role boundaries, `400` config schema validation, `409` optimistic lock conflicts, and TLM quiz auto-grading.
+- [x] Added Astro/Vite CI artifact caching & doc `paths-ignore` in [ci-deploy.yml](.github/workflows/ci-deploy.yml) and [docs/igymweb-geohive-deploy.yml](docs/igymweb-geohive-deploy.yml) so image/Vite caches persist across CI runs.
 - [ ] **WASM Live Preview Stack (v2 Studio):**
   - [ ] Add `ASTRO_PREVIEW_MODE=1` support in `igymweb` (`vite.build.cssMinify: false` to bypass native-only `lightningcss`, `passthroughImageService()` to skip `sharp` WASM).
   - [ ] Set up browser WASM runner (`@webcontainer/api` or OSS Node/WASI-threads shim) with `COOP`/`COEP` headers (and vendored fonts/SVGs for iOS Safari `require-corp` compatibility).

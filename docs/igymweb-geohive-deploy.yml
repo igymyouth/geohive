@@ -113,7 +113,20 @@ jobs:
           node-version: 24
           cache: npm
 
-      - run: npm ci && npm run check && npm run typecheck && npm run build && npm test
+      - run: npm ci
+
+      - name: Cache Astro Image & Vite Artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            node_modules/.astro
+            node_modules/.vite
+          key: ${{ runner.os }}-igymweb-astro-${{ hashFiles('package-lock.json', 'astro.config.mjs') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-igymweb-astro-${{ hashFiles('package-lock.json', 'astro.config.mjs') }}-
+            ${{ runner.os }}-igymweb-astro-
+
+      - run: npm run check && npm run typecheck && npm run build && npm test
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_IGYMWEB }}
           PUBLIC_FIREBASE_APP_CHECK_SITE_KEY: ${{ vars.PUBLIC_FIREBASE_APP_CHECK_SITE_KEY }}

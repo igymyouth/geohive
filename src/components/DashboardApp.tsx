@@ -27,7 +27,7 @@ export default function DashboardApp({ initialUser }: Props) {
   const isCoreAdmin = initialUser.role === "core_admin";
   const canManageAnyEvent = isCoreAdmin || initialUser.role === "chapter_coordinator";
 
-  const [tab, setTab] = useState<TabKey>("events");
+  const [tab, setTab] = useState<TabKey>(canManageAnyEvent ? "events" : "profile");
   const [banner, setBanner] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
 
   // Events state
@@ -466,18 +466,22 @@ export default function DashboardApp({ initialUser }: Props) {
       <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginBottom: "1.5rem" }}>
         {(
           [
-            ["events", "Events & Registration"],
             ...(canManageAnyEvent
               ? ([
+                  ["events", "Events & Registration"],
                   ["chapters", "Chapters & CMS"],
                   ["tlm", "TLM / LMS"],
                   ["media", "Media & B2"],
+                  ["deploys", "Attested Deploys"],
+                  ["igymweb", "Applications & Audit"],
                 ] as Array<[TabKey, string]>)
               : []),
-            ["configs", "Config & Flags"],
-            ["deploys", "Attested Deploys"],
-            ...(isCoreAdmin ? ([["users", "RBAC Roster"]] as Array<[TabKey, string]>) : []),
-            ...(canManageAnyEvent ? ([["igymweb", "Applications & Audit"]] as Array<[TabKey, string]>) : []),
+            ...(isCoreAdmin
+              ? ([
+                  ["configs", "Config & Flags"],
+                  ["users", "RBAC Roster"],
+                ] as Array<[TabKey, string]>)
+              : []),
             ["profile", "My Personal Page"],
           ] as Array<[TabKey, string]>
         ).map(([key, label]) => (

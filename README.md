@@ -1,14 +1,19 @@
 # GeoHive (`igymyouth/geohive`)
 
-Centralized operations hub, RBAC control centre, configuration manager, attested deployment trigger, and public event scheduling & registration portal for the **International Geoscience Youth Movement (I-GYM)**.
+Centralized operations hub, RBAC control centre, configuration & CMS manager, Backblaze B2 media library, TLM/LMS portal, attested deployment trigger, and public event scheduling & registration system for the **International Geoscience Youth Movement (I-GYM)**.
+
+- **Live Hub:** `https://geohive.i-gymyouth.org`
+- **Public Feeds:** `/api/public/events`, `/api/public/events.ics`, `/api/public/chapters`, `/api/public/members`, `/api/public/pages`
+- **Public Portals:** `/events`, `/learn`, `/members/<slug>`
 
 ## Architecture ($0/month Serverless Split)
 
 - **Hosting & API Wrappers:** Astro 7 (`output: "server"`) + React 19 islands on **Cloudflare Workers** (`@astrojs/cloudflare`)
-- **Primary Database:** **Cloudflare D1** (`migrations/0001_initial.sql`) for RBAC users, centralized events, registrations/waitlists, optimistic-locked configs, attested deploy jobs, and audit logs
-- **Hybrid Auth & RBAC:** Shared `igymweb` **Firebase Auth** (Google Sign-In + verified Email/Password fallback) verified via WebCrypto JWK in the Worker and mapped to D1 roles (`core_admin`, `chapter_coordinator`, `member`)
-- **External Participant Access:** Zero core-account bloat — public registration protected by **Cloudflare Turnstile** with HMAC-signed personal pass links (`/events/<slug>/pass?t=...`)
-- **3-Provider Transactional Emailer (`src/lib/email.ts`):** Automatic routing across **Gmail API** (`igymyouth@gmail.com`, OAuth2 `gmail.send`), **Brevo**, and **Resend**
+- **Primary Database:** **Cloudflare D1** (`migrations/0001_initial.sql` through `0007_cms_pages_members.sql`) for RBAC users, centralized events & waitlists, optimistic-locked CMS pages & configs, correlated chapter/member profiles, TLM/LMS modules, media metadata, attested deploy locks, and audit logs
+- **Hybrid Auth & RBAC:** Dedicated **`igym-geohive`** Firebase Auth (Google Sign-In + Email/Password fallback) verified via WebCrypto JWK in the Worker and mapped to D1 roles (`core_admin`, `chapter_coordinator`, `member`) with signed HttpOnly `geohive_session` cookies
+- **External Participant Access:** Zero core-account bloat — public registration protected by **Cloudflare Turnstile** with HMAC-signed personal pass links (`/events/<slug>/pass?t=...` & `/events/<slug>/materials?t=...`)
+- **Media & Gated TLM Storage:** **Backblaze B2** (`EU Central`, Private bucket, Object Lock off) via WebCrypto AWS SigV4 ([src/lib/b2.ts](src/lib/b2.ts)), browser-side WebP conversion ([client-media.ts](src/lib/client-media.ts)), Cloudflare Edge Cache + Bandwidth Alliance (`GET /api/media/public/...`), and RBAC/pass-gated streaming (`GET /api/tlm/items/[id]/download`)
+- **3-Provider Emailer (`src/lib/email.ts`):** Sends from **`geohive@i-gymyouth.org`** (`EMAIL_PROVIDER=brevo` default: **Brevo → Resend → Gmail API**) with automatic `[GeoHive · <Category>]` subject tags (`Events`, `Events Broadcast`, `Applications`, `TLM`, `Transactional`, `Keepalive`) and a bi-monthly keepalive workflow ([email-keepalive.yml](.github/workflows/email-keepalive.yml))
 
 ## Local Setup
 
@@ -26,20 +31,19 @@ Centralized operations hub, RBAC control centre, configuration manager, attested
    npm run dev
    ```
 
-## Production Setup (Cloudflare Workers + D1)
+## Production Setup (Cloudflare Workers + D1 + Secrets)
 
-1. Create the D1 database and paste the returned `database_id` into `wrangler.jsonc`:
+1. Provision D1 (`geohive-db` in `wrangler.jsonc`) and apply migrations (`ci-deploy.yml` runs this automatically on push to `main`):
    ```bash
-   npx wrangler d1 create geohive-db
    npm run db:migrate:remote
    ```
-2. Set Worker secrets:
-   - `TICKET_SIGNING_SECRET` (>=32 random chars)
-   - `TURNSTILE_SECRET_KEY` and `PUBLIC_TURNSTILE_SITE_KEY`
-   - `BOOTSTRAP_ADMIN_EMAILS` (initial Core Admin email(s))
-   - `GITHUB_TOKEN` (fine-grained PAT or GitHub App token with `Actions: write` on `igymyouth/igymweb`)
-   - `FIREBASE_SERVICE_ACCOUNT` (optional GCP Service Account JSON to inspect `igymweb` Firestore `Applications` / `Chapters`)
-   - Email credentials: `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN`, `BREVO_API_KEY`, `RESEND_API_KEY`
+2. Copy `.secrets.prod.example.json` to `.secrets.prod.json`, fill production values, and push non-empty keys in bulk:
+   ```bash
+   npm run secrets:push
+   ```
+   Included secrets (16 total): `BOOTSTRAP_ADMIN_EMAILS`, `TICKET_SIGNING_SECRET`, `PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`, `GITHUB_TOKEN`, `DEPLOY_CALLBACK_SECRET`, `FIREBASE_SERVICE_ACCOUNT`, `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN`, `BREVO_API_KEY`, `RESEND_API_KEY`, `B2_ENDPOINT`, `B2_BUCKET`, `B2_KEY_ID`, `B2_APP_KEY`.
+3. Import/sync student chapters & members from Firestore `Chapters`:
+   - In Dashboard → **Chapters & CMS** → **Import from igymweb Firestore**, or `POST /api/chapters?action=import_firestore` (Core Admin or `DEPLOY_CALLBACK_SECRET` bearer token).
 
 ### Gmail API Refresh Token Note
 1. In Google Cloud Console (`igym-geohive`) -> **Google Auth Platform -> Audience**, set Publishing Status to **In production** *before* authorizing `igymyouth@gmail.com` for the `https://www.googleapis.com/auth/gmail.send` scope (do **not** submit for formal CASA verification). This prevents 7-day refresh token expiration.
@@ -49,6 +53,7 @@ Centralized operations hub, RBAC control centre, configuration manager, attested
 ## Verification Commands
 
 ```bash
+npm run cf-typegen
 npm run check
 npm run typecheck
 npm run build
