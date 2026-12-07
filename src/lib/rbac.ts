@@ -1,4 +1,5 @@
 import type {
+  BaseUserRole,
   FeatureKey,
   FeatureMap,
   FeatureOverrides,
@@ -14,10 +15,35 @@ export const ALL_FEATURES: readonly FeatureKey[] = [
   "deploys",
   "applications",
   "expenses",
+  "roles",
   "profile",
 ];
 
 const ALLOWED_FEATURE_SET = new Set<string>(ALL_FEATURES);
+
+export function normalizeRoleSlug(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, "_")
+    .replace(/^[_-]+|[_-]+$/g, "")
+    .slice(0, 48);
+}
+
+export function getEffectiveBaseRole(user: SessionUser | null): BaseUserRole {
+  if (!user) return "member";
+  if (
+    user.baseRole === "core_admin" ||
+    user.baseRole === "chapter_coordinator" ||
+    user.baseRole === "member"
+  ) {
+    return user.baseRole;
+  }
+  if (user.role === "core_admin" || user.role === "chapter_coordinator") {
+    return user.role;
+  }
+  return "member";
+}
 
 export function parseFeatureOverrides(raw: unknown): FeatureOverrides {
   let obj: unknown = raw;
@@ -41,12 +67,30 @@ export function parseFeatureOverrides(raw: unknown): FeatureOverrides {
   return out;
 }
 
+export function buildFullRoleCapabilities(raw: unknown, fallbackBase: BaseUserRole = "member"): FeatureMap {
+  const isBaseAdmin = fallbackBase === "core_admin";
+  const isBaseCoord = fallbackBase === "chapter_coordinator";
+  const parsed = parseFeatureOverrides(raw);
+  return {
+    events: parsed.events ?? (isBaseAdmin || isBaseCoord),
+    cms: parsed.cms ?? (isBaseAdmin || isBaseCoord),
+    tlm: parsed.tlm ?? true,
+    media: parsed.media ?? (isBaseAdmin || isBaseCoord),
+    configs: parsed.configs ?? isBaseAdmin,
+    deploys: parsed.deploys ?? (isBaseAdmin || isBaseCoord),
+    applications: parsed.applications ?? isBaseAdmin,
+    expenses: parsed.expenses ?? true,
+    roles: parsed.roles ?? isBaseAdmin,
+    profile: parsed.profile ?? true,
+  };
+}
+
 export function isActiveUser(user: SessionUser | null): user is SessionUser {
   return Boolean(user && user.status === "active");
 }
 
 export function isCoreAdmin(user: SessionUser | null): boolean {
-  return isActiveUser(user) && user.role === "core_admin";
+  return isActiveUser(user) && getEffectiveBaseRole(user) === "core_admin";
 }
 
 export function resolveUserCapabilities(
@@ -63,12 +107,14 @@ export function resolveUserCapabilities(
     deploys: false,
     applications: false,
     expenses: false,
+    roles: false,
     profile: false,
   };
   if (!isActiveUser(user)) return empty;
 
-  const isCoord = user.role === "chapter_coordinator";
-  const isAdmin = user.role === "core_admin";
+  const baseRole = getEffectiveBaseRole(user);
+  const isAdmin = baseRole === "core_admin";
+  const isCoord = baseRole === "chapter_coordinator";
 
   const caps: FeatureMap = {
     events: isAdmin || isCoord,
@@ -79,21 +125,40 @@ export function resolveUserCapabilities(
     deploys: isAdmin || (isCoord && Boolean(user.chapterCode)),
     applications: isAdmin,
     expenses: isAdmin || hasFinancePortfolioGrant,
+    roles: isAdmin,
     profile: true,
   };
 
+  // Layer role-table capabilities (editable for all roles including system roles)
+  const roleCaps = user.roleCapabilities ?? {};
+  for (const key of ALL_FEATURES) {
+    const val = roleCaps[key];
+    if (typeof val !== "boolean") continue;
+    if (key === "expenses") {
+      // Keep invisible Expenses tab gated on active portfolio grant unless core_admin
+      if (!val) caps.expenses = false;
+      continue;
+    }
+    if (key === "deploys" && isCoord && !isAdmin && val && !user.chapterCode) {
+      continue;
+    }
+    caps[key] = val;
+  }
+
+  // Layer per-user surgical overrides
   const overrides = user.featureOverrides ?? {};
   for (const key of ALL_FEATURES) {
-    // Prevent non-core_admin privilege escalation onto global Config & Flags
-    if (key === "configs" && !isAdmin) continue;
+    // Prevent non-core_admin privilege escalation onto global Config & Flags unless role template granted it
+    if (key === "configs" && !isAdmin && !roleCaps.configs) continue;
     const ov = overrides[key];
     if (typeof ov === "boolean") {
       caps[key] = ov;
     }
   }
 
+  // Global feature kill switches
   for (const key of ALL_FEATURES) {
-    // Keep configs available to Core Admins as the control plane for re-enabling global toggles
+    // Keep configs available to Core Admins as control plane when restoring global toggles
     if (key === "configs" && isAdmin) continue;
     if (globalToggles[key] === false) {
       caps[key] = false;
@@ -112,12 +177,19 @@ export function hasFeatureAccess(
   return resolveUserCapabilities(user, globalToggles, hasFinancePortfolioGrant)[feature];
 }
 
-export function canManageUsers(user: SessionUser | null): boolean {
-  return isCoreAdmin(user);
+export function canManageUsers(
+  user: SessionUser | null,
+  globalToggles: FeatureOverrides = {},
+): boolean {
+  if (!isActiveUser(user)) return false;
+  if (user.capabilities) return Boolean(user.capabilities.roles);
+  return hasFeatureAccess(user, "roles", globalToggles);
 }
 
 export function canManageConfigs(user: SessionUser | null): boolean {
-  return isCoreAdmin(user);
+  if (!isActiveUser(user)) return false;
+  if (user.capabilities) return Boolean(user.capabilities.configs);
+  return hasFeatureAccess(user, "configs");
 }
 
 export function canReadApplications(
@@ -129,8 +201,9 @@ export function canReadApplications(
 
 export function canManageEvent(user: SessionUser | null, eventChapterCode: string | null): boolean {
   if (!isActiveUser(user)) return false;
-  if (user.role === "core_admin") return true;
-  if (user.role === "chapter_coordinator") {
+  const baseRole = getEffectiveBaseRole(user);
+  if (baseRole === "core_admin") return true;
+  if (baseRole === "chapter_coordinator") {
     return Boolean(
       user.chapterCode &&
       eventChapterCode &&
@@ -142,8 +215,9 @@ export function canManageEvent(user: SessionUser | null, eventChapterCode: strin
 
 export function canCreateEvent(user: SessionUser | null, targetChapterCode: string | null): boolean {
   if (!isActiveUser(user)) return false;
-  if (user.role === "core_admin") return true;
-  if (user.role === "chapter_coordinator") {
+  const baseRole = getEffectiveBaseRole(user);
+  if (baseRole === "core_admin") return true;
+  if (baseRole === "chapter_coordinator") {
     return Boolean(
       user.chapterCode &&
       targetChapterCode &&
@@ -155,6 +229,7 @@ export function canCreateEvent(user: SessionUser | null, targetChapterCode: stri
 
 export function canDispatchDeploy(user: SessionUser | null, scope: "global" | "chapter" = "global"): boolean {
   if (!isActiveUser(user)) return false;
-  if (user.role === "core_admin") return true;
-  return scope === "chapter" && user.role === "chapter_coordinator" && Boolean(user.chapterCode);
+  const baseRole = getEffectiveBaseRole(user);
+  if (baseRole === "core_admin") return true;
+  return scope === "chapter" && baseRole === "chapter_coordinator" && Boolean(user.chapterCode);
 }

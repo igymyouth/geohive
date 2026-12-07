@@ -1,4 +1,5 @@
-export type UserRole = "core_admin" | "chapter_coordinator" | "member";
+export type BaseUserRole = "core_admin" | "chapter_coordinator" | "member";
+export type UserRole = string;
 export type UserStatus = "active" | "invited" | "suspended";
 
 export type FeatureKey =
@@ -10,10 +11,23 @@ export type FeatureKey =
   | "deploys"
   | "applications"
   | "expenses"
+  | "roles"
   | "profile";
 
 export type FeatureMap = Record<FeatureKey, boolean>;
 export type FeatureOverrides = Partial<Record<FeatureKey, boolean>>;
+
+export interface RbacRoleRecord {
+  slug: string;
+  name: string;
+  description: string;
+  base_role: BaseUserRole;
+  capabilities_json: string;
+  is_system: number;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
 
 export interface DbUser {
   id: string;
@@ -34,6 +48,9 @@ export interface SessionUser {
   email: string;
   displayName: string;
   role: UserRole;
+  baseRole?: BaseUserRole;
+  roleName?: string;
+  roleCapabilities?: FeatureOverrides;
   chapterCode: string | null;
   status: UserStatus;
   featureOverrides?: FeatureOverrides;

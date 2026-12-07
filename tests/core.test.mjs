@@ -538,7 +538,27 @@ describe("GeoHive Core Libraries", () => {
     const hackedCaps = rbac.resolveUserCapabilities({ ...coord, featureOverrides: { configs: true } }, {}, false);
     assert.equal(hackedCaps.configs, false);
 
-    assert.equal(validation.validateKnownConfigPayload("geohive.feature_toggles", { expenses: false }).ok, true);
+    // Custom role capability resolution + scoped 'roles' management
+    assert.equal(rbac.normalizeRoleSlug("  Finance Steward! "), "finance_steward");
+    const steward = {
+      id: "u_s",
+      email: "s@x.org",
+      displayName: "Steward",
+      role: "finance_steward",
+      baseRole: "chapter_coordinator",
+      roleName: "Finance Steward",
+      roleCapabilities: rbac.buildFullRoleCapabilities({ roles: true, media: false, expenses: false }, "chapter_coordinator"),
+      chapterCode: "in",
+      status: "active",
+    };
+    const stewardCaps = rbac.resolveUserCapabilities(steward, {}, false);
+    assert.equal(stewardCaps.roles, true);
+    assert.equal(stewardCaps.media, false);
+    assert.equal(stewardCaps.events, true);
+    assert.equal(rbac.canManageUsers({ ...steward, capabilities: stewardCaps }), true);
+    assert.equal(rbac.hasFeatureAccess(steward, "roles", { roles: false }, false), false);
+
+    assert.equal(validation.validateKnownConfigPayload("geohive.feature_toggles", { expenses: false, roles: true }).ok, true);
     assert.equal(validation.validateKnownConfigPayload("geohive.feature_toggles", { bogus: true }).ok, false);
 
     assert.equal(financeLib.hasPortfolioPermission("approver", "submitter"), true);

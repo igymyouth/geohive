@@ -137,6 +137,7 @@ export function validateKnownConfigPayload(
       "deploys",
       "applications",
       "expenses",
+      "roles",
       "profile",
     ]);
     for (const [fKey, fVal] of Object.entries(obj)) {

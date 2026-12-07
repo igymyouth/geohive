@@ -71,7 +71,7 @@ const current = Astro.url.pathname.replace(/\/$/, "") || "/";
       <div class="nav-actions">
         {user ? (
           <a href="/dashboard" class="tag tag--ok" title={user.email}>
-            {user.displayName} ({user.role.replace("_", " ")})
+            {user.displayName} ({user.roleName || user.role.replace(/_/g, " ")})
           </a>
         ) : (
           <a href="/login" class="btn btn-primary btn-sm">Sign In</a>

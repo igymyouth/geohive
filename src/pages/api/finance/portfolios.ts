@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../lib/cf-env";
 import { requireFeatureAccess } from "../../../lib/features-server";
+import { isCoreAdmin } from "../../../lib/rbac";
 import { normalizeCurrencyCode } from "../../../lib/finance";
 import { requirePortfolioPermission } from "../../../lib/finance-server";
 import { normalizeChapterCode, normalizeSlug } from "../../../lib/validation";
@@ -40,7 +41,7 @@ export const POST: APIRoute = async ({ request }) => {
     budgetMinor?: number;
   };
 
-  if (user.role !== "core_admin") {
+  if (!isCoreAdmin(user)) {
     if (!body.parentPortfolioId) {
       return Response.json({ error: "Forbidden: Core Admin required for top-level portfolios." }, { status: 403 });
     }
@@ -110,7 +111,7 @@ export const POST: APIRoute = async ({ request }) => {
   }
 
   // If a non-core_admin sub-portfolio manager created it under a parent, auto-grant them manager on the child
-  if (user.role !== "core_admin") {
+  if (!isCoreAdmin(user)) {
     const grantId = `fgr_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
     await env.DB.prepare(
       `INSERT INTO finance_portfolio_grants (id, portfolio_id, user_id, permission, created_by)

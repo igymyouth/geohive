@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { uploadGeoHiveMedia } from "../lib/client-media";
+import { isCoreAdmin as checkCoreAdmin } from "../lib/rbac";
 import type {
   EventRecord,
   SessionUser,
@@ -15,7 +16,7 @@ interface Props {
 }
 
 export default function TlmManagerPanel({ user, events, onBanner }: Props) {
-  const isCoreAdmin = user.role === "core_admin";
+  const isCoreAdmin = checkCoreAdmin(user);
   const [collections, setCollections] = useState<TlmCollectionRecord[]>([]);
   const [activeCol, setActiveCol] = useState<TlmCollectionRecord | null>(null);
   const [items, setItems] = useState<TlmItemRecord[]>([]);

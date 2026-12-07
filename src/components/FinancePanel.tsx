@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { formatMinorCurrency, hasPortfolioPermission, type PortfolioRollup } from "../lib/finance";
+import { isCoreAdmin as checkCoreAdmin } from "../lib/rbac";
 import type {
   DbUser,
   EventRecord,
@@ -24,7 +25,7 @@ type PortfolioWithPerm = FinancePortfolioRecord & { myPermission: FinancePermiss
 type GrantWithUser = FinancePortfolioGrantRecord & { user_email: string; user_name: string };
 
 export default function FinancePanel({ user, onBanner }: Props) {
-  const isCoreAdmin = user.role === "core_admin";
+  const isCoreAdmin = checkCoreAdmin(user);
   const [portfolios, setPortfolios] = useState<PortfolioWithPerm[]>([]);
   const [entries, setEntries] = useState<FinanceEntryRecord[]>([]);
   const [links, setLinks] = useState<FinancePortfolioLinkRecord[]>([]);

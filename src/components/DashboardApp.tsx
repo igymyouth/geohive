@@ -7,17 +7,15 @@ import ApplicationsBridgePanel from "./ApplicationsBridgePanel";
 import MediaLibraryPanel from "./MediaLibraryPanel";
 import MemberProfilePanel from "./MemberProfilePanel";
 import FinancePanel from "./FinancePanel";
-import { parseFeatureOverrides, resolveUserCapabilities } from "../lib/rbac";
+import RbacRolesPanel from "./RbacRolesPanel";
+import { getEffectiveBaseRole, isCoreAdmin as checkCoreAdmin, resolveUserCapabilities } from "../lib/rbac";
 import type {
   CmsConfigRecord,
-  DbUser,
   DeployJobRecord,
   EventRecord,
-  FeatureKey,
+  FeatureMap,
   RegistrationRecord,
   SessionUser,
-  UserRole,
-  UserStatus,
 } from "../lib/types";
 
 interface Props {
@@ -26,32 +24,29 @@ interface Props {
 
 type TabKey = "events" | "chapters" | "tlm" | "media" | "expenses" | "profile" | "configs" | "deploys" | "users" | "igymweb";
 
-const SURGICAL_FEATURE_KEYS: FeatureKey[] = [
-  "events",
-  "cms",
-  "tlm",
-  "media",
-  "expenses",
-  "deploys",
-  "applications",
-  "profile",
-];
-
 export default function DashboardApp({ initialUser }: Props) {
-  const isCoreAdmin = initialUser.role === "core_admin";
-  const canManageAnyEvent = isCoreAdmin || initialUser.role === "chapter_coordinator";
-  const caps = initialUser.capabilities ?? resolveUserCapabilities(initialUser);
+  const [currentUser, setCurrentUser] = useState<SessionUser>(initialUser);
+  const [liveCaps, setLiveCaps] = useState<FeatureMap>(
+    () => initialUser.capabilities ?? resolveUserCapabilities(initialUser),
+  );
+  const isCoreAdmin = checkCoreAdmin(currentUser);
+  const effectiveBase = getEffectiveBaseRole(currentUser);
+  const canManageAnyEvent =
+    isCoreAdmin ||
+    effectiveBase === "chapter_coordinator" ||
+    Boolean(liveCaps.events || liveCaps.cms || liveCaps.media);
+  const caps = liveCaps;
 
   const visibleTabs: Array<[TabKey, string]> = [
-    ...(caps.events && canManageAnyEvent ? ([["events", "Events & Registration"]] as Array<[TabKey, string]>) : []),
-    ...(caps.cms && canManageAnyEvent ? ([["chapters", "Members Sheet & CMS"]] as Array<[TabKey, string]>) : []),
+    ...(caps.events ? ([["events", "Events & Registration"]] as Array<[TabKey, string]>) : []),
+    ...(caps.cms ? ([["chapters", "Members Sheet & CMS"]] as Array<[TabKey, string]>) : []),
     ...(caps.tlm && canManageAnyEvent ? ([["tlm", "TLM / LMS"]] as Array<[TabKey, string]>) : []),
-    ...(caps.media && canManageAnyEvent ? ([["media", "Media & B2"]] as Array<[TabKey, string]>) : []),
+    ...(caps.media ? ([["media", "Media & B2"]] as Array<[TabKey, string]>) : []),
     ...(caps.expenses ? ([["expenses", "Expenses & Budgets"]] as Array<[TabKey, string]>) : []),
     ...(caps.deploys ? ([["deploys", "Attested Deploys"]] as Array<[TabKey, string]>) : []),
     ...(caps.applications ? ([["igymweb", "Applications & Audit"]] as Array<[TabKey, string]>) : []),
-    ...(isCoreAdmin && caps.configs ? ([["configs", "Config & Flags"]] as Array<[TabKey, string]>) : []),
-    ...(isCoreAdmin ? ([["users", "RBAC Roster"]] as Array<[TabKey, string]>) : []),
+    ...(caps.configs ? ([["configs", "Config & Flags"]] as Array<[TabKey, string]>) : []),
+    ...(caps.roles ? ([["users", "RBAC & Roles"]] as Array<[TabKey, string]>) : []),
     ...(caps.profile ? ([["profile", "My Personal Page"]] as Array<[TabKey, string]>) : []),
   ];
 
@@ -99,13 +94,6 @@ export default function DashboardApp({ initialUser }: Props) {
   const [deploySummary, setDeploySummary] = useState("Sync GeoHive event/chapter updates to igymweb");
   const [deployWorkflow, setDeployWorkflow] = useState("geohive-deploy.yml");
 
-  // Users state
-  const [users, setUsers] = useState<Omit<DbUser, "firebase_uid" | "auth_providers">[]>([]);
-  const [newEmail, setNewEmail] = useState("");
-  const [newName, setNewName] = useState("");
-  const [newRole, setNewRole] = useState<UserRole>("chapter_coordinator");
-  const [newChapter, setNewChapter] = useState("");
-
   const loadEvents = useCallback(async () => {
     const res = await fetch("/api/events");
     if (res.ok) {
@@ -134,21 +122,22 @@ export default function DashboardApp({ initialUser }: Props) {
     }
   }, []);
 
-  const loadUsers = useCallback(async () => {
-    if (!isCoreAdmin) return;
-    const res = await fetch("/api/users");
+  const refreshMe = useCallback(async () => {
+    const res = await fetch("/api/auth/me");
     if (res.ok) {
-      const data = (await res.json()) as { users: Omit<DbUser, "firebase_uid" | "auth_providers">[] };
-      setUsers(data.users || []);
+      const data = (await res.json()) as { user: SessionUser | null };
+      if (data.user) {
+        setCurrentUser(data.user);
+        setLiveCaps(data.user.capabilities ?? resolveUserCapabilities(data.user));
+      }
     }
-  }, [isCoreAdmin]);
+  }, []);
 
   useEffect(() => {
-    if (caps.events && canManageAnyEvent) loadEvents();
-    if (caps.configs && isCoreAdmin) loadConfigs();
+    if (caps.events) loadEvents();
+    if (caps.configs || isCoreAdmin) loadConfigs();
     if (caps.deploys) loadDeploys();
-    loadUsers();
-  }, [caps.events, caps.configs, caps.deploys, canManageAnyEvent, isCoreAdmin, loadEvents, loadConfigs, loadDeploys, loadUsers]);
+  }, [caps.events, caps.configs, caps.deploys, isCoreAdmin, loadEvents, loadConfigs, loadDeploys]);
 
   const resetEventForm = () => {
     setEditingSlug(null);
@@ -409,70 +398,6 @@ export default function DashboardApp({ initialUser }: Props) {
     await loadDeploys();
   };
 
-  const handleInviteUser = async (e: React.SyntheticEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    setBanner(null);
-    const res = await fetch("/api/users", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        email: newEmail,
-        displayName: newName,
-        role: newRole,
-        chapterCode: newChapter || null,
-      }),
-    });
-    const data = (await res.json().catch(() => ({}))) as { error?: string };
-    if (!res.ok) {
-      setBanner({ kind: "err", text: data.error || "Failed to invite user." });
-      return;
-    }
-    setNewEmail("");
-    setNewName("");
-    setNewChapter("");
-    setBanner({ kind: "ok", text: "User invited to GeoHive roster." });
-    await loadUsers();
-  };
-
-  const handleUpdateUserStatus = async (id: string, status: UserStatus) => {
-    const res = await fetch("/api/users", {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ id, status }),
-    });
-    const data = (await res.json().catch(() => ({}))) as { error?: string };
-    if (!res.ok) {
-      setBanner({ kind: "err", text: data.error || "Failed to update user." });
-      return;
-    }
-    await loadUsers();
-  };
-
-  const handleToggleUserFeature = async (
-    targetUser: Omit<DbUser, "firebase_uid" | "auth_providers">,
-    feature: FeatureKey,
-  ) => {
-    const current = parseFeatureOverrides(targetUser.feature_overrides_json);
-    const prev = current[feature];
-    const next: Record<string, boolean> = { ...current };
-    if (prev === undefined) next[feature] = true;
-    else if (prev === true) next[feature] = false;
-    else delete next[feature];
-
-    const res = await fetch("/api/users", {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ id: targetUser.id, featureOverrides: next }),
-    });
-    if (!res.ok) {
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
-      setBanner({ kind: "err", text: data.error || "Failed to update feature override." });
-      return;
-    }
-    setBanner({ kind: "ok", text: `Updated surgical "${feature}" gate for ${targetUser.display_name}.` });
-    await loadUsers();
-  };
-
   const handleSignOut = async () => {
     await signOutGeoHive();
     window.location.href = "/login";
@@ -493,8 +418,8 @@ export default function DashboardApp({ initialUser }: Props) {
       >
         <div>
           <span className="eyebrow" style={{ marginBottom: "0.35rem" }}>
-            Signed In · {initialUser.role.replace("_", " ")}
-            {initialUser.chapterCode ? ` (${initialUser.chapterCode.toUpperCase()})` : ""}
+            Signed In · {currentUser.roleName || currentUser.role.replace(/_/g, " ")}
+            {currentUser.chapterCode ? ` (${currentUser.chapterCode.toUpperCase()})` : ""}
           </span>
           <h2 style={{ margin: 0, fontSize: "1.55rem" }}>{initialUser.displayName}</h2>
           <p className="mono" style={{ margin: 0, fontSize: "0.84rem" }}>
@@ -1157,149 +1082,32 @@ export default function DashboardApp({ initialUser }: Props) {
         </div>
       )}
 
-      {tab === "users" && isCoreAdmin && (
-        <div className="grid-2" style={{ alignItems: "start" }}>
-          <div className="card">
-            <h3 style={{ marginTop: 0 }}>Internal Roster ({users.length})</h3>
-            <div className="table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Member</th>
-                    <th>Role</th>
-                    <th>Status</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {users.map((u) => {
-                    const overrides = parseFeatureOverrides(u.feature_overrides_json);
-                    return (
-                      <tr key={u.id}>
-                        <td>
-                          <strong>{u.display_name}</strong>
-                          <div className="mono" style={{ fontSize: "0.78rem" }}>{u.email}</div>
-                          <div style={{ display: "flex", gap: "0.25rem", flexWrap: "wrap", marginTop: "0.35rem" }}>
-                            {SURGICAL_FEATURE_KEYS.map((fk) => {
-                              const ov = overrides[fk];
-                              return (
-                                <button
-                                  key={fk}
-                                  type="button"
-                                  title={`Click to cycle ${fk}: auto -> on -> off`}
-                                  onClick={() => handleToggleUserFeature(u, fk)}
-                                  className={`tag mono ${ov === true ? "tag--ok" : ov === false ? "tag--err" : ""}`}
-                                  style={{ cursor: "pointer", fontSize: "0.68rem", border: "1px solid var(--line)" }}
-                                >
-                                  {fk}:{ov === true ? "on" : ov === false ? "off" : "auto"}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </td>
-                        <td className="mono">
-                          {u.role}
-                          {u.chapter_code ? ` (${u.chapter_code})` : ""}
-                        </td>
-                        <td>
-                          <span className={`tag ${u.status === "active" ? "tag--ok" : "tag--warn"}`}>
-                            {u.status}
-                          </span>
-                        </td>
-                        <td>
-                          {u.id !== initialUser.id && (
-                            <button
-                              type="button"
-                              className="btn btn-ghost btn-sm"
-                              onClick={() =>
-                                handleUpdateUserStatus(u.id, u.status === "suspended" ? "active" : "suspended")
-                              }
-                            >
-                              {u.status === "suspended" ? "Restore" : "Suspend"}
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <form onSubmit={handleInviteUser} className="card">
-            <h3 style={{ marginTop: 0 }}>Invite Member / Coordinator</h3>
-            <div className="field">
-              <label htmlFor="usr-email">Email *</label>
-              <input
-                id="usr-email"
-                type="email"
-                required
-                value={newEmail}
-                onChange={(e) => setNewEmail(e.target.value)}
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="usr-name">Display Name *</label>
-              <input
-                id="usr-name"
-                required
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-              />
-            </div>
-            <div className="grid-2">
-              <div className="field">
-                <label htmlFor="usr-role">Role</label>
-                <select
-                  id="usr-role"
-                  value={newRole}
-                  onChange={(e) => setNewRole(e.target.value as UserRole)}
-                >
-                  <option value="core_admin">Core Admin</option>
-                  <option value="chapter_coordinator">Chapter Coordinator</option>
-                  <option value="member">Member</option>
-                </select>
-              </div>
-              <div className="field">
-                <label htmlFor="usr-chap">Chapter ISO-2</label>
-                <input
-                  id="usr-chap"
-                  value={newChapter}
-                  onChange={(e) => setNewChapter(e.target.value)}
-                  placeholder="ca, in, gb..."
-                />
-              </div>
-            </div>
-            <button type="submit" className="btn btn-primary">
-              Add to Allowlist
-            </button>
-          </form>
-        </div>
+      {tab === "users" && caps.roles && (
+        <RbacRolesPanel initialUser={currentUser} onBanner={setBanner} onAuthRefresh={refreshMe} />
       )}
 
-      {tab === "chapters" && caps.cms && canManageAnyEvent && (
-        <ChaptersPanel user={initialUser} onBanner={setBanner} />
+      {tab === "chapters" && caps.cms && (
+        <ChaptersPanel user={currentUser} onBanner={setBanner} />
       )}
 
       {tab === "tlm" && caps.tlm && canManageAnyEvent && (
-        <TlmManagerPanel user={initialUser} events={events} onBanner={setBanner} />
+        <TlmManagerPanel user={currentUser} events={events} onBanner={setBanner} />
       )}
 
-      {tab === "media" && caps.media && canManageAnyEvent && (
-        <MediaLibraryPanel user={initialUser} onBanner={setBanner} />
+      {tab === "media" && caps.media && (
+        <MediaLibraryPanel user={currentUser} onBanner={setBanner} />
       )}
 
       {tab === "expenses" && caps.expenses && (
-        <FinancePanel user={initialUser} onBanner={setBanner} />
+        <FinancePanel user={currentUser} onBanner={setBanner} />
       )}
 
       {tab === "igymweb" && caps.applications && (
-        <ApplicationsBridgePanel user={initialUser} onBanner={setBanner} />
+        <ApplicationsBridgePanel user={currentUser} onBanner={setBanner} />
       )}
 
       {tab === "profile" && caps.profile && (
-        <MemberProfilePanel user={initialUser} onBanner={setBanner} />
+        <MemberProfilePanel user={currentUser} onBanner={setBanner} />
       )}
     </div>
   );

@@ -1,4 +1,4 @@
-import type { DbUser, GeoHiveEnv, SessionUser } from "./types";
+import type { DbUser, GeoHiveEnv, RbacRoleRecord, SessionUser } from "./types";
 import { verifyFirebaseIdToken } from "./firebase-jwt";
 import { signPayload, verifySignedPayload } from "./tickets";
 import { parseFeatureOverrides } from "./rbac";
@@ -12,12 +12,25 @@ interface SessionCookieClaims {
   exp: number;
 }
 
-function toSessionUser(row: DbUser): SessionUser {
+async function hydrateSessionUser(db: D1Database, row: DbUser): Promise<SessionUser> {
+  const roleRow = await db
+    .prepare("SELECT slug, name, base_role, capabilities_json FROM rbac_roles WHERE slug = ?1 LIMIT 1")
+    .bind(row.role)
+    .first<Pick<RbacRoleRecord, "slug" | "name" | "base_role" | "capabilities_json">>()
+    .catch(() => null);
+
   return {
     id: row.id,
     email: row.email,
     displayName: row.display_name,
     role: row.role,
+    ...(roleRow
+      ? {
+          baseRole: roleRow.base_role,
+          roleName: roleRow.name,
+          roleCapabilities: parseFeatureOverrides(roleRow.capabilities_json),
+        }
+      : {}),
     chapterCode: row.chapter_code,
     status: row.status,
     featureOverrides: parseFeatureOverrides(row.feature_overrides_json),
@@ -130,7 +143,7 @@ export async function authenticateWithFirebaseToken(
     secret,
   );
 
-  return { user: toSessionUser(existing), cookieValue };
+  return { user: await hydrateSessionUser(env.DB, existing), cookieValue };
 }
 
 export async function getSessionUser(request: Request, env: GeoHiveEnv): Promise<SessionUser | null> {
@@ -145,7 +158,7 @@ export async function getSessionUser(request: Request, env: GeoHiveEnv): Promise
         const row = await env.DB.prepare("SELECT * FROM users WHERE email = ?1 AND status = 'active'")
           .bind(claims.email)
           .first<DbUser>();
-        return row ? toSessionUser(row) : null;
+        return row ? await hydrateSessionUser(env.DB, row) : null;
       } catch {
         return null;
       }
@@ -166,7 +179,7 @@ export async function getSessionUser(request: Request, env: GeoHiveEnv): Promise
   const row = await env.DB.prepare("SELECT * FROM users WHERE id = ?1 AND status = 'active'")
     .bind(claims.uid)
     .first<DbUser>();
-  return row ? toSessionUser(row) : null;
+  return row ? await hydrateSessionUser(env.DB, row) : null;
 }
 
 export function buildSessionCookieHeader(cookieValue: string, isSecure: boolean): string {

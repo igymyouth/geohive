@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import NormalPagesCmsPanel from "./NormalPagesCmsPanel";
 import { chapterFlagUrl, escapeCsvCell } from "../lib/members";
+import { isCoreAdmin as checkCoreAdmin } from "../lib/rbac";
 import type {
   ChapterMemberRecord,
   ChapterRecord,
@@ -30,7 +31,7 @@ interface DraftRowPatch {
 }
 
 export default function ChaptersPanel({ user, onBanner }: Props) {
-  const isCoreAdmin = user.role === "core_admin";
+  const isCoreAdmin = checkCoreAdmin(user);
   const [subView, setSubView] = useState<SubView>("sheet");
 
   const [chapters, setChapters] = useState<Array<ChapterRecord & { member_count: number }>>([]);
@@ -551,13 +552,13 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
                 />
               </div>
               <div className="field" style={{ marginBottom: 0 }}>
-                <label htmlFor="sheet-chapter">Country Column Filter</label>
+                <label htmlFor="sheet-chapter">Chapter Column Filter</label>
                 <select
                   id="sheet-chapter"
                   value={sheetChapterFilter}
                   onChange={(e) => setSheetChapterFilter(e.target.value)}
                 >
-                  <option value="">All Countries ({allMembers.length})</option>
+                  <option value="">All Chapters ({allMembers.length})</option>
                   {chapters.map((c) => (
                     <option key={c.code} value={c.code}>
                       {c.name} ({c.code.toUpperCase()}) — {c.member_count}
@@ -575,7 +576,7 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>Country</th>
+                    <th>Chapter</th>
                     <th>Full Name</th>
                     <th>Role Title</th>
                     <th>Institution</th>
@@ -800,7 +801,7 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
 
               <div className="grid-3">
                 <div className="field">
-                  <label htmlFor="mem-ch">Country *</label>
+                  <label htmlFor="mem-ch">Chapter *</label>
                   <select
                     id="mem-ch"
                     required

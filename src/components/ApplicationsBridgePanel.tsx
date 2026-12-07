@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { isCoreAdmin as checkCoreAdmin } from "../lib/rbac";
 import type { ApplicationTriageRecord, AuditLogRecord, SessionUser } from "../lib/types";
 
 interface Props {
@@ -7,7 +8,7 @@ interface Props {
 }
 
 export default function ApplicationsBridgePanel({ user, onBanner }: Props) {
-  const isCoreAdmin = user.role === "core_admin";
+  const isCoreAdmin = checkCoreAdmin(user);
   const [collection, setCollection] = useState<"Applications" | "Chapters">(
     isCoreAdmin ? "Applications" : "Chapters",
   );

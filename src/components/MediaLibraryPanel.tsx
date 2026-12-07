@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { uploadGeoHiveMedia, type SerializedMediaAsset } from "../lib/client-media";
+import { isCoreAdmin as checkCoreAdmin } from "../lib/rbac";
 import type { SessionUser } from "../lib/types";
 
 interface Props {
@@ -14,7 +15,7 @@ function formatBytes(bytes: number): string {
 }
 
 export default function MediaLibraryPanel({ user, onBanner }: Props) {
-  const isCoreAdmin = user.role === "core_admin";
+  const isCoreAdmin = checkCoreAdmin(user);
   const [b2Configured, setB2Configured] = useState(true);
   const [assets, setAssets] = useState<SerializedMediaAsset[]>([]);
   const [visibilityFilter, setVisibilityFilter] = useState<"all" | "public" | "tlm">("all");

@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../../lib/cf-env";
 import { getSessionUser } from "../../../../lib/session";
-import { canManageEvent } from "../../../../lib/rbac";
+import { canManageEvent, isCoreAdmin } from "../../../../lib/rbac";
 import { writeAuditLog } from "../../../../lib/audit";
 import type { EventRecord, RegistrationRecord } from "../../../../lib/types";
 
@@ -90,7 +90,7 @@ export const PATCH: APIRoute = async ({ params, request }) => {
     body.eventType && validTypes.has(body.eventType) ? body.eventType : event.event_type;
 
   const nextChapterCode =
-    user.role === "core_admin" && body.chapterCode !== undefined
+    isCoreAdmin(user) && body.chapterCode !== undefined
       ? body.chapterCode && /^[a-z]{2}$/i.test(body.chapterCode.trim())
         ? body.chapterCode.trim().toLowerCase()
         : null

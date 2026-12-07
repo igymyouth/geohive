@@ -674,4 +674,106 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     assert.ok(ca);
     assert.equal(ca.lat, 56.1304);
   });
+
+  it("supports custom RBAC roles, modifying built-in roles, and scoped role-table edit access", async () => {
+    const adminCookie = createSignedSessionCookie("usr_admin", "admin@i-gymyouth.org");
+    const coordCookie = createSignedSessionCookie("usr_coord_in", "coord-in@i-gymyouth.org");
+
+    // 1. Default coordinator lacks 'roles' permission
+    const coordRolesDenied = await worker.fetch("http://geohive.local/api/roles", {
+      headers: { cookie: coordCookie },
+    });
+    assert.equal(coordRolesDenied.status, 403);
+
+    // 2. Create custom role 'role_steward' with 'roles: true' and 'cms: false'
+    const createRoleRes = await worker.fetch("http://geohive.local/api/roles", {
+      method: "PUT",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({
+        slug: "role_steward",
+        name: "Role Steward",
+        description: "Delegates RBAC and user onboarding",
+        baseRole: "chapter_coordinator",
+        capabilities: {
+          events: true,
+          cms: false,
+          tlm: true,
+          media: false,
+          configs: false,
+          deploys: false,
+          applications: false,
+          expenses: false,
+          roles: true,
+          profile: true,
+        },
+      }),
+    });
+    assert.equal(createRoleRes.status, 201);
+
+    // Clear media:false override from earlier test & assign role_steward to usr_coord_in
+    const assignSteward = await worker.fetch("http://geohive.local/api/users", {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({
+        id: "usr_coord_in",
+        role: "role_steward",
+        chapterCode: "in",
+        featureOverrides: {},
+      }),
+    });
+    assert.equal(assignSteward.status, 200);
+
+    // 3. Role Steward can read and edit roles table (including built-in roles!) and users roster
+    const stewardRolesOk = await worker.fetch("http://geohive.local/api/roles", {
+      headers: { cookie: coordCookie },
+    });
+    assert.equal(stewardRolesOk.status, 200);
+    const stewardRolesJson = await stewardRolesOk.json();
+    assert.ok(stewardRolesJson.roles.some((r) => r.slug === "role_steward"));
+
+    const editMemberRole = await worker.fetch("http://geohive.local/api/roles", {
+      method: "PUT",
+      headers: { "content-type": "application/json", cookie: coordCookie },
+      body: JSON.stringify({
+        slug: "member",
+        name: "I-GYM Member",
+        description: "Updated by Role Steward",
+        baseRole: "member",
+        capabilities: { profile: true, tlm: true },
+      }),
+    });
+    assert.equal(editMemberRole.status, 200);
+
+    const stewardUsersOk = await worker.fetch("http://geohive.local/api/users", {
+      headers: { cookie: coordCookie },
+    });
+    assert.equal(stewardUsersOk.status, 200);
+
+    // Role Steward cannot touch configs when configs: false
+    const stewardConfigsDenied = await worker.fetch("http://geohive.local/api/configs", {
+      method: "PUT",
+      headers: { "content-type": "application/json", cookie: coordCookie },
+      body: JSON.stringify({ key: "igymweb.feature_flags", valueJson: "{}" }),
+    });
+    assert.equal(stewardConfigsDenied.status, 403);
+
+    // 4. Refuse deleting a role still in use (409), allow deleting unused custom role (200)
+    const delInUse = await worker.fetch("http://geohive.local/api/roles?slug=role_steward", {
+      method: "DELETE",
+      headers: { cookie: adminCookie },
+    });
+    assert.equal(delInUse.status, 409);
+
+    const tempRole = await worker.fetch("http://geohive.local/api/roles", {
+      method: "PUT",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({ slug: "temp_reviewer", name: "Temp Reviewer", baseRole: "member", capabilities: { profile: true } }),
+    });
+    assert.equal(tempRole.status, 201);
+    const delTemp = await worker.fetch("http://geohive.local/api/roles?slug=temp_reviewer", {
+      method: "DELETE",
+      headers: { cookie: adminCookie },
+    });
+    assert.equal(delTemp.status, 200);
+  });
 });

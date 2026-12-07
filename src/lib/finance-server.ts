@@ -7,6 +7,7 @@ import type {
   GeoHiveEnv,
   SessionUser,
 } from "./types";
+import { isCoreAdmin } from "./rbac";
 import { hasPortfolioPermission, isFinanceGrantActive } from "./finance";
 
 export async function getUserPortfolioPermissions(
@@ -16,7 +17,7 @@ export async function getUserPortfolioPermissions(
   portfolios: FinancePortfolioRecord[];
   permissions: Map<string, FinancePermission>;
 }> {
-  if (user.role === "core_admin") {
+  if (isCoreAdmin(user)) {
     const res = await env.DB.prepare(
       "SELECT * FROM finance_portfolios ORDER BY status ASC, name ASC",
     ).all<FinancePortfolioRecord>();
@@ -75,7 +76,7 @@ export async function requirePortfolioPermission(
     return { ok: false, response: Response.json({ error: "Portfolio not found." }, { status: 404 }) };
   }
 
-  if (user.role === "core_admin") {
+  if (isCoreAdmin(user)) {
     return { ok: true, portfolio, permission: "manager" };
   }
 

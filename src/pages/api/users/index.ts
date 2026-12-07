@@ -1,21 +1,19 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../lib/cf-env";
-import { getSessionUser } from "../../../lib/session";
-import { canManageUsers, parseFeatureOverrides } from "../../../lib/rbac";
+import { requireFeatureAccess } from "../../../lib/features-server";
+import { normalizeRoleSlug, parseFeatureOverrides } from "../../../lib/rbac";
 import { isValidEmail, normalizeChapterCode } from "../../../lib/validation";
 import { writeAuditLog } from "../../../lib/audit";
-import type { DbUser, UserRole, UserStatus } from "../../../lib/types";
+import type { DbUser, RbacRoleRecord, UserStatus } from "../../../lib/types";
 
 export const prerender = false;
 
-const VALID_ROLES = new Set<UserRole>(["core_admin", "chapter_coordinator", "member"]);
 const VALID_STATUSES = new Set<UserStatus>(["active", "invited", "suspended"]);
 
 export const GET: APIRoute = async ({ request }) => {
   const env = await getRuntimeEnv();
-  const user = await getSessionUser(request, env);
-  if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
-  if (!canManageUsers(user)) return Response.json({ error: "Forbidden" }, { status: 403 });
+  const gate = await requireFeatureAccess(env, request, "roles");
+  if (!gate.ok) return gate.response;
 
   const res = await env.DB.prepare(
     `SELECT id, email, display_name, role, chapter_code, status, feature_overrides_json, created_at, updated_at
@@ -27,21 +25,21 @@ export const GET: APIRoute = async ({ request }) => {
 
 export const POST: APIRoute = async ({ request }) => {
   const env = await getRuntimeEnv();
-  const user = await getSessionUser(request, env);
-  if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
-  if (!canManageUsers(user)) return Response.json({ error: "Forbidden" }, { status: 403 });
+  const gate = await requireFeatureAccess(env, request, "roles");
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
 
   const body = (await request.json().catch(() => ({}))) as {
     email?: string;
     displayName?: string;
-    role?: UserRole;
+    role?: string;
     chapterCode?: string | null;
     featureOverrides?: unknown;
   };
 
   const email = (body.email || "").trim().toLowerCase();
   const displayName = (body.displayName || "").trim();
-  const role: UserRole = VALID_ROLES.has(body.role as UserRole) ? body.role! : "member";
+  const requestedRole = normalizeRoleSlug(body.role || "member") || "member";
   const chapterCode = normalizeChapterCode(body.chapterCode);
   const featureOverrides = parseFeatureOverrides(body.featureOverrides ?? {});
 
@@ -51,9 +49,19 @@ export const POST: APIRoute = async ({ request }) => {
   if (displayName.length < 2 || displayName.length > 120) {
     return Response.json({ error: "Display name must be 2–120 characters." }, { status: 400 });
   }
-  if (role === "chapter_coordinator" && !chapterCode) {
+
+  const roleRow = await env.DB.prepare("SELECT * FROM rbac_roles WHERE slug = ?1 LIMIT 1")
+    .bind(requestedRole)
+    .first<RbacRoleRecord>();
+  if (!roleRow) {
     return Response.json(
-      { error: "Chapter coordinators must have a 2-letter ISO chapter code (e.g. ca, in)." },
+      { error: `Unknown RBAC role "${requestedRole}". Create it in the Role Table first.` },
+      { status: 400 },
+    );
+  }
+  if (roleRow.base_role === "chapter_coordinator" && !chapterCode) {
+    return Response.json(
+      { error: "Coordinator-scoped roles must have a 2-letter ISO chapter code (e.g. ca, in)." },
       { status: 400 },
     );
   }
@@ -64,7 +72,7 @@ export const POST: APIRoute = async ({ request }) => {
       `INSERT INTO users (id, email, display_name, role, chapter_code, status, feature_overrides_json)
        VALUES (?1, ?2, ?3, ?4, ?5, 'invited', ?6)`,
     )
-      .bind(id, email, displayName, role, chapterCode, JSON.stringify(featureOverrides))
+      .bind(id, email, displayName, roleRow.slug, chapterCode, JSON.stringify(featureOverrides))
       .run();
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -80,7 +88,7 @@ export const POST: APIRoute = async ({ request }) => {
     action: "user.invited",
     targetType: "user",
     targetId: id,
-    metadata: { email, role, chapterCode },
+    metadata: { email, role: roleRow.slug, chapterCode },
   });
 
   const created = await env.DB.prepare("SELECT * FROM users WHERE id = ?1").bind(id).first<DbUser>();
@@ -89,13 +97,13 @@ export const POST: APIRoute = async ({ request }) => {
 
 export const PATCH: APIRoute = async ({ request }) => {
   const env = await getRuntimeEnv();
-  const user = await getSessionUser(request, env);
-  if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
-  if (!canManageUsers(user)) return Response.json({ error: "Forbidden" }, { status: 403 });
+  const gate = await requireFeatureAccess(env, request, "roles");
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
 
   const body = (await request.json().catch(() => ({}))) as {
     id?: string;
-    role?: UserRole;
+    role?: string;
     chapterCode?: string | null;
     status?: UserStatus;
     featureOverrides?: unknown;
@@ -107,20 +115,53 @@ export const PATCH: APIRoute = async ({ request }) => {
     .first<DbUser>();
   if (!existing) return Response.json({ error: "User not found." }, { status: 404 });
 
-  const nextRole = VALID_ROLES.has(body.role as UserRole) ? body.role! : existing.role;
+  let nextRole = existing.role;
+  let nextRoleRow: RbacRoleRecord | null = null;
+  if (body.role !== undefined) {
+    const candidate = normalizeRoleSlug(body.role);
+    nextRoleRow = await env.DB.prepare("SELECT * FROM rbac_roles WHERE slug = ?1 LIMIT 1")
+      .bind(candidate)
+      .first<RbacRoleRecord>();
+    if (!nextRoleRow) {
+      return Response.json(
+        { error: `Unknown RBAC role "${candidate}". Create it in the Role Table first.` },
+        { status: 400 },
+      );
+    }
+    nextRole = nextRoleRow.slug;
+  } else {
+    nextRoleRow = await env.DB.prepare("SELECT * FROM rbac_roles WHERE slug = ?1 LIMIT 1")
+      .bind(nextRole)
+      .first<RbacRoleRecord>();
+  }
+
   const nextStatus = VALID_STATUSES.has(body.status as UserStatus) ? body.status! : existing.status;
   const nextChapter =
     body.chapterCode !== undefined ? normalizeChapterCode(body.chapterCode) : existing.chapter_code;
-  const nextOverridesJson =
+  const nextOverridesObj =
     body.featureOverrides !== undefined
-      ? JSON.stringify(parseFeatureOverrides(body.featureOverrides))
-      : existing.feature_overrides_json || "{}";
+      ? parseFeatureOverrides(body.featureOverrides)
+      : parseFeatureOverrides(existing.feature_overrides_json);
+  const nextOverridesJson = JSON.stringify(nextOverridesObj);
 
-  if (existing.id === user.id && (nextRole !== "core_admin" || nextStatus !== "active")) {
+  if (nextRoleRow?.base_role === "chapter_coordinator" && !nextChapter) {
     return Response.json(
-      { error: "Cannot demote or suspend your own active Core Admin session." },
+      { error: "Coordinator-scoped roles require a 2-letter ISO chapter code (e.g. ca, in)." },
       { status: 400 },
     );
+  }
+
+  if (existing.id === user.id) {
+    const nextRoleCaps = nextRoleRow ? parseFeatureOverrides(nextRoleRow.capabilities_json) : {};
+    const keepsRolesAccess =
+      nextOverridesObj.roles === true ||
+      (nextOverridesObj.roles !== false && nextRoleCaps.roles === true);
+    if (nextStatus !== "active" || !keepsRolesAccess) {
+      return Response.json(
+        { error: "Cannot suspend yourself or remove 'roles' permission from your own active account." },
+        { status: 400 },
+      );
+    }
   }
 
   await env.DB.prepare(

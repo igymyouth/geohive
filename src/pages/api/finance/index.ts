@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../lib/cf-env";
 import { requireFeatureAccess } from "../../../lib/features-server";
+import { isCoreAdmin } from "../../../lib/rbac";
 import { computePortfolioRollups } from "../../../lib/finance";
 import { getFinanceWorkspaceData } from "../../../lib/finance-server";
 import type { EventRecord } from "../../../lib/types";
@@ -16,7 +17,7 @@ export const GET: APIRoute = async ({ request }) => {
   const workspace = await getFinanceWorkspaceData(env, user);
 
   // Non-core_admin users must hold at least one active portfolio grant to access finance data
-  if (user.role !== "core_admin" && workspace.portfolios.length === 0) {
+  if (!isCoreAdmin(user) && workspace.portfolios.length === 0) {
     return Response.json(
       { error: "Forbidden: no active expense portfolio grants." },
       { status: 403 },
