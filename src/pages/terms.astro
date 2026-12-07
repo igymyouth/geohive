@@ -1,0 +1,131 @@
+---
+import Layout from "../layouts/Layout.astro";
+import { getSessionUser } from "../lib/session";
+import { getRuntimeEnv } from "../lib/cf-env";
+
+export const prerender = false;
+
+const env = await getRuntimeEnv();
+const user = await getSessionUser(Astro.request, env);
+---
+
+<Layout
+  title="Terms of Use"
+  description="Terms of Use governing I-GYM GeoHive public event registrations, participant passes, Learning Hub materials, member profiles, and authorized administrative access."
+  user={user}
+>
+  <section class="intro">
+    <div class="container">
+      <span class="eyebrow">Legal &amp; Governance</span>
+      <h1>Terms of Use</h1>
+      <p class="lede">
+        Conditions governing public participation and authorized member operations on{" "}
+        <code>geohive.i-gymyouth.org</code>.
+      </p>
+      <p class="mono" style="font-size: 0.85rem; margin: 0.75rem 0 0;">
+        Last updated: December 7, 2026 · Please also read our{" "}
+        <a href="/privacy">Privacy Policy</a>
+      </p>
+    </div>
+  </section>
+
+  <section style="padding-block: clamp(2.5rem, 5vw, 4rem);">
+    <div class="container">
+      <article class="card policy-card">
+        <h2>1. Acceptance of Terms</h2>
+        <p>
+          By accessing <code>geohive.i-gymyouth.org</code> (&ldquo;GeoHive&rdquo;), registering for an I-GYM event,
+          using a Learning Hub module, or signing into an authorized GeoHive account, you agree to these Terms of Use
+          and our <a href="/privacy">Privacy Policy</a>. GeoHive is operated by the{" "}
+          <strong>International Geoscience Youth Movement (I-GYM)</strong>, supported by IGEO.
+        </p>
+
+        <h2>2. Youth &amp; Student Eligibility</h2>
+        <p>
+          If you are under 16 years old (or under the minimum digital consent age in your jurisdiction), you may use
+          public event registration, TLM quizzes, or correlated member profile features only with the permission of a
+          parent, legal guardian, or supervising educator.
+        </p>
+
+        <h2>3. Event Registrations &amp; Signed Event Passes</h2>
+        <ul>
+          <li>Provide accurate registration details and register only for yourself or those you are authorized to register.</li>
+          <li>Event capacity is allocated first-come, first-served (or via coordinator approval where marked), and waitlisted entries are not guaranteed seats unless confirmed.</li>
+          <li>Your HMAC-signed pass link (<code>/events/[slug]/pass?t=...</code>) grants access to cancel registration, view event updates, and open gated materials. Treat personal pass links carefully and do not transfer them to third parties without organizer approval.</li>
+        </ul>
+
+        <h2>4. Authorized Accounts &amp; Role-Based Access Control (RBAC)</h2>
+        <ul>
+          <li>Control Centre access (<code>/dashboard</code>) is restricted to allowlisted I-GYM Core Admins, Chapter Coordinators, Finance contributors, and correlated Members.</li>
+          <li>You agree to use only the features, chapters, and finance portfolios explicitly granted to your role, keep credentials confidential, and avoid attempting to bypass capability flags, API authorization checks, or Backblaze B2 / D1 storage boundaries.</li>
+        </ul>
+
+        <h2>5. Member Profiles, TLM Materials &amp; File Uploads</h2>
+        <ul>
+          <li>Correlated member personal pages (<code>/members/[slug]</code>) must contain accurate, respectful academic and chapter information and valid links.</li>
+          <li>Contributors uploading teaching materials, event media, or finance receipts to Backblaze B2 warrant that they hold the necessary rights or permissions and will never upload malware, unlawful material, or private third-party credentials.</li>
+          <li>All educational materials remain subject to their stated copyright or Creative Commons / open-science attributions and are provided for non-commercial geoscience learning unless noted otherwise.</li>
+        </ul>
+
+        <h2>6. Prohibited Conduct</h2>
+        <p>
+          You must not scrape protected endpoints, bypass Cloudflare Turnstile verification, forge email or pass tokens,
+          trigger unsolicited bulk emails via GeoHive delivery infrastructure, or disrupt event operations. We may
+          suspend accounts, revoke portfolio or TLM grants, or cancel registrations in response to abuse or safety risks.
+        </p>
+
+        <h2>7. Disclaimer &amp; Limitation of Liability</h2>
+        <p>
+          GeoHive and its educational resources are provided on an &ldquo;as is&rdquo; and &ldquo;as available&rdquo;
+          basis by volunteer youth organizers. To the fullest extent permitted by applicable law, I-GYM and its volunteer
+          contributors disclaim implied warranties and shall not be liable for indirect or consequential damages arising
+          from platform availability, third-party email/storage downtime, or event schedule changes.
+        </p>
+
+        <h2>8. Contact &amp; Updates</h2>
+        <p>
+          Questions regarding these Terms, event operations, or account governance may be directed to{" "}
+          <a href="mailto:igymyouth@gmail.com">igymyouth@gmail.com</a> or{" "}
+          <a href="mailto:geohive@i-gymyouth.org">geohive@i-gymyouth.org</a>. We may revise these Terms as GeoHive grows,
+          posting any updates on this page with an updated effective date.
+        </p>
+      </article>
+    </div>
+  </section>
+</Layout>
+
+<style>
+  .policy-card {
+    max-width: 840px;
+    padding: clamp(1.5rem, 4vw, 2.75rem);
+  }
+  .policy-card h2 {
+    font-size: var(--step-1);
+    line-height: 1.25;
+    margin-top: 2rem;
+    margin-bottom: 0.65rem;
+  }
+  .policy-card h2:first-child { margin-top: 0; }
+  .policy-card > :last-child { margin-bottom: 0; }
+  .policy-card p,
+  .policy-card li {
+    max-width: none;
+    color: var(--ink-soft);
+  }
+  .policy-card ul {
+    margin: 0 0 1rem;
+    padding-left: 1.35rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+  }
+  .policy-card a {
+    color: var(--rust);
+    text-underline-offset: 2px;
+  }
+  .policy-card a:hover { color: var(--rust-dark); }
+  .policy-card code {
+    font-family: var(--font-mono);
+    font-size: 0.88em;
+  }
+</style>

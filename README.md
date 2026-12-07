@@ -4,15 +4,15 @@ Centralized operations hub, RBAC control centre, configuration & CMS manager, Ba
 
 - **Live Hub:** `https://geohive.i-gymyouth.org`
 - **Public Feeds:** `/api/public/events`, `/api/public/events.ics`, `/api/public/chapters`, `/api/public/members`, `/api/public/pages`
-- **Public Portals:** `/events`, `/learn`, `/members/<slug>`
+- **Public Portals & Legal:** `/events`, `/learn`, `/members/<slug>`, `/privacy`, `/terms`
 
 ## Architecture ($0/month Serverless Split)
 
 - **Hosting & API Wrappers:** Astro 7 (`output: "server"`) + React 19 islands on **Cloudflare Workers** (`@astrojs/cloudflare`)
-- **Primary Database:** **Cloudflare D1** (`migrations/0001_initial.sql` through `0007_cms_pages_members.sql`) for RBAC users, centralized events & waitlists, optimistic-locked CMS pages & configs, correlated chapter/member profiles, TLM/LMS modules, media metadata, attested deploy locks, and audit logs
-- **Hybrid Auth & RBAC:** Dedicated **`igym-geohive`** Firebase Auth (Google Sign-In + Email/Password fallback) verified via WebCrypto JWK in the Worker and mapped to D1 roles (`core_admin`, `chapter_coordinator`, `member`) with signed HttpOnly `geohive_session` cookies
-- **External Participant Access:** Zero core-account bloat — public registration protected by **Cloudflare Turnstile** with HMAC-signed personal pass links (`/events/<slug>/pass?t=...` & `/events/<slug>/materials?t=...`)
-- **Media & Gated TLM Storage:** **Backblaze B2** (`EU Central`, Private bucket, Object Lock off) via WebCrypto AWS SigV4 ([src/lib/b2.ts](src/lib/b2.ts)), browser-side WebP conversion ([client-media.ts](src/lib/client-media.ts)), Cloudflare Edge Cache + Bandwidth Alliance (`GET /api/media/public/...`), and RBAC/pass-gated streaming (`GET /api/tlm/items/[id]/download`)
+- **Primary Database:** **Cloudflare D1** (`migrations/0001_initial.sql` through `0008_finance_portfolios.sql`) for RBAC users, surgical feature toggles, centralized events & waitlists, optimistic-locked CMS pages & configs, correlated chapter/member profiles, TLM/LMS modules, media metadata, linked finance portfolios & recurring bills, attested deploy locks, and audit logs
+- **Hybrid Auth & RBAC:** Dedicated **`igym-geohive`** Firebase Auth (Google Sign-In + Email/Password fallback) verified via WebCrypto JWK in the Worker and mapped to D1 roles (`core_admin`, `chapter_coordinator`, `member`), global/per-user feature capabilities, and portfolio grants with signed `HttpOnly` `geohive_session` cookies
+- **External Participant Access:** Zero core-account bloat — public registration protected by **Cloudflare Turnstile** and under-16 / privacy consent acknowledgement, with HMAC-signed personal pass links (`/events/<slug>/pass?t=...` & `/events/<slug>/materials?t=...`) and one-click registration cancellation / broadcast opt-out
+- **Media, Gated TLM & Private Receipt Storage:** **Backblaze B2** (`EU Central`, Private bucket, Object Lock off) via WebCrypto AWS SigV4 ([src/lib/b2.ts](src/lib/b2.ts)), browser-side WebP conversion ([client-media.ts](src/lib/client-media.ts)), Cloudflare Edge Cache + Bandwidth Alliance (`GET /api/media/public/...`), and RBAC/pass-gated streaming (`GET /api/tlm/items/[id]/download`, `GET /api/finance/receipt`)
 - **3-Provider Emailer (`src/lib/email.ts`):** Sends from **`geohive@i-gymyouth.org`** (`EMAIL_PROVIDER=brevo` default: **Brevo → Resend → Gmail API**) with automatic `[GeoHive · <Category>]` subject tags (`Events`, `Events Broadcast`, `Applications`, `TLM`, `Transactional`, `Keepalive`) and a bi-monthly keepalive workflow ([email-keepalive.yml](.github/workflows/email-keepalive.yml))
 
 ## Local Setup

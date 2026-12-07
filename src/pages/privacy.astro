@@ -1,0 +1,177 @@
+---
+import Layout from "../layouts/Layout.astro";
+import { getSessionUser } from "../lib/session";
+import { getRuntimeEnv } from "../lib/cf-env";
+
+export const prerender = false;
+
+const env = await getRuntimeEnv();
+const user = await getSessionUser(Astro.request, env);
+---
+
+<Layout
+  title="Privacy Policy"
+  description="How I-GYM GeoHive handles Firebase Authentication, HttpOnly session cookies, event registrations & HMAC pass links, Cloudflare Turnstile, email delivery, TLM records, member profiles, and Backblaze B2 storage."
+  user={user}
+>
+  <section class="intro">
+    <div class="container">
+      <span class="eyebrow">Legal &amp; Privacy</span>
+      <h1>Privacy Policy</h1>
+      <p class="lede">
+        How the International Geoscience Youth Movement (I-GYM) collects, processes, protects, and retains data on{" "}
+        <code>geohive.i-gymyouth.org</code>.
+      </p>
+      <p class="mono" style="font-size: 0.85rem; margin: 0.75rem 0 0;">
+        Last updated: December 7, 2026 · Companion site policy:{" "}
+        <a href="https://i-gymyouth.org/privacy" target="_blank" rel="noopener noreferrer">i-gymyouth.org/privacy</a> ·{" "}
+        <a href="/terms">Terms of Use</a>
+      </p>
+    </div>
+  </section>
+
+  <section style="padding-block: clamp(2.5rem, 5vw, 4rem);">
+    <div class="container">
+      <article class="card policy-card">
+        <h2>1. Who We Are &amp; Scope</h2>
+        <p>
+          <strong>GeoHive</strong> (<code>geohive.i-gymyouth.org</code>) is the operations, events, Learning Hub (TLM),
+          content management, and member directory platform operated by the{" "}
+          <strong>International Geoscience Youth Movement (I-GYM)</strong>, supported by the International GeoScience
+          Education Organisation (IGEO). For privacy inquiries, access/correction requests, or data deletion, contact{" "}
+          <a href="mailto:igymyouth@gmail.com">igymyouth@gmail.com</a> or{" "}
+          <a href="mailto:geohive@i-gymyouth.org">geohive@i-gymyouth.org</a>.
+        </p>
+
+        <h2>2. Information We Process</h2>
+        <ul>
+          <li>
+            <strong>Event Registrations &amp; Signed Passes (Cloudflare D1):</strong> When you register for a public
+            event, we collect your name, email address, optional city/country, school/chapter/organization, and notes,
+            together with registration status and ticket code. You receive an HMAC-SHA256 signed event pass URL
+            (<code>/events/[slug]/pass?t=...</code>) so you can view details, open event materials, or cancel your
+            registration without creating an account.
+          </li>
+          <li>
+            <strong>Member &amp; Coordinator Accounts (Firebase Auth &amp; HttpOnly Session Cookies):</strong> Allowlisted
+            Core Admins, Chapter Coordinators, Finance Managers, and Members sign in via Google OAuth or verified
+            email/password powered by Google Firebase Authentication (project <code>igym-geohive</code>). Verified
+            identity tokens are exchanged for a strictly necessary, HMAC-signed, <code>HttpOnly</code>,{" "}
+            <code>SameSite=Lax</code>, <code>Secure</code> session cookie (<code>geohive_session</code>) stored in your browser.
+            We do not use advertising, behavioral, or cross-site tracking cookies.
+          </li>
+          <li>
+            <strong>Correlated Member Personal Profiles (<code>/members/[slug]</code>):</strong> Signed-in members linked
+            to an I-GYM chapter directory record can manage their own personal page handle, school/university
+            affiliation, portrait URL, geoscience interests, biography, and public academic links (Website, ORCID,
+            LinkedIn, GitHub). Only fields you save to your published chapter profile are displayed publicly.
+          </li>
+          <li>
+            <strong>Learning Hub (TLM), Quizzes &amp; Progress:</strong> When you complete modules or graded quizzes on{" "}
+            <code>/learn</code> or via a signed event pass on <code>/events/[slug]/materials</code>, your completion
+            state, quiz answers/scores, and unlocked materials are recorded in Cloudflare D1 to track progress and unlock
+            gated downloads.
+          </li>
+          <li>
+            <strong>Media, TLM Assets &amp; Finance Receipts (Backblaze B2 · EU Central):</strong> Files uploaded by
+            authorized users—such as event imagery, educational documents, and reimbursement/bill receipts—are stored in
+            Backblaze B2 object storage located in the <strong>EU Central</strong> region. Public event/portrait media
+            is served via <code>/api/media/public/...</code>, whereas gated TLM files and expense receipts require
+            authorized session credentials or a valid event pass and are served with{" "}
+            <code>Cache-Control: private, no-store</code>.
+          </li>
+          <li>
+            <strong>Email Delivery (<code>geohive@i-gymyouth.org</code>):</strong> Event pass confirmations, TLM updates,
+            application notices, and organizer announcements are delivered from{" "}
+            <code>geohive@i-gymyouth.org</code> using a multi-provider pipeline (<strong>Brevo</strong>,{" "}
+            <strong>Resend</strong>, and <strong>Gmail API</strong>). Every{" "}
+            <code>[GeoHive · Events Broadcast]</code> update includes your personal signed pass link so you can cancel
+            your registration and stop future updates for that event at any time.
+          </li>
+          <li>
+            <strong>Bot &amp; Abuse Protection (Cloudflare Turnstile):</strong> Public event registration forms use
+            Cloudflare Turnstile to distinguish human registrants from automated abuse without CAPTCHA tracking profiles.
+          </li>
+          <li>
+            <strong>Operational Audit &amp; Portfolio Finance Logs:</strong> Authenticated administrative, publishing,
+            chapter, RBAC, and finance actions record actor ID/email, action timestamp, and target metadata in D1 for
+            organizational accountability and security.
+          </li>
+        </ul>
+
+        <h2>3. Youth, Students &amp; Under-16 Consent (GDPR / DPDP / COPPA)</h2>
+        <p>
+          I-GYM is a student-led global network. If you are <strong>under 16 years old</strong> (or under the minimum
+          digital consent age in your country or region, including the EU/UK GDPR, India&apos;s DPDP Act, Canada&apos;s
+          PIPEDA, or US COPPA), you must only submit an event registration or publish details on a personal member
+          profile with the knowledge and verifiable consent of a parent, legal guardian, or supervising educator. We do
+          not knowingly sell student data or use youth profiles for behavioral advertising.
+        </p>
+
+        <h2>4. Infrastructure Subprocessors</h2>
+        <ul>
+          <li><strong>Cloudflare</strong> — Workers SSR hosting, D1 database, DNS, CDN caching, DDoS defense, and Turnstile.</li>
+          <li><strong>Google Firebase / Google Auth</strong> — Identity authentication for invited accounts and Get Involved application sync.</li>
+          <li><strong>Brevo, Resend &amp; Google Gmail API</strong> — Transactional and event broadcast email delivery from <code>geohive@i-gymyouth.org</code>.</li>
+          <li><strong>Backblaze B2 (EU Central)</strong> — Encrypted media, TLM asset, and private receipt object storage.</li>
+          <li><strong>GitHub Actions</strong> — Automated static deployment workflows triggered strictly by Core Admins.</li>
+          <li><strong>Google Fonts</strong> — Typography delivery (<code>Fraunces</code>, <code>Figtree</code>, <code>IBM Plex Mono</code>).</li>
+        </ul>
+
+        <h2>5. Data Retention &amp; Your Rights</h2>
+        <p>
+          Event registrations, TLM progress records, and organizational finance/audit logs are retained only as long as
+          needed to operate chapters, honor pass access, and maintain non-profit governance records. Depending on
+          applicable law (including GDPR, UK GDPR, India DPDP, PIPEDA, and US state privacy laws), you may request
+          access to, correction of, restriction of, or deletion of your personal data—or withdraw consent—at any time by
+          emailing <a href="mailto:igymyouth@gmail.com">igymyouth@gmail.com</a> or{" "}
+          <a href="mailto:geohive@i-gymyouth.org">geohive@i-gymyouth.org</a>. Event registrants may also cancel their
+          own registration immediately using their signed pass link.
+        </p>
+
+        <h2>6. Changes to This Policy</h2>
+        <p>
+          We may update this Privacy Policy as GeoHive capabilities evolve. Material updates will revise the date at
+          the top of this page. For rules governing use of the platform, read our{" "}
+          <a href="/terms">Terms of Use</a>.
+        </p>
+      </article>
+    </div>
+  </section>
+</Layout>
+
+<style>
+  .policy-card {
+    max-width: 840px;
+    padding: clamp(1.5rem, 4vw, 2.75rem);
+  }
+  .policy-card h2 {
+    font-size: var(--step-1);
+    line-height: 1.25;
+    margin-top: 2rem;
+    margin-bottom: 0.65rem;
+  }
+  .policy-card h2:first-child { margin-top: 0; }
+  .policy-card > :last-child { margin-bottom: 0; }
+  .policy-card p,
+  .policy-card li {
+    max-width: none;
+    color: var(--ink-soft);
+  }
+  .policy-card ul {
+    margin: 0 0 1rem;
+    padding-left: 1.35rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+  }
+  .policy-card a {
+    color: var(--rust);
+    text-underline-offset: 2px;
+  }
+  .policy-card a:hover { color: var(--rust-dark); }
+  .policy-card code {
+    font-family: var(--font-mono);
+    font-size: 0.88em;
+  }
+</style>

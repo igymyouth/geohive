@@ -21,6 +21,7 @@ export const POST: APIRoute = async ({ params, request, url }) => {
     countryOrCity?: string;
     affiliation?: string;
     notes?: string;
+    consentAccepted?: boolean;
     turnstileToken?: string;
   };
 
@@ -32,6 +33,12 @@ export const POST: APIRoute = async ({ params, request, url }) => {
 
   if (fullName.length < 2 || fullName.length > 120) {
     return Response.json({ error: "Please enter your full name (2–120 characters)." }, { status: 400 });
+  }
+  if (body.consentAccepted === false) {
+    return Response.json(
+      { error: "Please accept the Privacy Policy, Terms of Use, and minor/guardian notice to register." },
+      { status: 400 },
+    );
   }
   if (!isValidEmail(email)) {
     return Response.json({ error: "Please enter a valid email address." }, { status: 400 });
@@ -144,9 +151,10 @@ export const POST: APIRoute = async ({ params, request, url }) => {
         `When: ${when}`,
         `Where: ${event.location_text}`,
         `Ticket Code: ${ticketCode}`,
-        `View / Manage your event pass: ${passUrl}`,
+        `View / Manage or Cancel Pass: ${passUrl}`,
         "",
-        "— International Geoscience Youth Movement (I-GYM)",
+        "— International Geoscience Youth Movement (I-GYM) · Supported by IGEO",
+        `Privacy Policy: ${url.origin}/privacy · Contact: igymyouth@gmail.com`,
       ].join("\n"),
       html: `
         <div style="font-family: Figtree, Arial, sans-serif; color: #2B1D12; max-width: 560px; margin: 0 auto; padding: 24px; background: #FFFBF3; border: 1px solid #D8BE9C;">
@@ -158,9 +166,14 @@ export const POST: APIRoute = async ({ params, request, url }) => {
              <strong>Where:</strong> ${escapeHtml(event.location_text)}<br/>
              <strong>Ticket Code:</strong> <code>${escapeHtml(ticketCode)}</code></p>
           <p style="margin: 20px 0;">
-            <a href="${escapeHtml(passUrl)}" style="display: inline-block; padding: 10px 18px; background: #B04E17; color: #fff; text-decoration: none; font-weight: 600;">Open Event Pass</a>
+            <a href="${escapeHtml(passUrl)}" style="display: inline-block; padding: 10px 18px; background: #B04E17; color: #fff; text-decoration: none; font-weight: 600;">Open / Manage Event Pass</a>
           </p>
-          <p style="font-size: 13px; color: #5F4A38;">Questions? Reply to this email or write to igymyouth@gmail.com.</p>
+          <p style="font-size: 13px; color: #5F4A38;">
+            International Geoscience Youth Movement (I-GYM) · Supported by IGEO.<br/>
+            You can cancel your registration anytime via your event pass link. Questions or privacy requests? Write to
+            <a href="mailto:igymyouth@gmail.com" style="color: #B04E17;">igymyouth@gmail.com</a> ·
+            <a href="${escapeHtml(url.origin)}/privacy" style="color: #B04E17;">Privacy Policy</a>.
+          </p>
         </div>
       `,
     },

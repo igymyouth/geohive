@@ -141,6 +141,13 @@ export default function LoginForm() {
           </button>
         </div>
       </form>
+
+      <p style={{ fontSize: "0.8rem", color: "var(--ink-soft)", margin: "1.15rem 0 0", borderTop: "1px solid var(--line)", paddingTop: "0.85rem" }}>
+        GeoHive uses Firebase Authentication and a strictly necessary <code>HttpOnly</code> session cookie. Under 16
+        (or local digital consent age)? Sign in only with parent, guardian, or educator permission. Review our{" "}
+        <a href="/privacy" style={{ color: "var(--rust)" }}>Privacy Policy</a> and{" "}
+        <a href="/terms" style={{ color: "var(--rust)" }}>Terms of Use</a>.
+      </p>
     </div>
   );
 }

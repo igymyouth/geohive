@@ -54,10 +54,11 @@ describe("GeoHive Core Libraries", () => {
   let b2Lib;
   let membersLib;
   let financeLib;
+  let eventsEmailLib;
 
   before(async () => {
     fs.mkdirSync(TMP_TEST_OUT, { recursive: true });
-    [rbac, tickets, emailLib, validation, firestore, firebaseJwt, icsLib, tlmLib, githubLib, b2Lib, membersLib, financeLib] = await Promise.all([
+    [rbac, tickets, emailLib, validation, firestore, firebaseJwt, icsLib, tlmLib, githubLib, b2Lib, membersLib, financeLib, eventsEmailLib] = await Promise.all([
       loadTsModule("src/lib/rbac.ts"),
       loadTsModule("src/lib/tickets.ts"),
       loadTsModule("src/lib/email.ts"),
@@ -70,6 +71,7 @@ describe("GeoHive Core Libraries", () => {
       loadTsModule("src/lib/b2.ts"),
       loadTsModule("src/lib/members.ts"),
       loadTsModule("src/lib/finance.ts"),
+      loadTsModule("src/lib/events-email.ts"),
     ]);
   });
 
@@ -638,5 +640,31 @@ describe("GeoHive Core Libraries", () => {
     assert.equal(parentRollup.linkedChildInflowMinor, 50000);
     assert.equal(parentRollup.linkedChildPaidMinor, 15000);
     assert.equal(parentRollup.effectiveRemainingMinor, 135000);
+  });
+
+  it("includes signed pass opt-out link and organizational contact info in broadcast emails", () => {
+    const rendered = eventsEmailLib.buildEventBroadcastEmail({
+      origin: "https://geohive.i-gymyouth.org",
+      eventSlug: "earth-summit",
+      eventTitle: "Earth Summit",
+      when: "Dec 12, 2026",
+      locationText: "Online",
+      recipientName: "Asha",
+      ticketCode: "GH-1234ABCD",
+      subject: "Session Link",
+      messageMd: "Join us live!",
+      passUrl: "https://geohive.i-gymyouth.org/events/earth-summit/pass?t=signed.token",
+    });
+
+    assert.equal(
+      emailLib.formatEmailSubject("events-broadcast", rendered.subject),
+      "[GeoHive · Events Broadcast] Earth Summit — Session Link",
+    );
+    assert.ok(rendered.text.includes("/events/earth-summit/pass?t=signed.token"));
+    assert.ok(rendered.text.includes("igymyouth@gmail.com"));
+    assert.ok(rendered.text.includes("geohive@i-gymyouth.org"));
+    assert.ok(rendered.text.includes("International Geoscience Youth Movement (I-GYM)"));
+    assert.ok(rendered.html.includes("https://geohive.i-gymyouth.org/events/earth-summit/pass?t=signed.token"));
+    assert.ok(rendered.html.includes("https://geohive.i-gymyouth.org/privacy"));
   });
 });

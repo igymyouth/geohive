@@ -95,11 +95,16 @@ if (!token || !env.TICKET_SIGNING_SECRET) {
                 data-token={token}
                 class="btn btn-primary btn-sm"
               >
-                Cancel My Registration
+                Cancel Registration &amp; Opt Out
               </button>
             )}
           </div>
-          <p id="cancel-feedback" class="mono" style="font-size: 0.85rem; margin-top: 0.75rem;"></p>
+          <p style="font-size: 0.84rem; color: var(--ink-soft); margin-top: 0.85rem; margin-bottom: 0.25rem;">
+            Cancelling your registration frees your seat (if applicable) and opts you out of future{" "}
+            <code>[GeoHive · Events Broadcast]</code> updates for this event. Questions? Write to{" "}
+            <a href="mailto:igymyouth@gmail.com">igymyouth@gmail.com</a> · <a href="/privacy">Privacy Policy</a>.
+          </p>
+          <p id="cancel-feedback" class="mono" style="font-size: 0.85rem; margin-top: 0.5rem;"></p>
         </div>
       )}
     </div>

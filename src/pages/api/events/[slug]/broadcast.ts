@@ -3,7 +3,9 @@ import { getRuntimeEnv } from "../../../../lib/cf-env";
 import { getSessionUser } from "../../../../lib/session";
 import { canManageEvent } from "../../../../lib/rbac";
 import { sendEmail } from "../../../../lib/email";
-import { escapeHtml, formatEventDateRange, formatSimpleMarkdown } from "../../../../lib/validation";
+import { formatEventDateRange } from "../../../../lib/validation";
+import { createTicketToken } from "../../../../lib/tickets";
+import { buildEventBroadcastEmail } from "../../../../lib/events-email";
 import { writeAuditLog } from "../../../../lib/audit";
 import type { EventRecord, RegistrationRecord } from "../../../../lib/types";
 
@@ -60,7 +62,6 @@ export const POST: APIRoute = async ({ params, request, url }) => {
 
   const eventUrl = `${url.origin}/events/${encodeURIComponent(event.slug)}`;
   const when = formatEventDateRange(event.starts_at, event.ends_at, event.timezone);
-  const bodyHtml = formatSimpleMarkdown(messageMd);
 
   let sentCount = 0;
   let failedCount = 0;
@@ -68,39 +69,38 @@ export const POST: APIRoute = async ({ params, request, url }) => {
   let lastError = "";
 
   for (const r of recipients) {
+    let passUrl = eventUrl;
+    if (env.TICKET_SIGNING_SECRET && env.TICKET_SIGNING_SECRET.length >= 16) {
+      const token = await createTicketToken(
+        { regId: r.id, eventId: event.id, ticketCode: r.ticket_code },
+        env.TICKET_SIGNING_SECRET,
+      );
+      passUrl = `${url.origin}/events/${encodeURIComponent(event.slug)}/pass?t=${encodeURIComponent(token)}`;
+    }
+
+    const rendered = buildEventBroadcastEmail({
+      origin: url.origin,
+      eventSlug: event.slug,
+      eventTitle: event.title,
+      when,
+      locationText: event.location_text,
+      recipientName: r.full_name,
+      ticketCode: r.ticket_code,
+      subject,
+      messageMd,
+      passUrl,
+      senderAddress: env.EMAIL_FROM_ADDRESS,
+    });
+
     const emailRes = await sendEmail(
       env,
       {
         to: r.email,
         toName: r.full_name,
         category: "events-broadcast",
-        subject: `${event.title} — ${subject}`,
-        text: [
-          `Hi ${r.full_name},`,
-          "",
-          messageMd,
-          "",
-          `Event: ${event.title}`,
-          `When: ${when}`,
-          `Where: ${event.location_text}`,
-          `Ticket Code: ${r.ticket_code}`,
-          `Details: ${eventUrl}`,
-        ].join("\n"),
-        html: `
-          <div style="font-family: Figtree, Arial, sans-serif; color: #2B1D12; max-width: 580px; margin: 0 auto; padding: 24px; background: #FFFBF3; border: 1px solid #D8BE9C;">
-            <p style="font-family: monospace; font-size: 12px; letter-spacing: 0.1em; color: #B04E17; text-transform: uppercase;">I-GYM GeoHive · Event Update</p>
-            <h2 style="margin: 8px 0 12px;">${escapeHtml(event.title)}</h2>
-            <p>Hi ${escapeHtml(r.full_name)},</p>
-            <div>${bodyHtml}</div>
-            <hr style="border: 0; border-top: 1px solid #D8BE9C; margin: 18px 0;" />
-            <p style="font-size: 13px; color: #5F4A38;">
-              <strong>When:</strong> ${escapeHtml(when)}<br/>
-              <strong>Where:</strong> ${escapeHtml(event.location_text)}<br/>
-              <strong>Ticket:</strong> <code>${escapeHtml(r.ticket_code)}</code> ·
-              <a href="${escapeHtml(eventUrl)}">Event Page</a>
-            </p>
-          </div>
-        `,
+        subject: rendered.subject,
+        text: rendered.text,
+        html: rendered.html,
       },
       "broadcast",
     );

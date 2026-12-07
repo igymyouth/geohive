@@ -582,4 +582,47 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     });
     assert.equal(mediaDenied.status, 403);
   });
+
+  it("serves /privacy and /terms compliance pages, legal footer links, and enforces explicit registration consent", async () => {
+    const privacyRes = await worker.fetch("http://geohive.local/privacy");
+    assert.equal(privacyRes.status, 200);
+    assert.ok((privacyRes.headers.get("content-type") || "").includes("text/html"));
+    assert.ok((privacyRes.headers.get("content-security-policy") || "").includes("default-src 'self'"));
+    const privacyHtml = await privacyRes.text();
+    for (const expected of [
+      "HttpOnly",
+      "Cloudflare Turnstile",
+      "Backblaze B2",
+      "EU Central",
+      "geohive@i-gymyouth.org",
+      "igymyouth@gmail.com",
+      "under 16",
+      "href=\"/terms\"",
+    ]) {
+      assert.ok(privacyHtml.includes(expected), `/privacy missing ${expected}`);
+    }
+
+    const termsRes = await worker.fetch("http://geohive.local/terms");
+    assert.equal(termsRes.status, 200);
+    const termsHtml = await termsRes.text();
+    assert.ok(termsHtml.includes("Terms of Use"));
+    assert.ok(termsHtml.includes("href=\"/privacy\""));
+
+    const loginRes = await worker.fetch("http://geohive.local/login");
+    assert.equal(loginRes.status, 200);
+    const loginHtml = await loginRes.text();
+    assert.ok(loginHtml.includes("href=\"/privacy\""));
+    assert.ok(loginHtml.includes("href=\"/terms\""));
+
+    const missingConsentRes = await worker.fetch("http://geohive.local/api/events/one-seat-lab/register", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        fullName: "Consent Decline",
+        email: "decline@example.org",
+        consentAccepted: false,
+      }),
+    });
+    assert.equal(missingConsentRes.status, 400);
+  });
 });

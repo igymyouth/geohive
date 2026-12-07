@@ -84,10 +84,10 @@
 ---
 
 ## Legal, Privacy & Compliance
-- [ ] Publish dedicated `/privacy` and `/terms` pages on `geohive.i-gymyouth.org` covering Firebase Auth + HttpOnly session cookies, event registrations & HMAC pass links, Cloudflare Turnstile, 3-provider email delivery (`geohive@i-gymyouth.org` via Brevo/Resend/Gmail), TLM quiz/progress records, correlated member personal profiles (`/members/[slug]`), and Backblaze B2 (`EU Central`) uploads; link both in [Footer.astro](src/components/Footer.astro), [RegistrationForm.tsx](src/components/RegistrationForm.tsx), and [LoginForm.tsx](src/components/LoginForm.tsx).
-- [ ] Add explicit under-16 / minor guardian consent notice on public event registration & member profile publishing forms (GDPR / DPDP / COPPA alignment, matching `igymweb/src/pages/privacy.astro`).
-- [ ] Include organizational contact info and clear opt-out/cancellation link (`/events/[slug]/pass?t=...`) on `[GeoHive · Events Broadcast]` emails.
-- [ ] Configure verified `/privacy` and `/terms` URLs under GCP `igym-geohive` **Google Auth Platform → Branding** if external OAuth branding verification is submitted.
+- [x] Published dedicated [privacy.astro](src/pages/privacy.astro) (`/privacy`) and [terms.astro](src/pages/terms.astro) (`/terms`) on `geohive.i-gymyouth.org` covering Firebase Auth + `HttpOnly` session cookies, event registrations & HMAC pass links, Cloudflare Turnstile, 3-provider email delivery (`geohive@i-gymyouth.org` via Brevo/Resend/Gmail), TLM quiz/progress records, correlated member personal profiles (`/members/[slug]`), and Backblaze B2 (`EU Central`) uploads; linked both in [Footer.astro](src/components/Footer.astro), [RegistrationForm.tsx](src/components/RegistrationForm.tsx), [LoginForm.tsx](src/components/LoginForm.tsx), and [pass.astro](src/pages/events/[slug]/pass.astro).
+- [x] Added explicit under-16 / minor guardian consent checkbox & notice on public event registration ([RegistrationForm.tsx](src/components/RegistrationForm.tsx) + `consentAccepted` validation in [register.ts](src/pages/api/events/[slug]/register.ts)) and correlated member profile publishing ([MemberProfilePanel.tsx](src/components/MemberProfilePanel.tsx)), aligned with GDPR / DPDP / COPPA and `igymweb/src/pages/privacy.astro`.
+- [x] Included organizational contact info (`International Geoscience Youth Movement (I-GYM) · Supported by IGEO · igymyouth@gmail.com`) and signed pass opt-out/cancellation links (`/events/[slug]/pass?t=...`) on `[GeoHive · Events Broadcast]` emails via [events-email.ts](src/lib/events-email.ts) and [broadcast.ts](src/pages/api/events/[slug]/broadcast.ts).
+- [ ] Configure verified `/privacy` and `/terms` URLs (`https://geohive.i-gymyouth.org/privacy`, `https://geohive.i-gymyouth.org/terms`) under GCP `igym-geohive` **Google Auth Platform → Branding** if external OAuth branding verification is submitted.
 
 ---
 

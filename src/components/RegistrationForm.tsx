@@ -27,6 +27,7 @@ export default function RegistrationForm({
   const [countryOrCity, setCountryOrCity] = useState("");
   const [affiliation, setAffiliation] = useState("");
   const [notes, setNotes] = useState("");
+  const [consentAccepted, setConsentAccepted] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -125,6 +126,10 @@ export default function RegistrationForm({
   const handleSubmit = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError("");
+    if (!consentAccepted) {
+      setError("Please review and accept the Privacy Policy, Terms of Use, and minor/guardian notice before registering.");
+      return;
+    }
     if (turnstileSiteKey && !turnstileToken) {
       setError("Please complete the verification check first.");
       return;
@@ -141,6 +146,7 @@ export default function RegistrationForm({
           countryOrCity,
           affiliation,
           notes,
+          consentAccepted,
           turnstileToken,
         }),
       });
@@ -252,6 +258,41 @@ export default function RegistrationForm({
           <div ref={widgetRef} />
         </div>
       )}
+
+      <div
+        className="notice"
+        style={{
+          marginBottom: "1rem",
+          padding: "0.75rem 0.9rem",
+          background: "rgba(255, 251, 243, 0.7)",
+          border: "1px solid var(--line)",
+        }}
+      >
+        <label style={{ display: "flex", gap: "0.6rem", alignItems: "flex-start", margin: 0, fontWeight: 400, fontSize: "0.86rem", cursor: "pointer" }}>
+          <input
+            type="checkbox"
+            required
+            checked={consentAccepted}
+            onChange={(e) => setConsentAccepted(e.target.checked)}
+            style={{ width: "auto", marginTop: "0.22rem", flexShrink: 0 }}
+          />
+          <span>
+            I agree to the{" "}
+            <a href="/privacy" target="_blank" rel="noopener noreferrer" style={{ color: "var(--rust)" }}>
+              Privacy Policy
+            </a>{" "}
+            and{" "}
+            <a href="/terms" target="_blank" rel="noopener noreferrer" style={{ color: "var(--rust)" }}>
+              Terms of Use
+            </a>
+            , and consent to GeoHive storing this registration and emailing my event pass from{" "}
+            <code>geohive@i-gymyouth.org</code>.{" "}
+            <strong>Youth &amp; under-16 notice:</strong> if you are under 16 (or below the minimum digital consent age
+            in your country under GDPR, DPDP, or COPPA), please submit only with parent, legal guardian, or educator
+            permission.
+          </span>
+        </label>
+      </div>
 
       <button type="submit" className="btn btn-primary" disabled={submitting}>
         {submitting ? "Submitting..." : "Complete Registration"}

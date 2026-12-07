@@ -20,6 +20,7 @@ export default function MemberProfilePanel({ user, onBanner }: Props) {
   const [orcid, setOrcid] = useState("");
   const [linkedin, setLinkedin] = useState("");
   const [github, setGithub] = useState("");
+  const [publishConsent, setPublishConsent] = useState(true);
   const [saving, setSaving] = useState(false);
 
   const loadProfile = useCallback(async () => {
@@ -55,6 +56,13 @@ export default function MemberProfilePanel({ user, onBanner }: Props) {
 
   const handleSave = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (!publishConsent) {
+      onBanner({
+        kind: "err",
+        text: "Please confirm the public profile & under-16 guardian notice before saving your page.",
+      });
+      return;
+    }
     setSaving(true);
     try {
       const res = await fetch("/api/members/me", {
@@ -215,7 +223,41 @@ export default function MemberProfilePanel({ user, onBanner }: Props) {
         </div>
       </div>
 
-      <button type="submit" disabled={saving} className="btn btn-primary">
+      <div
+        className="notice"
+        style={{
+          marginBottom: "1rem",
+          padding: "0.75rem 0.9rem",
+          background: "rgba(255, 251, 243, 0.75)",
+          border: "1px solid var(--line)",
+        }}
+      >
+        <label style={{ display: "flex", gap: "0.6rem", alignItems: "flex-start", margin: 0, fontWeight: 400, fontSize: "0.86rem", cursor: "pointer" }}>
+          <input
+            type="checkbox"
+            required
+            checked={publishConsent}
+            onChange={(e) => setPublishConsent(e.target.checked)}
+            style={{ width: "auto", marginTop: "0.22rem", flexShrink: 0 }}
+          />
+          <span>
+            <strong>Public directory &amp; minor consent notice:</strong> Fields saved above appear publicly on{" "}
+            <code>/members/{slug || profile.slug || "your-handle"}</code>. Under GDPR / India DPDP / COPPA guidelines,
+            members under 16 (or below local digital consent age) must only publish a profile with parent, guardian, or
+            educator consent. See{" "}
+            <a href="/privacy" target="_blank" rel="noopener noreferrer" style={{ color: "var(--rust)" }}>
+              Privacy Policy
+            </a>{" "}
+            &amp;{" "}
+            <a href="/terms" target="_blank" rel="noopener noreferrer" style={{ color: "var(--rust)" }}>
+              Terms of Use
+            </a>
+            .
+          </span>
+        </label>
+      </div>
+
+      <button type="submit" disabled={saving || !publishConsent} className="btn btn-primary">
         {saving ? "Saving..." : "Save Personal Page"}
       </button>
     </form>
