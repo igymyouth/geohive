@@ -873,4 +873,99 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     assert.equal(past.aims[0], "Empower Youth Leaders");
     assert.equal(past.sections[0].title, "Foundational Geoscience Training");
   });
+
+  it("manages GeoLinks, shortlink resolution, click stats, and QR SVG generation with chapter RBAC", async () => {
+    const adminCookie = createSignedSessionCookie("usr_admin", "admin@i-gymyouth.org");
+    const coordCookie = createSignedSessionCookie("usr_coord_in", "coord-in@i-gymyouth.org");
+
+    const badSlug = await worker.fetch("http://geohive.local/api/links", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: coordCookie },
+      body: JSON.stringify({
+        kind: "bio",
+        title: "Reserved Slug Test",
+        url: "https://i-gymyouth.org/in",
+        shortSlug: "api",
+      }),
+    });
+    assert.equal(badSlug.status, 400);
+
+    const badUrl = await worker.fetch("http://geohive.local/api/links", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: coordCookie },
+      body: JSON.stringify({
+        kind: "bio",
+        title: "XSS URL Test",
+        url: "javascript:alert(1)",
+        shortSlug: "in-bad",
+      }),
+    });
+    assert.equal(badUrl.status, 400);
+
+    const coordCreate = await worker.fetch("http://geohive.local/api/links", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: coordCookie },
+      body: JSON.stringify({
+        kind: "bio",
+        profileHandle: "in",
+        title: "India Chapter Portal",
+        url: "https://i-gymyouth.org/in",
+        shortSlug: "in-home",
+        tags: ["india", "chapter"],
+      }),
+    });
+    assert.equal(coordCreate.status, 201);
+    const coordCreated = await coordCreate.json();
+
+    const adminBlog = await worker.fetch("http://geohive.local/api/links", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({
+        kind: "blog",
+        profileHandle: "global",
+        title: "Canadian Geological Atlas Launch",
+        slug: "canada-atlas-launch",
+        shortSlug: "ca-atlas",
+        url: "https://i-gymyouth.org/ca",
+        summary: "73 sites across Canada.",
+        bodyMd: "Explore [Geological Sites of Canada](https://i-gymyouth.org/ca).",
+        tags: ["canada", "atlas"],
+        isPinned: true,
+      }),
+    });
+    assert.equal(adminBlog.status, 201);
+    const adminBlogJson = await adminBlog.json();
+
+    const coordForbiddenDel = await worker.fetch(
+      `http://geohive.local/api/links?id=${encodeURIComponent(adminBlogJson.link.id)}`,
+      { method: "DELETE", headers: { cookie: coordCookie } },
+    );
+    assert.equal(coordForbiddenDel.status, 403);
+
+    const pubLinks = await worker.fetch("http://geohive.local/api/public/links");
+    assert.equal(pubLinks.status, 200);
+    const pubJson = await pubLinks.json();
+    assert.ok(pubJson.bioLinks.some((l) => l.shortSlug === "in-home"));
+    assert.ok(pubJson.blogPosts.some((l) => l.slug === "canada-atlas-launch"));
+
+    const resolveRes = await worker.fetch("http://geohive.local/api/public/links/resolve?slug=ca-atlas");
+    assert.equal(resolveRes.status, 200);
+    const resolved = await resolveRes.json();
+    assert.equal(resolved.targetUrl, "https://i-gymyouth.org/ca");
+
+    const hitRes = await worker.fetch("http://geohive.local/api/public/links/hit", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ slug: "ca-atlas" }),
+    });
+    assert.equal(hitRes.status, 200);
+
+    const qrRes = await worker.fetch(
+      `http://geohive.local/api/links/${encodeURIComponent(coordCreated.link.id)}/qr.svg?theme=survey`,
+      { headers: { cookie: coordCookie } },
+    );
+    assert.equal(qrRes.status, 200);
+    assert.match(qrRes.headers.get("content-type") || "", /image\/svg\+xml/);
+    assert.match(await qrRes.text(), /links\.i-gymyouth\.org\/s\/in-home/);
+  });
 });

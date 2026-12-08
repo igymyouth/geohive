@@ -12,7 +12,8 @@ export type FeatureKey =
   | "applications"
   | "expenses"
   | "roles"
-  | "profile";
+  | "profile"
+  | "links";
 
 export type FeatureMap = Record<FeatureKey, boolean>;
 export type FeatureOverrides = Partial<Record<FeatureKey, boolean>>;
@@ -385,6 +386,55 @@ export interface FinanceEntryRecord {
   paid_at: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export type GeoLinkKind = "bio" | "blog" | "shortlink";
+
+export interface LinkProfileRecord {
+  id: string;
+  handle: string;
+  display_name: string;
+  eyebrow: string;
+  bio: string;
+  location_label: string;
+  chapter_code: string | null;
+  website_url: string;
+  published: number;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface GeoLinkRecord {
+  id: string;
+  profile_handle: string;
+  kind: GeoLinkKind;
+  slug: string | null;
+  short_slug: string | null;
+  title: string;
+  url: string;
+  summary: string;
+  body_md: string;
+  category: string;
+  tags_json: string;
+  badge: string;
+  author_name: string;
+  chapter_code: string | null;
+  is_pinned: number;
+  published: number;
+  published_at: string;
+  expires_at: string | null;
+  sort_order: number;
+  click_count: number;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ShortlinkDailyStatRecord {
+  short_slug: string;
+  day_utc: string;
+  clicks: number;
 }
 
 export interface GeoHiveEnv {

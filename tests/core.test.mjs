@@ -35,6 +35,7 @@ describe("GeoHive Project Structure & Configs", () => {
     assert.ok(fs.existsSync(path.join(ROOT, "migrations", "0007_cms_pages_members.sql")));
     assert.ok(fs.existsSync(path.join(ROOT, "migrations", "0008_finance_portfolios.sql")));
     assert.ok(fs.existsSync(path.join(ROOT, "migrations", "0012_m5_cms_enrichment.sql")));
+    assert.ok(fs.existsSync(path.join(ROOT, "migrations", "0013_geolinks.sql")));
   });
 
   it("produces built worker output in dist/", () => {
@@ -57,10 +58,12 @@ describe("GeoHive Core Libraries", () => {
   let financeLib;
   let eventsEmailLib;
   let cmsLib;
+  let linksLib;
+  let qrLib;
 
   before(async () => {
     fs.mkdirSync(TMP_TEST_OUT, { recursive: true });
-    [rbac, tickets, emailLib, validation, firestore, firebaseJwt, icsLib, tlmLib, githubLib, b2Lib, membersLib, financeLib, eventsEmailLib, cmsLib] = await Promise.all([
+    [rbac, tickets, emailLib, validation, firestore, firebaseJwt, icsLib, tlmLib, githubLib, b2Lib, membersLib, financeLib, eventsEmailLib, cmsLib, linksLib, qrLib] = await Promise.all([
       loadTsModule("src/lib/rbac.ts"),
       loadTsModule("src/lib/tickets.ts"),
       loadTsModule("src/lib/email.ts"),
@@ -75,6 +78,8 @@ describe("GeoHive Core Libraries", () => {
       loadTsModule("src/lib/finance.ts"),
       loadTsModule("src/lib/events-email.ts"),
       loadTsModule("src/lib/cms.ts"),
+      loadTsModule("src/lib/links.ts"),
+      loadTsModule("src/lib/qr.ts"),
     ]);
   });
 
@@ -763,5 +768,25 @@ describe("GeoHive Core Libraries", () => {
 
     const badLayout = cmsLib.validateOutreachImages([{ url: "/api/media/public/a.webp", layout: "banner" }]);
     assert.equal(badLayout.ok, false);
+  });
+
+  it("validates GeoLinks shortlink slugs, target URLs, and SVG QR rendering", () => {
+    assert.equal(linksLib.normalizeShortSlug("ca-atlas").ok, true);
+    assert.equal(linksLib.normalizeShortSlug("api").ok, false);
+    assert.equal(linksLib.normalizeShortSlug("bad slug!").ok, false);
+
+    assert.equal(linksLib.sanitizeLinkTargetUrl("https://i-gymyouth.org/ca"), "https://i-gymyouth.org/ca");
+    assert.equal(linksLib.sanitizeLinkTargetUrl("javascript:alert(1)"), "");
+
+    const rand = linksLib.generateRandomShortSlug(6);
+    assert.match(rand, /^[a-z0-9]{6}$/);
+
+    const svg = qrLib.renderQrSvg("https://links.i-gymyouth.org/s/ca-atlas", {
+      theme: "survey",
+      label: "links.i-gymyouth.org/s/ca-atlas",
+    });
+    assert.match(svg, /<svg[^>]+xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
+    assert.match(svg, /#2B1D12/);
+    assert.match(svg, /links\.i-gymyouth\.org\/s\/ca-atlas/);
   });
 });

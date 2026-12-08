@@ -22,6 +22,7 @@ type RosterUser = Omit<DbUser, "firebase_uid" | "auth_providers">;
 const FEATURE_LABELS: Record<FeatureKey, string> = {
   events: "Events & Registration",
   cms: "Members Sheet & CMS",
+  links: "GeoLinks, Shortlinks & QR",
   tlm: "TLM / LMS",
   media: "Media & B2",
   configs: "Config & Flags",
@@ -35,6 +36,7 @@ const FEATURE_LABELS: Record<FeatureKey, string> = {
 const USER_OVERRIDE_KEYS: FeatureKey[] = [
   "events",
   "cms",
+  "links",
   "tlm",
   "media",
   "expenses",
@@ -47,6 +49,7 @@ const USER_OVERRIDE_KEYS: FeatureKey[] = [
 const EMPTY_CAPS: FeatureMap = {
   events: false,
   cms: false,
+  links: false,
   tlm: true,
   media: false,
   configs: false,

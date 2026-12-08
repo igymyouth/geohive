@@ -8,6 +8,7 @@ import MediaLibraryPanel from "./MediaLibraryPanel";
 import MemberProfilePanel from "./MemberProfilePanel";
 import FinancePanel from "./FinancePanel";
 import RbacRolesPanel from "./RbacRolesPanel";
+import LinksPanel from "./LinksPanel";
 import { getEffectiveBaseRole, isCoreAdmin as checkCoreAdmin, resolveUserCapabilities } from "../lib/rbac";
 import type {
   CmsConfigRecord,
@@ -22,7 +23,7 @@ interface Props {
   initialUser: SessionUser;
 }
 
-type TabKey = "events" | "chapters" | "tlm" | "media" | "expenses" | "profile" | "configs" | "deploys" | "users" | "igymweb";
+type TabKey = "events" | "chapters" | "links" | "tlm" | "media" | "expenses" | "profile" | "configs" | "deploys" | "users" | "igymweb";
 
 export default function DashboardApp({ initialUser }: Props) {
   const [currentUser, setCurrentUser] = useState<SessionUser>(initialUser);
@@ -40,6 +41,7 @@ export default function DashboardApp({ initialUser }: Props) {
   const visibleTabs: Array<[TabKey, string]> = [
     ...(caps.events ? ([["events", "Events & Registration"]] as Array<[TabKey, string]>) : []),
     ...(caps.cms ? ([["chapters", "Members Sheet & CMS"]] as Array<[TabKey, string]>) : []),
+    ...(caps.links ? ([["links", "GeoLinks & QR"]] as Array<[TabKey, string]>) : []),
     ...(caps.tlm && canManageAnyEvent ? ([["tlm", "TLM / LMS"]] as Array<[TabKey, string]>) : []),
     ...(caps.media ? ([["media", "Media & B2"]] as Array<[TabKey, string]>) : []),
     ...(caps.expenses ? ([["expenses", "Expenses & Budgets"]] as Array<[TabKey, string]>) : []),
@@ -1088,6 +1090,10 @@ export default function DashboardApp({ initialUser }: Props) {
 
       {tab === "chapters" && caps.cms && (
         <ChaptersPanel user={currentUser} onBanner={setBanner} />
+      )}
+
+      {tab === "links" && caps.links && (
+        <LinksPanel user={currentUser} onBanner={setBanner} />
       )}
 
       {tab === "tlm" && caps.tlm && canManageAnyEvent && (

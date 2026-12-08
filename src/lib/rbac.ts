@@ -17,6 +17,7 @@ export const ALL_FEATURES: readonly FeatureKey[] = [
   "expenses",
   "roles",
   "profile",
+  "links",
 ];
 
 const ALLOWED_FEATURE_SET = new Set<string>(ALL_FEATURES);
@@ -82,6 +83,7 @@ export function buildFullRoleCapabilities(raw: unknown, fallbackBase: BaseUserRo
     expenses: parsed.expenses ?? true,
     roles: parsed.roles ?? isBaseAdmin,
     profile: parsed.profile ?? true,
+    links: parsed.links ?? (isBaseAdmin || isBaseCoord),
   };
 }
 
@@ -109,6 +111,7 @@ export function resolveUserCapabilities(
     expenses: false,
     roles: false,
     profile: false,
+    links: false,
   };
   if (!isActiveUser(user)) return empty;
 
@@ -127,6 +130,7 @@ export function resolveUserCapabilities(
     expenses: isAdmin || hasFinancePortfolioGrant,
     roles: isAdmin,
     profile: true,
+    links: isAdmin || isCoord,
   };
 
   // Layer role-table capabilities (editable for all roles including system roles)
