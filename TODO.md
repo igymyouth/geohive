@@ -130,3 +130,31 @@
   - [ ] Set up browser WASM runner (`@webcontainer/api` or OSS Node/WASI-threads shim) with `COOP`/`COEP` headers (and vendored fonts/SVGs for iOS Safari `require-corp` compatibility).
   - [ ] Pack `< 25 MiB` `node_modules` + `.vite` pre-warmed snapshot chunks for zero-egress static hosting on Cloudflare.
   - [ ] Build split-screen editor + `#diff=` URL-hash (`fflate`) / D1 diff sharing with `baseCommitSha` 3-way merge conflict checking and handoff into Milestone 4's deploy job pipeline.
+
+---
+
+## Milestone 7 — GeoLinks Hub (`geolinks`: Linktree, Link Blog, Shortlinks & QR Generation)
+> Pairs with the standalone [geolinks](../geolinks/README.md) Worker (`links.i-gymyouth.org`, [geolinks/TODO.md](../geolinks/TODO.md)) styled in I-GYM's topographic survey-sheet design system.
+
+- [ ] **D1 Links, Profiles & Aggregate Shortlink Counters (`migrations/0013_geolinks.sql`):**
+  - [ ] Create `link_profiles` (`id`, `handle` unique e.g. `global`, `ca`, `in`, or member slug, `display_name`, `eyebrow`, `bio`, `location_label`, `chapter_code`, `website_url`, `published`, `updated_at`).
+  - [ ] Create `links` (`id`, `profile_handle`, `kind` `'bio' | 'blog' | 'shortlink'`, `slug` unique blog permalink, `short_slug` unique case-insensitive short code, `title`, `url`, `summary`, `body_md`, `category`, `tags_json`, `badge`, `author_name`, `chapter_code`, `is_pinned`, `published`, `published_at`, `expires_at`, `sort_order`, `click_count`, `created_by`, `created_at`, `updated_at`).
+  - [ ] Create `shortlink_daily_stats` (`short_slug`, `day_utc`, `clicks`) for privacy-preserving aggregate daily counts (no visitor IPs, cookies, or PII; guard against D1 `100k writes/day` exhaustion via Worker rate/bot filtering).
+- [ ] **RBAC Capability & Dashboard Links / Shortlinks Manager (`LinksPanel.tsx`):**
+  - [ ] Add `links` capability key to [src/lib/rbac.ts](src/lib/rbac.ts), [src/lib/types.ts](src/lib/types.ts), and `rbac_roles` defaults (`core_admin` global, `chapter_coordinator` scoped to own `chapter_code`).
+  - [ ] Build authenticated CRUD APIs (`/api/links`, `/api/links/profiles`, `/api/links/[id]`) with `https:`/`http:`/`/` URL validation, optimistic timestamps, and audit logging ([src/lib/audit.ts](src/lib/audit.ts)).
+  - [ ] Build **GeoLinks & Shortlinks** Dashboard tab ([DashboardApp.tsx](src/components/DashboardApp.tsx)) supporting Linktree card reordering/pinning, Link Blog dispatch authoring (`body_md` + tags + preview), chapter board profiles (`/c/<handle>`), and quick **"Create Shortlink & QR"** actions directly from Events, Outreach stories, TLM collections, and Member profiles.
+- [ ] **Shortlink Minting, Validation & Safe Resolution:**
+  - [ ] Enforce strict shortlink slug rules (`^[a-z0-9][a-z0-9_-]{0,63}$`, reserved path blocklist `api`, `blog`, `c`, `s`, `qr`, `privacy`, `login`, `dashboard`), auto-generated 6-char readable random slug generator, optional `expires_at`, and UTM preset builder.
+  - [ ] Expose edge-cached public feeds:
+    - [ ] `GET /api/public/links` (`?profile=`, `?kind=`, `?tag=`, `?q=`) returning `{ profile, profiles, links, tags, generatedAt }` (`s-maxage=120, stale-while-revalidate=300`, `Access-Control-Allow-Origin: *`).
+    - [ ] `GET /api/public/links/resolve?slug=<short_slug>` returning `{ slug, targetUrl, title, expiresAt }` (`404` when missing/expired, `s-maxage=300`).
+    - [ ] `POST /api/public/links/hit` for lightweight aggregate click increments (`links.click_count` + `shortlink_daily_stats`) called non-blockingly by `geolinks/src/pages/s/[slug].ts`.
+- [ ] **QR Code Generation & Print/Poster Export (Links, Shortlinks, Events & Profiles):**
+  - [ ] Build a shared pure-JS/TS QR module (`src/lib/qr.ts` using `qrcode`) so GeoHive generates deterministic SVG QR codes with zero external QR APIs.
+  - [ ] Add inline **QR Studio & Poster Exporter** in `LinksPanel.tsx` (and event/pass cards): preview SVG, toggle I-GYM survey-sheet themes (espresso `#2B1D12` on `#FFFBF3` paper, burnt-orange `#B04E17` border, optional caption `links.i-gymyouth.org/s/<slug>` & I-GYM seal with error-correction `H`), and download crisp vector `.svg` or client-rendered high-DPI `.png` flyers for chapter outreach posters & slides.
+  - [ ] Expose `GET /api/links/[id]/qr.svg` (authenticated preview for drafts/unlisted links) and ensure public `geolinks` `/qr/[slug].svg` strictly allows registered shortlinks & `profile-<handle>` boards only.
+- [ ] **Cache Purge, Legal Sync & Tests:**
+  - [ ] Trigger debounced Cloudflare Zone Cache Purge for `links.i-gymyouth.org` and `/api/public/links*` when links/shortlinks/profiles change.
+  - [ ] Update [src/pages/privacy.astro](src/pages/privacy.astro) and [src/pages/terms.astro](src/pages/terms.astro) to document GeoLinks link publishing, shortlink redirect resolution, and aggregate click counters once `migrations/0013_geolinks.sql` ships.
+  - [ ] Expand [tests/core.test.mjs](tests/core.test.mjs) and [tests/integration.test.mjs](tests/integration.test.mjs) for shortlink slug validation, reserved slug rejection, open-redirect URL blocking, QR SVG generation, coordinator chapter scoping, and `/api/public/links*` feeds.

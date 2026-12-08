@@ -3,7 +3,7 @@
 Centralized operations hub, RBAC control centre, configuration & CMS manager, Backblaze B2 media library, TLM/LMS portal, attested deployment trigger, and public event scheduling & registration system for the **International Geoscience Youth Movement (I-GYM)**.
 
 - **Live Hub:** `https://geohive.i-gymyouth.org`
-- **Public Feeds:** `/api/public/events`, `/api/public/events.ics`, `/api/public/chapters`, `/api/public/members`, `/api/public/pages`, `/api/public/config`
+- **Public Feeds:** `/api/public/events`, `/api/public/events.ics`, `/api/public/chapters`, `/api/public/members`, `/api/public/pages`, `/api/public/config` *(planned Milestone 7: `/api/public/links`, `/api/public/links/resolve` for [geolinks](../geolinks/README.md))*
 - **Public Portals & Legal:** `/events`, `/learn`, `/members/<slug>`, `/privacy`, `/terms`
 
 ## Architecture ($0/month Serverless Split)
