@@ -136,7 +136,7 @@ describe("GeoHive Built Worker + D1 Integration", () => {
       worker.fetch("http://geohive.local/api/events/one-seat-lab/register", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ fullName, email, countryOrCity: "India" }),
+        body: JSON.stringify({ fullName, email, countryOrCity: "India", consentAccepted: true }),
       });
 
     const r1 = await register("First Learner", "first@example.org");
@@ -147,6 +147,8 @@ describe("GeoHive Built Worker + D1 Integration", () => {
 
     const dup = await register("First Learner", "first@example.org");
     assert.equal(dup.status, 409);
+    const dupJson = await dup.json();
+    assert.equal(dupJson.ticketCode, undefined, "duplicate responses must not disclose the existing ticket code");
 
     const r2 = await register("Second Learner", "second@example.org");
     assert.equal(r2.status, 201);
@@ -650,6 +652,7 @@ describe("GeoHive Built Worker + D1 Integration", () => {
         institution: "IISc Bengaluru",
         researchInterests: "Tectonics & Paleoclimate",
         linksJson: { github: "https://github.com/igymyouth" },
+        consentAccepted: true,
       }),
     });
     assert.equal(selfUpdate.status, 200);
@@ -765,6 +768,29 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     });
     assert.equal(billCreate.status, 201);
     const billJson = await billCreate.json();
+
+    // Segregation of duties + state machine: pending cannot jump straight to
+    // paid, and the submitter (coord) cannot approve their own entry.
+    const billSkipApprove = await worker.fetch("http://geohive.local/api/finance/entries", {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: coordCookie },
+      body: JSON.stringify({ id: billJson.entry.id, status: "paid" }),
+    });
+    assert.equal(billSkipApprove.status, 400);
+
+    const billSelfApprove = await worker.fetch("http://geohive.local/api/finance/entries", {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: coordCookie },
+      body: JSON.stringify({ id: billJson.entry.id, status: "approved" }),
+    });
+    assert.equal(billSelfApprove.status, 403);
+
+    const billApprove = await worker.fetch("http://geohive.local/api/finance/entries", {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({ id: billJson.entry.id, status: "approved" }),
+    });
+    assert.equal(billApprove.status, 200);
 
     const billPay = await worker.fetch("http://geohive.local/api/finance/entries", {
       method: "PATCH",

@@ -1,5 +1,5 @@
 import type { GeoHiveEnv, MediaAssetRecord, SessionUser } from "./types";
-import { canManageEvent, isActiveUser, isCoreAdmin } from "./rbac";
+import { canManageEvent, getEffectiveBaseRole, isActiveUser, isCoreAdmin } from "./rbac";
 import { normalizeChapterCode } from "./validation";
 import { writeAuditLog } from "./audit";
 import {
@@ -19,7 +19,7 @@ export function buildMediaPublicUrl(objectKey: string): string {
 export function canUserManageAsset(user: SessionUser, chapterCode: string | null): boolean {
   if (!isActiveUser(user)) return false;
   if (isCoreAdmin(user)) return true;
-  if (user.role !== "chapter_coordinator") return false;
+  if (getEffectiveBaseRole(user) !== "chapter_coordinator") return false;
   return Boolean(
     chapterCode &&
     user.chapterCode &&
@@ -49,7 +49,7 @@ export function validateUploadParams(
       objectKey: string;
     }
   | { ok: false; status: number; error: string } {
-  if (!isCoreAdmin(user) && !(isActiveUser(user) && user.role === "chapter_coordinator")) {
+  if (!isCoreAdmin(user) && !(isActiveUser(user) && getEffectiveBaseRole(user) === "chapter_coordinator")) {
     return { ok: false, status: 403, error: "Coordinator or Core Admin role required." };
   }
 

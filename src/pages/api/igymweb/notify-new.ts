@@ -80,7 +80,9 @@ export const POST: APIRoute = async ({ request, url }) => {
     if (res.ok) emailed = true;
   }
 
-  for (const d of unseen) {
+  // Only mark applications seen when the digest was actually delivered;
+  // otherwise they stay unseen and the next cron run retries the digest.
+  for (const d of emailed ? unseen : []) {
     await env.DB.prepare(
       `INSERT INTO application_triage (
          firestore_doc_id, applicant_name, applicant_email, location, interest, status, notified_at

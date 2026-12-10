@@ -1,7 +1,8 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../lib/cf-env";
 import { requireFeatureAccess } from "../../../lib/features-server";
-import { isSafeObjectKey, parseB2Config } from "../../../lib/b2";
+import { getB2Object, isSafeObjectKey, parseB2Config } from "../../../lib/b2";
+import { canManageEvent } from "../../../lib/rbac";
 import {
   MAX_PRESIGNED_UPLOAD_BYTES,
   recordMediaAsset,
@@ -47,6 +48,42 @@ export const POST: APIRoute = async ({ request }) => {
   });
   if (!check.ok) {
     return Response.json({ error: check.error }, { status: check.status });
+  }
+
+  // Key/chapter consistency: a public asset recorded for a chapter must live
+  // under that chapter's prefix (or the global prefix for admins).
+  if (check.visibility === "public") {
+    const expectedPrefix = `public/${check.chapterCode || "global"}/`;
+    if (!objectKey.startsWith(expectedPrefix)) {
+      return Response.json(
+        { error: `Object key must start with "${expectedPrefix}" for this chapter.` },
+        { status: 400 },
+      );
+    }
+  }
+
+  // TLM linkage must point at an item in a collection the caller manages.
+  if (body.tlmItemId) {
+    const tlmItem = await env.DB.prepare(
+      `SELECT c.chapter_code FROM tlm_items i
+       JOIN tlm_collections c ON c.id = i.collection_id
+       WHERE i.id = ?1`,
+    )
+      .bind(body.tlmItemId)
+      .first<{ chapter_code: string | null }>();
+    if (!tlmItem) return Response.json({ error: "Referenced TLM item not found." }, { status: 400 });
+    if (!canManageEvent(user, tlmItem.chapter_code)) {
+      return Response.json({ error: "Forbidden for this TLM item's chapter." }, { status: 403 });
+    }
+  }
+
+  // Never fabricate an asset row for an object that does not exist in B2.
+  const upstream = await getB2Object(env, objectKey, "bytes=0-0");
+  if (!upstream.ok) {
+    return Response.json(
+      { error: "Uploaded object not found in Backblaze B2. Upload it first, then complete." },
+      { status: 404 },
+    );
   }
 
   const asset = await recordMediaAsset(env, user, {

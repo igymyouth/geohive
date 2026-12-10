@@ -20,8 +20,22 @@ export const GET: APIRoute = async ({ params, request }) => {
   const gate = await requireFeatureAccess(env, request, "cms");
   if (!gate.ok) return gate.response;
 
+  const user = gate.user;
   const rawCode = (params.code || "").trim().toLowerCase();
   if (rawCode === "all") {
+    // Chapter-scoped reads: non-admins only ever see their own chapter's
+    // sheet (which includes contact PII), matching POST/PATCH/DELETE scoping.
+    if (!isCoreAdmin(user)) {
+      if (!user.chapterCode) {
+        return Response.json({ error: "Forbidden: no chapter scope for this account." }, { status: 403 });
+      }
+      const res = await env.DB.prepare(
+        "SELECT * FROM chapter_members WHERE chapter_code = ?1 ORDER BY chapter_code ASC, is_lead DESC, sort_order ASC, full_name ASC",
+      )
+        .bind(user.chapterCode)
+        .all<ChapterMemberRecord>();
+      return Response.json({ members: res.results ?? [] }, { headers: { "cache-control": "no-store" } });
+    }
     const res = await env.DB.prepare(
       "SELECT * FROM chapter_members ORDER BY chapter_code ASC, is_lead DESC, sort_order ASC, full_name ASC",
     ).all<ChapterMemberRecord>();
@@ -30,6 +44,9 @@ export const GET: APIRoute = async ({ params, request }) => {
 
   const code = normalizeChapterCode(rawCode);
   if (!code) return Response.json({ error: "Invalid chapter code." }, { status: 400 });
+  if (!canManageEvent(user, code)) {
+    return Response.json({ error: "Forbidden for this chapter." }, { status: 403 });
+  }
 
   const res = await env.DB.prepare(
     "SELECT * FROM chapter_members WHERE chapter_code = ?1 ORDER BY is_lead DESC, sort_order ASC, full_name ASC",

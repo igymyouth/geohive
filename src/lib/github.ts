@@ -70,11 +70,22 @@ export async function verifyRunnerSecret(request: Request, env: Partial<GeoHiveE
   return diff === 0;
 }
 
+/** The only workflow GeoHive may dispatch, on the default branch only. */
+export const ALLOWED_DEPLOY_WORKFLOW = "ci.yml";
+
 async function dispatchToGitHub(
   env: GeoHiveEnv,
   job: DeployJobRecord,
   passInputs?: boolean,
 ): Promise<{ ok: boolean; error?: string }> {
+  // Sink-side allowlist: never dispatch a stored job row naming another
+  // workflow or branch (e.g. legacy queued rows from before the allowlist).
+  if (job.workflow_file !== ALLOWED_DEPLOY_WORKFLOW) {
+    return { ok: false, error: `Refusing to dispatch non-allowlisted workflow "${job.workflow_file}".` };
+  }
+  if (job.target_branch !== (env.GITHUB_DEFAULT_BRANCH || "master")) {
+    return { ok: false, error: `Refusing to dispatch non-default branch "${job.target_branch}".` };
+  }
   const token = env.GITHUB_TOKEN?.trim();
   if (!token) {
     return { ok: false, error: "GITHUB_TOKEN is not configured" };
@@ -111,9 +122,6 @@ async function dispatchToGitHub(
   }
   return { ok: true };
 }
-
-/** The only workflow GeoHive may dispatch, on the default branch only. */
-export const ALLOWED_DEPLOY_WORKFLOW = "ci.yml";
 
 export async function triggerAttestedDeploy(
   env: GeoHiveEnv,

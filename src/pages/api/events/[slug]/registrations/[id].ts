@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../../../lib/cf-env";
-import { getSessionUser } from "../../../../../lib/session";
+import { requireFeatureAccess } from "../../../../../lib/features-server";
 import { canManageEvent } from "../../../../../lib/rbac";
 import { createTicketToken } from "../../../../../lib/tickets";
 import { sendEmail } from "../../../../../lib/email";
@@ -24,8 +24,9 @@ function occupiesSeat(status: RegistrationRecord["status"]): boolean {
 
 export const PATCH: APIRoute = async ({ params, request, url }) => {
   const env = await getRuntimeEnv();
-  const user = await getSessionUser(request, env);
-  if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const gate = await requireFeatureAccess(env, request, "events");
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
 
   const slug = params.slug?.trim() || "";
   const regId = params.id?.trim() || "";

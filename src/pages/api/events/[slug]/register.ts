@@ -34,7 +34,7 @@ export const POST: APIRoute = async ({ params, request, url }) => {
   if (fullName.length < 2 || fullName.length > 120) {
     return Response.json({ error: "Please enter your full name (2–120 characters)." }, { status: 400 });
   }
-  if (body.consentAccepted === false) {
+  if (body.consentAccepted !== true) {
     return Response.json(
       { error: "Please accept the Privacy Policy, Terms of Use, and minor/guardian notice to register." },
       { status: 400 },
@@ -70,11 +70,10 @@ export const POST: APIRoute = async ({ params, request, url }) => {
     .first<Pick<RegistrationRecord, "id" | "status" | "ticket_code">>();
 
   if (existing && existing.status !== "cancelled") {
+    // Never disclose the existing ticket code: the caller has not proven
+    // ownership of the registered email address.
     return Response.json(
-      {
-        error: "This email is already registered for this event.",
-        ticketCode: existing.ticket_code,
-      },
+      { error: "This email is already registered for this event." },
       { status: 409 },
     );
   }

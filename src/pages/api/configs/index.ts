@@ -10,11 +10,7 @@ export const prerender = false;
 export const GET: APIRoute = async ({ request }) => {
   const env = await getRuntimeEnv();
   const gate = await requireFeatureAccess(env, request, "configs");
-  if (!gate.ok) {
-    // Allow any signed-in active user to inspect configs read-only? Wait: require active session for GET as before!
-    const fallbackStatus = gate.response.status;
-    if (fallbackStatus === 401) return gate.response;
-  }
+  if (!gate.ok) return gate.response;
 
   const res = await env.DB.prepare("SELECT * FROM cms_configs ORDER BY scope ASC, key ASC").all<CmsConfigRecord>();
   return Response.json({ configs: res.results ?? [] }, { headers: { "cache-control": "no-store" } });

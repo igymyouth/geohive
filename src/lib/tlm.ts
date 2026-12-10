@@ -5,6 +5,7 @@ import type {
   TlmGrantRecord,
   TlmItemRecord,
 } from "./types";
+import { getEffectiveBaseRole } from "./rbac";
 
 export type TlmActor =
   | { kind: "user"; user: SessionUser }
@@ -49,9 +50,9 @@ export function canAccessTlmCollection(
   nowMs = Date.now(),
 ): boolean {
   if (actor.kind === "user" && actor.user.status === "active") {
-    if (actor.user.role === "core_admin") return true;
+    if (getEffectiveBaseRole(actor.user) === "core_admin") return true;
     if (
-      actor.user.role === "chapter_coordinator" &&
+      getEffectiveBaseRole(actor.user) === "chapter_coordinator" &&
       collection.chapter_code &&
       actor.user.chapterCode?.toLowerCase() === collection.chapter_code.toLowerCase()
     ) {

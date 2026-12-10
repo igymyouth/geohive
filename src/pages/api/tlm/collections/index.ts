@@ -191,6 +191,19 @@ export const PATCH: APIRoute = async ({ request }) => {
       }
     }
     const itemId = it.id?.trim() || `itm_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
+
+    // Cross-collection IDOR guard: an existing item may only be overwritten
+    // through its own collection (authorization above used the request's
+    // collection, so without this check a coordinator in chapter A could
+    // overwrite chapter B's item content in place by supplying its id).
+    if (it.id?.trim()) {
+      const existingItem = await env.DB.prepare("SELECT collection_id FROM tlm_items WHERE id = ?1")
+        .bind(itemId)
+        .first<{ collection_id: string }>();
+      if (existingItem && existingItem.collection_id !== col.id) {
+        return Response.json({ error: "Forbidden: item belongs to another collection." }, { status: 403 });
+      }
+    }
     await env.DB.prepare(
       `INSERT INTO tlm_items (
          id, collection_id, title, item_type, content_md, resource_url, quiz_json,

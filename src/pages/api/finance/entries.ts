@@ -90,9 +90,9 @@ export const POST: APIRoute = async ({ request }) => {
     if (!ev) return Response.json({ error: "Referenced event not found." }, { status: 400 });
   }
 
-  const canApprove = hasPortfolioPermission(access.permission, "approver");
-  const initialStatus: FinanceEntryStatus =
-    body.autoApprove && canApprove ? "approved" : "pending";
+  // Segregation of duties: a new entry always starts pending — the submitter
+  // can never auto-approve their own submission (autoApprove is ignored).
+  const initialStatus: FinanceEntryStatus = "pending";
 
   const id = `fin_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
   await env.DB.prepare(
@@ -118,7 +118,7 @@ export const POST: APIRoute = async ({ request }) => {
       initialStatus,
       (body.notes || "").trim().slice(0, 1000),
       user.id,
-      initialStatus === "approved" ? user.id : null,
+      null,
     )
     .run();
 
@@ -164,6 +164,40 @@ export const PATCH: APIRoute = async ({ request }) => {
   const nextStatus: FinanceEntryStatus = VALID_STATUSES.has(body.status as FinanceEntryStatus)
     ? body.status!
     : existing.status;
+
+  // Status state machine + segregation of duties: pending -> approved ->
+  // paid (or rejected/cancelled from pending/approved); terminal states do
+  // not reopen, paid cannot be reached directly from pending, and nobody
+  // approves/pays their own submission.
+  const ALLOWED_TRANSITIONS: Record<FinanceEntryStatus, FinanceEntryStatus[]> = {
+    pending: ["approved", "rejected", "cancelled"],
+    approved: ["paid", "cancelled"],
+    paid: [],
+    rejected: [],
+    cancelled: [],
+  };
+  if (nextStatus !== existing.status && !ALLOWED_TRANSITIONS[existing.status].includes(nextStatus)) {
+    return Response.json(
+      { error: `Invalid finance entry transition: ${existing.status} -> ${nextStatus}.` },
+      { status: 400 },
+    );
+  }
+  if (nextStatus === "approved" && existing.submitted_by === user.id) {
+    return Response.json(
+      { error: "Forbidden: you cannot approve your own submission." },
+      { status: 403 },
+    );
+  }
+  if (
+    nextStatus === "paid" &&
+    existing.submitted_by === user.id &&
+    existing.approved_by === user.id
+  ) {
+    return Response.json(
+      { error: "Forbidden: a self-approved entry cannot be paid by its submitter." },
+      { status: 403 },
+    );
+  }
 
   const paidAt =
     nextStatus === "paid"

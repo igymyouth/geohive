@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../../lib/cf-env";
-import { getSessionUser } from "../../../../lib/session";
+import { requireFeatureAccess } from "../../../../lib/features-server";
 import { canManageEvent, isCoreAdmin } from "../../../../lib/rbac";
 import { externalRegistrationError, sanitizeExternalUrl } from "../../../../lib/validation";
 import { writeAuditLog } from "../../../../lib/audit";
@@ -10,8 +10,9 @@ export const prerender = false;
 
 export const GET: APIRoute = async ({ params, request }) => {
   const env = await getRuntimeEnv();
-  const user = await getSessionUser(request, env);
-  if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const gate = await requireFeatureAccess(env, request, "events");
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
 
   const slug = params.slug?.trim();
   const event = await env.DB.prepare("SELECT * FROM events WHERE slug = ?1")
@@ -37,8 +38,9 @@ export const GET: APIRoute = async ({ params, request }) => {
 
 export const PATCH: APIRoute = async ({ params, request }) => {
   const env = await getRuntimeEnv();
-  const user = await getSessionUser(request, env);
-  if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const gate = await requireFeatureAccess(env, request, "events");
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
 
   const slug = params.slug?.trim();
   const event = await env.DB.prepare("SELECT * FROM events WHERE slug = ?1")
@@ -190,8 +192,9 @@ export const PATCH: APIRoute = async ({ params, request }) => {
 
 export const DELETE: APIRoute = async ({ params, request }) => {
   const env = await getRuntimeEnv();
-  const user = await getSessionUser(request, env);
-  if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const gate = await requireFeatureAccess(env, request, "events");
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
 
   const slug = params.slug?.trim();
   const event = await env.DB.prepare("SELECT * FROM events WHERE slug = ?1")

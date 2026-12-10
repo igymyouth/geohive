@@ -1,7 +1,6 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../lib/cf-env";
 import { requireFeatureAccess } from "../../../lib/features-server";
-import { getSessionUser } from "../../../lib/session";
 import { canCreateEvent, isCoreAdmin } from "../../../lib/rbac";
 import {
   externalRegistrationError,
@@ -16,10 +15,9 @@ export const prerender = false;
 
 export const GET: APIRoute = async ({ request }) => {
   const env = await getRuntimeEnv();
-  const user = await getSessionUser(request, env);
-  if (!user) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const gate = await requireFeatureAccess(env, request, "events");
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
 
   let rows: EventRecord[] = [];
   if (isCoreAdmin(user)) {

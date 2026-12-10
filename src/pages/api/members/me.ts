@@ -53,7 +53,15 @@ export const PUT: APIRoute = async ({ request }) => {
     bioMd?: string;
     researchInterests?: string;
     linksJson?: unknown;
+    consentAccepted?: unknown;
   };
+
+  if (body.consentAccepted !== true) {
+    return Response.json(
+      { error: "Please confirm the public profile and under-16 guardian notice before saving your page." },
+      { status: 400 },
+    );
+  }
 
   let nextSlug = existing.slug;
   if (body.slug !== undefined) {

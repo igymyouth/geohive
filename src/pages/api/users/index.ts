@@ -3,6 +3,7 @@ import { getRuntimeEnv } from "../../../lib/cf-env";
 import { requireFeatureAccess } from "../../../lib/features-server";
 import {
   grantExceedsActor,
+  isCoreAdmin,
   normalizeRoleSlug,
   parseFeatureOverrides,
 } from "../../../lib/rbac";
@@ -67,6 +68,15 @@ export const POST: APIRoute = async ({ request }) => {
     return Response.json(
       { error: "Coordinator-scoped roles must have a 2-letter ISO chapter code (e.g. ca, in)." },
       { status: 400 },
+    );
+  }
+
+  // Chapter tenancy: non-Core-Admin editors may only create users in their
+  // own chapter (rank/capability ceiling is enforced separately below).
+  if (!isCoreAdmin(user) && chapterCode && user.chapterCode && chapterCode !== user.chapterCode) {
+    return Response.json(
+      { error: "Forbidden: role editors can only create users in their own chapter." },
+      { status: 403 },
     );
   }
 
@@ -181,6 +191,13 @@ export const PATCH: APIRoute = async ({ request }) => {
     return Response.json(
       { error: "Coordinator-scoped roles require a 2-letter ISO chapter code (e.g. ca, in)." },
       { status: 400 },
+    );
+  }
+
+  if (!isCoreAdmin(user) && nextChapter && user.chapterCode && nextChapter !== user.chapterCode) {
+    return Response.json(
+      { error: "Forbidden: role editors can only manage users in their own chapter." },
+      { status: 403 },
     );
   }
 

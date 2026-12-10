@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../../lib/cf-env";
-import { getSessionUser } from "../../../../lib/session";
+import { requireFeatureAccess } from "../../../../lib/features-server";
 import { canManageEvent } from "../../../../lib/rbac";
 import { sendEmail } from "../../../../lib/email";
 import { formatEventDateRange } from "../../../../lib/validation";
@@ -13,8 +13,9 @@ export const prerender = false;
 
 export const POST: APIRoute = async ({ params, request, url }) => {
   const env = await getRuntimeEnv();
-  const user = await getSessionUser(request, env);
-  if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const gate = await requireFeatureAccess(env, request, "events");
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
 
   const slug = params.slug?.trim() || "";
   const event = await env.DB.prepare("SELECT * FROM events WHERE slug = ?1")

@@ -35,9 +35,16 @@ export const GET: APIRoute = async ({ request, url }) => {
        ORDER BY c.name ASC`,
     ).all<ChapterRecord & { member_count: number }>(),
     includeMembers
-      ? env.DB.prepare(
-          "SELECT * FROM chapter_members ORDER BY chapter_code ASC, is_lead DESC, sort_order ASC, full_name ASC",
-        ).all<ChapterMemberRecord>()
+      ? // Member rows carry contact PII: non-admins only get their own chapter.
+        isCoreAdmin(gate.user)
+        ? env.DB.prepare(
+            "SELECT * FROM chapter_members ORDER BY chapter_code ASC, is_lead DESC, sort_order ASC, full_name ASC",
+          ).all<ChapterMemberRecord>()
+        : env.DB.prepare(
+            "SELECT * FROM chapter_members WHERE chapter_code = ?1 ORDER BY chapter_code ASC, is_lead DESC, sort_order ASC, full_name ASC",
+          )
+            .bind(gate.user.chapterCode ?? "")
+            .all<ChapterMemberRecord>()
       : Promise.resolve({ results: [] as ChapterMemberRecord[] }),
   ]);
 
@@ -123,6 +130,16 @@ export const POST: APIRoute = async ({ request, url }) => {
   const lngRes = parseLatLng(body.lng, -180, 180, "Longitude");
   if (!lngRes.ok) return Response.json({ error: lngRes.error }, { status: 400 });
 
+  // Omitted customHtml preserves the existing (re-sanitized) showcase;
+  // an explicitly empty customHtml clears it.
+  const existingChapter = await env.DB.prepare("SELECT custom_html FROM chapters WHERE code = ?1")
+    .bind(code)
+    .first<{ custom_html: string }>();
+  const nextCustomHtml =
+    body.customHtml === undefined
+      ? sanitizeCustomHtml(existingChapter?.custom_html ?? "", { chapterCode: code })
+      : sanitizeCustomHtml(body.customHtml.slice(0, 20000), { chapterCode: code });
+
   await env.DB.prepare(
     `INSERT INTO chapters (code, name, flag, lat, lng, custom_html, published, updated_by)
      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
@@ -131,7 +148,7 @@ export const POST: APIRoute = async ({ request, url }) => {
        flag = excluded.flag,
        lat = COALESCE(excluded.lat, chapters.lat),
        lng = COALESCE(excluded.lng, chapters.lng),
-       custom_html = CASE WHEN ?6 != '' THEN excluded.custom_html ELSE chapters.custom_html END,
+       custom_html = excluded.custom_html,
        published = excluded.published,
        updated_by = excluded.updated_by,
        updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
@@ -142,7 +159,7 @@ export const POST: APIRoute = async ({ request, url }) => {
       (body.flag || "").trim(),
       latRes.val,
       lngRes.val,
-      sanitizeCustomHtml((body.customHtml || "").slice(0, 20000), { chapterCode: code }),
+      nextCustomHtml,
       body.published === false ? 0 : 1,
       user.id,
     )

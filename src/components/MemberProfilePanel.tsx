@@ -76,6 +76,7 @@ export default function MemberProfilePanel({ user, onBanner }: Props) {
           bio,
           bioMd,
           linksJson: { website, orcid, linkedin, github },
+          consentAccepted: publishConsent,
         }),
       });
       const data = (await res.json().catch(() => ({}))) as {

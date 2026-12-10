@@ -69,7 +69,10 @@ export function sanitizeTlmResourceUrl(
       key.includes("..") ||
       key.includes("\\") ||
       /[\u0000-\u001f\u007f]/.test(key) ||
-      !/^[a-zA-Z0-9._/-]+$/.test(key)
+      !/^[a-zA-Z0-9._/-]+$/.test(key) ||
+      // Only TLM/public namespaces may be referenced: finance receipt keys
+      // (finance/…) must never be reachable through a learner-facing item.
+      !(key.startsWith("tlm/") || key.startsWith("public/"))
     ) {
       return { ok: false, error: "B2 resource key is not a safe object key." };
     }
@@ -227,6 +230,7 @@ export function validateKnownConfigPayload(
       "expenses",
       "roles",
       "profile",
+      "links",
     ]);
     for (const [fKey, fVal] of Object.entries(obj)) {
       if (!allowedFeatures.has(fKey)) {
