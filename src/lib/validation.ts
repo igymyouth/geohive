@@ -46,6 +46,52 @@ export function sanitizeExternalUrl(
  * `registration_required` first. Enforce both pairings on every write so the
  * stored event state is always coherent.
  */
+/**
+ * TLM item resource URLs are rendered as links and used as redirect targets,
+ * so only absolute http(s) URLs (no userinfo) or `b2://` object keys with a
+ * safe key shape are accepted. Everything else (javascript:, data:, relative
+ * paths, traversal keys) is rejected at write time; renderers re-validate.
+ */
+export function sanitizeTlmResourceUrl(
+  raw: unknown,
+): { ok: true; value: string } | { ok: false; error: string } {
+  if (raw === null || raw === undefined) return { ok: true, value: "" };
+  const trimmed = String(raw).trim();
+  if (!trimmed) return { ok: true, value: "" };
+  if (trimmed.length > 500) {
+    return { ok: false, error: "Resource URL must be 500 characters or fewer." };
+  }
+  if (trimmed.startsWith("b2://")) {
+    const key = trimmed.slice(5).trim();
+    if (
+      !key ||
+      key.startsWith("/") ||
+      key.includes("..") ||
+      key.includes("\\") ||
+      /[\u0000-\u001f\u007f]/.test(key) ||
+      !/^[a-zA-Z0-9._/-]+$/.test(key)
+    ) {
+      return { ok: false, error: "B2 resource key is not a safe object key." };
+    }
+    return { ok: true, value: `b2://${key}` };
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (
+      (parsed.protocol === "https:" || parsed.protocol === "http:") &&
+      parsed.hostname &&
+      !parsed.username &&
+      !parsed.password
+    ) {
+      const value = parsed.toString();
+      if (value.length <= 500) return { ok: true, value };
+    }
+  } catch {
+    // Reject invalid URLs and unsafe schemes below.
+  }
+  return { ok: false, error: "Resource URL must be an absolute http(s) URL or a b2:// object key." };
+}
+
 export function externalRegistrationError(
   registrationMode: string,
   externalUrl: string | null,

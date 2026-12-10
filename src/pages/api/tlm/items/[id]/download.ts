@@ -57,8 +57,22 @@ export const GET: APIRoute = async ({ params, request, url }) => {
 
   const objectKey = asset?.object_key || b2UriKey;
   if (!objectKey || !isSafeObjectKey(objectKey)) {
+    // External redirect fallback: re-validate legacy rows before redirecting
+    // so a stored javascript:/data: URL can never become an open redirect.
     if (item.resource_url && !item.resource_url.startsWith("b2://")) {
-      return Response.redirect(item.resource_url, 302);
+      try {
+        const parsed = new URL(item.resource_url);
+        if (
+          (parsed.protocol === "https:" || parsed.protocol === "http:") &&
+          parsed.hostname &&
+          !parsed.username &&
+          !parsed.password
+        ) {
+          return Response.redirect(parsed.toString(), 302);
+        }
+      } catch {
+        // Fall through to the 404 below.
+      }
     }
     return Response.json({ error: "No downloadable binary attached to this item." }, { status: 404 });
   }

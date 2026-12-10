@@ -236,6 +236,169 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     );
   });
 
+  it("covers session identity, event ICS, broadcast, media, finance receipt, link profiles, and applications endpoints", async () => {
+    const adminCookie = createSignedSessionCookie("usr_admin", "admin@i-gymyouth.org");
+    const coordCookie = createSignedSessionCookie("usr_coord_in", "coord-in@i-gymyouth.org");
+
+    // /api/auth/me + logout
+    const meUnauth = await worker.fetch("http://geohive.local/api/auth/me");
+    assert.equal(meUnauth.status, 401);
+    const meRes = await worker.fetch("http://geohive.local/api/auth/me", {
+      headers: { cookie: adminCookie },
+    });
+    assert.equal(meRes.status, 200);
+    const meJson = await meRes.json();
+    assert.equal(meJson.user.email, "admin@i-gymyouth.org");
+    assert.equal(meJson.user.capabilities.roles, true);
+
+    const logoutRes = await worker.fetch("http://geohive.local/api/auth/logout", { method: "POST" });
+    assert.equal(logoutRes.status, 200);
+    assert.match(logoutRes.headers.get("set-cookie") || "", /geohive_session=/);
+    assert.match(logoutRes.headers.get("set-cookie") || "", /Max-Age=0/);
+
+    // Per-event ICS feed (public, published events only)
+    const icsRes = await worker.fetch("http://geohive.local/api/events/one-seat-lab/ics");
+    assert.equal(icsRes.status, 200);
+    assert.match(icsRes.headers.get("content-type") || "", /text\/calendar/);
+    const icsBody = await icsRes.text();
+    assert.match(icsBody, /BEGIN:VCALENDAR/);
+    assert.match(icsBody, /one-seat-lab/);
+    const ics404 = await worker.fetch("http://geohive.local/api/events/no-such-event/ics");
+    assert.equal(ics404.status, 404);
+
+    // Broadcast: auth gate, subject validation, and delivery accounting
+    // (no email providers are configured in tests, so sends fail per-recipient).
+    const broadcastUnauth = await worker.fetch("http://geohive.local/api/events/one-seat-lab/broadcast", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ subject: "Hello everyone", messageMd: "See you there soon." }),
+    });
+    assert.equal(broadcastUnauth.status, 401);
+
+    const broadcastBadSubject = await worker.fetch("http://geohive.local/api/events/one-seat-lab/broadcast", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({ subject: "ab", messageMd: "See you there soon." }),
+    });
+    assert.equal(broadcastBadSubject.status, 400);
+
+    const broadcastRes = await worker.fetch("http://geohive.local/api/events/one-seat-lab/broadcast", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({ subject: "Hello everyone", messageMd: "See you there soon." }),
+    });
+    const broadcastJson = await broadcastRes.json();
+    if (broadcastRes.status === 400) {
+      // No confirmed registrations exist yet at this point in the suite.
+      assert.match(broadcastJson.error, /No recipients match/);
+    } else {
+      assert.equal(broadcastRes.status, 200);
+      assert.ok(broadcastJson.total >= 1, "seeded event should have confirmed recipients");
+      assert.equal(broadcastJson.sentCount, 0);
+      assert.equal(broadcastJson.failedCount, broadcastJson.total);
+    }
+
+    // Media upload-url + complete: auth gate, then clean 503 without B2 config
+    const uploadUrlUnauth = await worker.fetch("http://geohive.local/api/media/upload-url", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ filename: "x.png", contentType: "image/png", visibility: "public", bytes: 10 }),
+    });
+    assert.equal(uploadUrlUnauth.status, 401);
+    const uploadUrlRes = await worker.fetch("http://geohive.local/api/media/upload-url", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({ filename: "x.png", contentType: "image/png", visibility: "public", bytes: 10 }),
+    });
+    assert.equal(uploadUrlRes.status, 503);
+
+    const completeUnauth = await worker.fetch("http://geohive.local/api/media/complete", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ objectKey: "public/in/2026/x.png" }),
+    });
+    assert.equal(completeUnauth.status, 401);
+    const completeRes = await worker.fetch("http://geohive.local/api/media/complete", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({ objectKey: "public/in/2026/x.png" }),
+    });
+    assert.equal(completeRes.status, 503);
+
+    // Finance receipt upload: auth gate, then clean 503 without B2 config
+    const receiptUnauth = await worker.fetch("http://geohive.local/api/finance/receipt?entryId=entry_x", {
+      method: "PUT",
+      headers: { "content-type": "application/pdf" },
+      body: new Uint8Array([37, 80, 68, 70]),
+    });
+    assert.equal(receiptUnauth.status, 401);
+    const receiptRes = await worker.fetch("http://geohive.local/api/finance/receipt?entryId=entry_x", {
+      method: "PUT",
+      headers: { "content-type": "application/pdf", cookie: adminCookie },
+      body: new Uint8Array([37, 80, 68, 70]),
+    });
+    assert.equal(receiptRes.status, 503);
+
+    // Link profiles: admin list/create, coordinator cannot edit global
+    const profilesUnauth = await worker.fetch("http://geohive.local/api/links/profiles");
+    assert.equal(profilesUnauth.status, 401);
+    const profilesRes = await worker.fetch("http://geohive.local/api/links/profiles", {
+      headers: { cookie: adminCookie },
+    });
+    assert.equal(profilesRes.status, 200);
+    const profilesJson = await profilesRes.json();
+    assert.ok(profilesJson.profiles.some((p) => p.handle === "global"));
+
+    const createProfileRes = await worker.fetch("http://geohive.local/api/links/profiles", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({ handle: "testboard", displayName: "Test Board", chapterCode: "in" }),
+    });
+    assert.equal(createProfileRes.status, 200);
+    const createProfileJson = await createProfileRes.json();
+    assert.equal(createProfileJson.profile.handle, "testboard");
+
+    const coordGlobalProfile = await worker.fetch("http://geohive.local/api/links/profiles", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: coordCookie },
+      body: JSON.stringify({ handle: "global", displayName: "Global" }),
+    });
+    assert.equal(coordGlobalProfile.status, 403);
+
+    // igymweb Applications bridge: auth gate, then configured:false without SA
+    const applicationsUnauth = await worker.fetch("http://geohive.local/api/igymweb/applications");
+    assert.equal(applicationsUnauth.status, 401);
+    const applicationsRes = await worker.fetch("http://geohive.local/api/igymweb/applications", {
+      headers: { cookie: adminCookie },
+    });
+    assert.equal(applicationsRes.status, 200);
+    const applicationsJson = await applicationsRes.json();
+    // Local runs may have a real FIREBASE_SERVICE_ACCOUNT wired; CI does not.
+    assert.equal(typeof applicationsJson.configured, "boolean");
+    assert.ok(Array.isArray(applicationsJson.documents));
+    if (!applicationsJson.configured) {
+      assert.deepEqual(applicationsJson.documents, []);
+    }
+
+    // Applications digest: auth gates (runner secret or applications capability)
+    const notifyUnauth = await worker.fetch("http://geohive.local/api/igymweb/notify-new", { method: "POST" });
+    assert.equal(notifyUnauth.status, 401);
+    const notifyCoord = await worker.fetch("http://geohive.local/api/igymweb/notify-new", {
+      method: "POST",
+      headers: { cookie: coordCookie },
+    });
+    assert.equal(notifyCoord.status, 403);
+    if (!applicationsJson.configured) {
+      const notifyRunner = await worker.fetch("http://geohive.local/api/igymweb/notify-new", {
+        method: "POST",
+        headers: { authorization: "Bearer integration-runner-secret-32-chars" },
+      });
+      assert.equal(notifyRunner.status, 400); // FIREBASE_SERVICE_ACCOUNT not configured in tests
+    }
+    // With a real SA configured (local dev), skip the runner digest path:
+    // exercising it would email real admins about unseen applications.
+  });
+
   it("enforces authenticated RBAC boundaries (403), config schema (400), optimistic lock (409), and TLM quizzes", async () => {
     const adminCookie = createSignedSessionCookie("usr_admin", "admin@i-gymyouth.org");
     const coordCookie = createSignedSessionCookie("usr_coord_in", "coord-in@i-gymyouth.org");
@@ -352,6 +515,22 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     assert.equal(gradeRes.status, 200);
     const gradeJson = await gradeRes.json();
     assert.equal(gradeJson.quizScore, 100);
+
+    // Unsafe TLM resource URLs are rejected at write time (400).
+    const badResourceItem = await worker.fetch("http://geohive.local/api/tlm/collections", {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({
+        action: "upsert_item",
+        collectionId: colJson.collection.id,
+        item: {
+          title: "Evil Resource",
+          itemType: "link",
+          resourceUrl: "javascript:alert(1)",
+        },
+      }),
+    });
+    assert.equal(badResourceItem.status, 400);
 
     // 5. Media routes & gated TLM download boundaries
     const unauthMedia = await worker.fetch("http://geohive.local/api/media");

@@ -61,10 +61,11 @@ describe("GeoHive Core Libraries", () => {
   let linksLib;
   let qrLib;
   let htmlSanitize;
+  let sessionLib;
 
   before(async () => {
     fs.mkdirSync(TMP_TEST_OUT, { recursive: true });
-    [rbac, tickets, emailLib, validation, firestore, firebaseJwt, icsLib, tlmLib, githubLib, b2Lib, membersLib, financeLib, eventsEmailLib, cmsLib, linksLib, qrLib, htmlSanitize] = await Promise.all([
+    [rbac, tickets, emailLib, validation, firestore, firebaseJwt, icsLib, tlmLib, githubLib, b2Lib, membersLib, financeLib, eventsEmailLib, cmsLib, linksLib, qrLib, htmlSanitize, sessionLib] = await Promise.all([
       loadTsModule("src/lib/rbac.ts"),
       loadTsModule("src/lib/tickets.ts"),
       loadTsModule("src/lib/email.ts"),
@@ -82,6 +83,7 @@ describe("GeoHive Core Libraries", () => {
       loadTsModule("src/lib/links.ts"),
       loadTsModule("src/lib/qr.ts"),
       loadTsModule("src/lib/html-sanitize.ts"),
+      loadTsModule("src/lib/session.ts"),
     ]);
   });
 
@@ -854,6 +856,33 @@ describe("GeoHive Core Libraries", () => {
     assert.equal(validation.sanitizeExternalUrl(`https://example.org/${"a".repeat(500)}`).ok, false);
   });
 
+  it("sanitizes TLM resource URLs to http(s) or safe b2:// keys only", () => {
+    assert.deepEqual(validation.sanitizeTlmResourceUrl(undefined), { ok: true, value: "" });
+    assert.deepEqual(validation.sanitizeTlmResourceUrl(""), { ok: true, value: "" });
+    assert.deepEqual(validation.sanitizeTlmResourceUrl("https://example.org/res.pdf"), {
+      ok: true,
+      value: "https://example.org/res.pdf",
+    });
+    assert.deepEqual(validation.sanitizeTlmResourceUrl("b2://tlm/in/2026/01/abc-file.pdf"), {
+      ok: true,
+      value: "b2://tlm/in/2026/01/abc-file.pdf",
+    });
+    for (const bad of [
+      "javascript:alert(1)",
+      "JaVaScRiPt:alert(1)",
+      "data:text/html,<script>alert(1)</script>",
+      "//evil.example/res.pdf",
+      "/relative/res.pdf",
+      "https://trusted.example@evil.example/res.pdf",
+      "b2://../secret.key",
+      "b2:///absolute.key",
+      "b2://key with spaces.pdf",
+      "ftp://example.org/res.pdf",
+    ]) {
+      assert.equal(validation.sanitizeTlmResourceUrl(bad).ok, false, bad);
+    }
+  });
+
   it("requires an external URL whenever the registration mode is external", () => {
     assert.match(
       validation.externalRegistrationError("external", null),
@@ -885,6 +914,23 @@ describe("GeoHive Core Libraries", () => {
       validation.externalRegistrationError("external", "https://example.org/register", 1),
       null,
     );
+  });
+
+  it("builds hardened session and clear-session cookie headers", () => {
+    const secure = sessionLib.buildSessionCookieHeader("token-value", true);
+    assert.match(secure, /^geohive_session=token-value/);
+    assert.match(secure, /HttpOnly/);
+    assert.match(secure, /SameSite=Lax/);
+    assert.match(secure, /Max-Age=\d+/);
+    assert.match(secure, /; Secure$/);
+
+    const insecure = sessionLib.buildSessionCookieHeader("token-value", false);
+    assert.doesNotMatch(insecure, /; Secure$/);
+
+    const cleared = sessionLib.buildClearSessionCookieHeader(true);
+    assert.match(cleared, /^geohive_session=;/);
+    assert.match(cleared, /Max-Age=0/);
+    assert.match(cleared, /HttpOnly/);
   });
 
   it("sanitizes chapter custom_html: keeps benign showcase markup, strips hostile payloads", () => {

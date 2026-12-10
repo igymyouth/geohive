@@ -2,7 +2,11 @@ import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../../lib/cf-env";
 import { requireFeatureAccess } from "../../../../lib/features-server";
 import { canCreateEvent, canManageEvent, isCoreAdmin } from "../../../../lib/rbac";
-import { normalizeChapterCode, normalizeSlug } from "../../../../lib/validation";
+import {
+  normalizeChapterCode,
+  normalizeSlug,
+  sanitizeTlmResourceUrl,
+} from "../../../../lib/validation";
 import { writeAuditLog } from "../../../../lib/audit";
 import type { TlmCollectionRecord, TlmGrantRecord, TlmItemRecord } from "../../../../lib/types";
 
@@ -174,6 +178,10 @@ export const PATCH: APIRoute = async ({ request }) => {
     if (title.length < 2 || title.length > 160) {
       return Response.json({ error: "Item title must be 2–160 characters." }, { status: 400 });
     }
+    const resourceUrlRes = sanitizeTlmResourceUrl(it.resourceUrl);
+    if (!resourceUrlRes.ok) {
+      return Response.json({ error: resourceUrlRes.error }, { status: 400 });
+    }
     let quizJson = "[]";
     if (it.quizJson) {
       try {
@@ -206,7 +214,7 @@ export const PATCH: APIRoute = async ({ request }) => {
         title,
         it.itemType || "markdown",
         (it.contentMd || "").slice(0, 30000),
-        (it.resourceUrl || "").trim().slice(0, 500),
+        resourceUrlRes.value,
         quizJson,
         it.releaseAt ? it.releaseAt.trim() : null,
         typeof it.sortOrder === "number" ? Math.floor(it.sortOrder) : 0,
@@ -215,7 +223,7 @@ export const PATCH: APIRoute = async ({ request }) => {
       )
       .run();
 
-    const cleanUrl = (it.resourceUrl || "").trim();
+    const cleanUrl = resourceUrlRes.value;
     if (cleanUrl.startsWith("b2://")) {
       const objectKey = cleanUrl.slice(5).trim();
       if (objectKey) {

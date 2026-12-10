@@ -219,14 +219,28 @@ export default function TlmPortal({
 
                 {item.resource_url && (() => {
                   const isB2 = item.resource_url.startsWith("b2://");
+                  // Defense in depth: only http(s) resources render as links,
+                  // even if a legacy row contains another scheme.
+                  let externalUrl = "";
+                  if (!isB2) {
+                    try {
+                      const parsed = new URL(item.resource_url);
+                      if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+                        externalUrl = parsed.toString();
+                      }
+                    } catch {
+                      externalUrl = "";
+                    }
+                  }
+                  if (!isB2 && !externalUrl) return null;
                   const baseUrl = isB2
                     ? `/api/tlm/items/${encodeURIComponent(item.id)}/download${
                         ticketToken ? `?t=${encodeURIComponent(ticketToken)}` : ""
                       }`
-                    : item.resource_url;
+                    : externalUrl;
                   const downloadHref = isB2
                     ? `${baseUrl}${baseUrl.includes("?") ? "&" : "?"}download=1`
-                    : item.resource_url;
+                    : externalUrl;
                   return (
                     <div style={{ marginTop: "0.75rem" }}>
                       {isB2 && item.item_type === "video" && (
