@@ -70,6 +70,7 @@ export default function DashboardApp({ initialUser }: Props) {
   const [evStartsAt, setEvStartsAt] = useState("2026-12-28T15:00");
   const [evEndsAt, setEvEndsAt] = useState("");
   const [evTimezone, setEvTimezone] = useState("UTC");
+  const [evRegRequired, setEvRegRequired] = useState(true);
   const [evRegMode, setEvRegMode] = useState<EventRecord["registration_mode"]>("open");
   const [evCapacity, setEvCapacity] = useState("100");
   const [evSummary, setEvSummary] = useState("");
@@ -152,6 +153,7 @@ export default function DashboardApp({ initialUser }: Props) {
     setEvStartsAt("2026-12-28T15:00");
     setEvEndsAt("");
     setEvTimezone("UTC");
+    setEvRegRequired(true);
     setEvRegMode("open");
     setEvCapacity("100");
     setEvSummary("");
@@ -170,6 +172,7 @@ export default function DashboardApp({ initialUser }: Props) {
     setEvStartsAt(ev.starts_at ? ev.starts_at.slice(0, 16) : "");
     setEvEndsAt(ev.ends_at ? ev.ends_at.slice(0, 16) : "");
     setEvTimezone(ev.timezone || "UTC");
+    setEvRegRequired(ev.registration_required !== 0);
     setEvRegMode(ev.registration_mode);
     setEvCapacity(ev.capacity ? String(ev.capacity) : "");
     setEvSummary(ev.summary);
@@ -198,6 +201,7 @@ export default function DashboardApp({ initialUser }: Props) {
         startsAt: evStartsAt,
         endsAt: evEndsAt || null,
         timezone: evTimezone,
+        registrationRequired: evRegRequired,
         registrationMode: evRegMode,
         capacity: evCapacity ? Number(evCapacity) : null,
         summary: evSummary,
@@ -299,6 +303,26 @@ export default function DashboardApp({ initialUser }: Props) {
       setBanner({ kind: "err", text: data.error || "Unable to update event." });
       return;
     }
+    await loadEvents();
+  };
+
+  const handleToggleRegistration = async (ev: EventRecord) => {
+    setBanner(null);
+    const nextRequired = ev.registration_required === 0;
+    const res = await fetch(`/api/events/${encodeURIComponent(ev.slug)}/manage`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ registrationRequired: nextRequired }),
+    });
+    const data = (await res.json().catch(() => ({}))) as { error?: string };
+    if (!res.ok) {
+      setBanner({ kind: "err", text: data.error || "Unable to update registration setting." });
+      return;
+    }
+    setBanner({
+      kind: "ok",
+      text: `Registration ${nextRequired ? "enabled" : "disabled"} for "${ev.title}".`,
+    });
     await loadEvents();
   };
 
@@ -514,9 +538,18 @@ export default function DashboardApp({ initialUser }: Props) {
                           <span className={`tag ${ev.published ? "tag--ok" : "tag--warn"}`}>
                             {ev.published ? "published" : "draft"}
                           </span>
+                          {ev.registration_required === 0 && (
+                            <span className="tag" style={{ marginLeft: "0.35rem" }}>
+                              no reg
+                            </span>
+                          )}
                         </td>
                         <td className="mono">
-                          {ev.capacity ? `${ev.registered_count}/${ev.capacity}` : ev.registered_count}
+                          {ev.registration_required === 0
+                            ? "No reg"
+                            : ev.capacity
+                              ? `${ev.registered_count}/${ev.capacity}`
+                              : ev.registered_count}
                         </td>
                         <td>
                           <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
@@ -541,11 +574,20 @@ export default function DashboardApp({ initialUser }: Props) {
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => handleInspectRegistrations(ev)}
-                                  className="btn btn-primary btn-sm"
+                                  onClick={() => handleToggleRegistration(ev)}
+                                  className="btn btn-ghost btn-sm"
                                 >
-                                  Roster
+                                  {ev.registration_required === 0 ? "Enable Reg" : "Disable Reg"}
                                 </button>
+                                {(ev.registration_required !== 0 || ev.registered_count > 0) && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleInspectRegistrations(ev)}
+                                    className="btn btn-primary btn-sm"
+                                  >
+                                    Roster
+                                  </button>
+                                )}
                               </>
                             )}
                           </div>
@@ -763,6 +805,7 @@ export default function DashboardApp({ initialUser }: Props) {
                   <label htmlFor="ev-mode">Registration Mode</label>
                   <select
                     id="ev-mode"
+                    disabled={!evRegRequired}
                     value={evRegMode}
                     onChange={(e) => setEvRegMode(e.target.value as EventRecord["registration_mode"])}
                   >
@@ -810,9 +853,10 @@ export default function DashboardApp({ initialUser }: Props) {
                     id="ev-cap"
                     type="number"
                     min={1}
+                    disabled={!evRegRequired}
                     value={evCapacity}
                     onChange={(e) => setEvCapacity(e.target.value)}
-                    placeholder="Unlimited"
+                    placeholder={evRegRequired ? "Unlimited" : "N/A (no registration)"}
                   />
                 </div>
                 <div className="field">
@@ -843,6 +887,14 @@ export default function DashboardApp({ initialUser }: Props) {
                 />
               </div>
               <div style={{ display: "flex", gap: "1.25rem", flexWrap: "wrap", marginBottom: "1rem" }}>
+                <label style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
+                  <input
+                    type="checkbox"
+                    checked={evRegRequired}
+                    onChange={(e) => setEvRegRequired(e.target.checked)}
+                  />
+                  Require registration
+                </label>
                 <label style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
                   <input
                     type="checkbox"

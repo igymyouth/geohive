@@ -60,6 +60,7 @@ export const PATCH: APIRoute = async ({ params, request }) => {
     startsAt: string;
     endsAt: string | null;
     timezone: string;
+    registrationRequired: boolean;
     registrationMode: EventRecord["registration_mode"];
     externalUrl: string | null;
     capacity: number | null;
@@ -96,6 +97,19 @@ export const PATCH: APIRoute = async ({ params, request }) => {
         : null
       : event.chapter_code;
 
+  const validModes = new Set(["open", "approval", "closed", "external"]);
+  const nextRegistrationMode =
+    body.registrationMode && validModes.has(body.registrationMode)
+      ? body.registrationMode
+      : event.registration_mode;
+
+  const nextRegistrationRequired =
+    body.registrationRequired !== undefined
+      ? body.registrationRequired
+        ? 1
+        : 0
+      : event.registration_required;
+
   await env.DB.prepare(
     `UPDATE events
      SET title = ?1,
@@ -108,12 +122,13 @@ export const PATCH: APIRoute = async ({ params, request }) => {
          starts_at = ?8,
          ends_at = ?9,
          timezone = ?10,
-         registration_mode = ?11,
-         external_url = ?12,
-         capacity = ?13,
-         published = ?14,
+         registration_required = ?11,
+         registration_mode = ?12,
+         external_url = ?13,
+         capacity = ?14,
+         published = ?15,
          updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-     WHERE id = ?15`,
+     WHERE id = ?16`,
   )
     .bind(
       nextTitle,
@@ -126,7 +141,8 @@ export const PATCH: APIRoute = async ({ params, request }) => {
       nextStartsAt,
       nextEndsAt,
       body.timezone !== undefined ? body.timezone.trim().slice(0, 64) || "UTC" : event.timezone,
-      body.registrationMode !== undefined ? body.registrationMode : event.registration_mode,
+      nextRegistrationRequired,
+      nextRegistrationMode,
       body.externalUrl !== undefined ? (body.externalUrl ? body.externalUrl.trim().slice(0, 500) : null) : event.external_url,
       body.capacity !== undefined ? body.capacity : event.capacity,
       body.published !== undefined ? (body.published ? 1 : 0) : event.published,
@@ -140,7 +156,11 @@ export const PATCH: APIRoute = async ({ params, request }) => {
     action: "event.updated",
     targetType: "event",
     targetId: event.id,
-    metadata: { slug: event.slug, published: body.published },
+    metadata: {
+      slug: event.slug,
+      published: body.published,
+      registrationRequired: body.registrationRequired,
+    },
   });
 
   const updated = await env.DB.prepare("SELECT * FROM events WHERE id = ?1")

@@ -77,9 +77,15 @@ try {
               <p>{ev.summary || "Details available on the event page."}</p>
               <div class="event-foot">
                 <span class="mono" style="font-size: 0.8rem; color: var(--ink-soft);">
-                  {ev.capacity ? `${ev.registered_count}/${ev.capacity} spots` : `${ev.registered_count} registered`}
+                  {ev.registration_required === 0
+                    ? "No registration required"
+                    : ev.capacity
+                      ? `${ev.registered_count}/${ev.capacity} spots`
+                      : `${ev.registered_count} registered`}
                 </span>
-                <a href={`/events/${ev.slug}`} class="btn btn-primary btn-sm">Details &amp; Register</a>
+                <a href={`/events/${ev.slug}`} class="btn btn-primary btn-sm">
+                  {ev.registration_required === 0 ? "View Details" : "Details & Register"}
+                </a>
               </div>
             </article>
           ))}

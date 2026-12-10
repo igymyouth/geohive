@@ -55,6 +55,7 @@ export const POST: APIRoute = async ({ request }) => {
     startsAt?: string;
     endsAt?: string | null;
     timezone?: string;
+    registrationRequired?: boolean;
     registrationMode?: EventRecord["registration_mode"];
     externalUrl?: string | null;
     capacity?: number | null;
@@ -86,6 +87,7 @@ export const POST: APIRoute = async ({ request }) => {
   const id = `evt_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
   const validTypes = new Set(["flagship", "workshop", "outreach", "webinar", "fieldtrip"]);
   const eventType = validTypes.has(body.eventType || "") ? body.eventType! : "workshop";
+  const regRequired = body.registrationRequired === false ? 0 : 1;
   const validModes = new Set(["open", "approval", "closed", "external"]);
   const regMode = validModes.has(body.registrationMode || "") ? body.registrationMode! : "open";
   const capacity =
@@ -98,8 +100,8 @@ export const POST: APIRoute = async ({ request }) => {
       `INSERT INTO events (
          id, slug, title, summary, description_md, event_type, chapter_code,
          location_text, is_virtual, starts_at, ends_at, timezone,
-         registration_mode, external_url, capacity, published, created_by
-       ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)`,
+         registration_required, registration_mode, external_url, capacity, published, created_by
+       ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)`,
     )
       .bind(
         id,
@@ -116,6 +118,7 @@ export const POST: APIRoute = async ({ request }) => {
           ? new Date(body.endsAt).toISOString()
           : null,
         (body.timezone || "UTC").trim().slice(0, 64),
+        regRequired,
         regMode,
         body.externalUrl ? body.externalUrl.trim().slice(0, 500) : null,
         capacity,

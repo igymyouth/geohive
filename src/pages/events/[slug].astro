@@ -58,10 +58,16 @@ const bodyHtml = event ? formatSimpleMarkdown(event.description_md || event.summ
             <hr class="sheet-rule" style="margin-block: 1.25rem;" />
             <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
               <p class="mono" style="font-size: 0.84rem; margin: 0;">
-                Capacity:{" "}
-                {event.capacity
-                  ? `${event.registered_count} / ${event.capacity} registered`
-                  : `${event.registered_count} registered (unlimited)`}
+                {event.registration_required === 0 ? (
+                  "Registration: Not required (open attendance)"
+                ) : (
+                  <>
+                    Capacity:{" "}
+                    {event.capacity
+                      ? `${event.registered_count} / ${event.capacity} registered`
+                      : `${event.registered_count} registered (unlimited)`}
+                  </>
+                )}
               </p>
               <a href={`/api/events/${encodeURIComponent(event.slug)}/ics`} class="btn btn-ghost btn-sm">
                 Add to Calendar (.ics)
@@ -73,6 +79,7 @@ const bodyHtml = event ? formatSimpleMarkdown(event.description_md || event.summ
             <RegistrationForm
               client:load
               slug={event.slug}
+              registrationRequired={event.registration_required !== 0}
               registrationMode={event.registration_mode}
               externalUrl={event.external_url}
               turnstileSiteKey={env.PUBLIC_TURNSTILE_SITE_KEY}

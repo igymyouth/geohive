@@ -26,7 +26,7 @@ export const GET: APIRoute = async ({ url }) => {
   const sql = `
     SELECT id, slug, title, summary, description_md, event_type, chapter_code,
            location_text, is_virtual, starts_at, ends_at, timezone,
-           registration_mode, external_url, capacity, registered_count, updated_at
+           registration_required, registration_mode, external_url, capacity, registered_count, updated_at
     FROM events
     WHERE ${conditions.join(" AND ")}
     ORDER BY starts_at ASC

@@ -41,7 +41,7 @@
 ---
 
 ## Milestone 2 — Event Scheduling, Calendar Management, Registration & Email Operations
-- [x] Added full **Edit Event** mode in [DashboardApp.tsx](src/components/DashboardApp.tsx) and [manage.ts](src/pages/api/events/%5Bslug%5D/manage.ts) (title, type, chapter, markdown description, start/end, timezone, location, virtual toggle, capacity, registration mode).
+- [x] Added full **Edit Event** mode in [DashboardApp.tsx](src/components/DashboardApp.tsx) and [manage.ts](src/pages/api/events/%5Bslug%5D/manage.ts) (title, type, chapter, markdown description, start/end, timezone, location, virtual toggle, capacity, registration mode, and togglable `registration_required` flag via [0014_event_registration_toggle.sql](migrations/0014_event_registration_toggle.sql) + 1-click Dashboard `Disable Reg` / `Enable Reg` toggle for new and existing events).
 - [x] Built **Calendar Management** UI ([EventCalendar.tsx](src/components/EventCalendar.tsx)) with timezone switcher in `/events` and `/dashboard`, live `.ics` subscription feed (`GET /api/public/events.ics`), and per-event `.ics` downloads (`GET /api/events/[slug]/ics`).
 - [x] Added coordinator **Registration Triage API & UI** ([registrations/[id].ts](src/pages/api/events/%5Bslug%5D/registrations/%5Bid%5D.ts)): confirm, check in, waitlist, cancel with atomic seat count sync, and resend pass emails.
 - [x] Added **Event Broadcast / Reminder Emailer** ([broadcast.ts](src/pages/api/events/%5Bslug%5D/broadcast.ts)) forced through `mode="broadcast"` (`brevo` -> `resend`) to protect `igymyouth@gmail.com` from bulk limits.

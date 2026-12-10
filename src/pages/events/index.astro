@@ -92,9 +92,15 @@ const past = events.filter((e) => new Date(e.starts_at).getTime() < now).reverse
               <p>{ev.summary}</p>
               <div class="event-actions">
                 <span class="mono" style="font-size: 0.82rem; color: var(--ink-soft);">
-                  {ev.capacity ? `${ev.registered_count} / ${ev.capacity} seats` : `${ev.registered_count} registered`}
+                  {ev.registration_required === 0
+                    ? "No registration required"
+                    : ev.capacity
+                      ? `${ev.registered_count} / ${ev.capacity} seats`
+                      : `${ev.registered_count} registered`}
                 </span>
-                <a href={`/events/${ev.slug}`} class="btn btn-primary btn-sm">Open &amp; Register</a>
+                <a href={`/events/${ev.slug}`} class="btn btn-primary btn-sm">
+                  {ev.registration_required === 0 ? "View Details" : "Open & Register"}
+                </a>
               </div>
             </article>
           ))}

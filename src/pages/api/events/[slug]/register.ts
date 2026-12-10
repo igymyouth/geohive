@@ -56,6 +56,9 @@ export const POST: APIRoute = async ({ params, request, url }) => {
   if (!event) {
     return Response.json({ error: "Event not found or not published." }, { status: 404 });
   }
+  if (event.registration_required === 0) {
+    return Response.json({ error: "Registration is not required for this event." }, { status: 400 });
+  }
   if (event.registration_mode === "closed" || event.registration_mode === "external") {
     return Response.json({ error: "Registration is closed on GeoHive for this event." }, { status: 400 });
   }

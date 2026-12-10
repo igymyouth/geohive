@@ -74,6 +74,7 @@ export interface EventRecord {
   starts_at: string;
   ends_at: string | null;
   timezone: string;
+  registration_required: number;
   registration_mode: RegistrationMode;
   external_url: string | null;
   capacity: number | null;

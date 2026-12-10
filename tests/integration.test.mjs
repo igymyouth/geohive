@@ -968,4 +968,70 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     assert.match(qrRes.headers.get("content-type") || "", /image\/svg\+xml/);
     assert.match(await qrRes.text(), /links\.i-gymyouth\.org\/s\/in-home/);
   });
+
+  it("allows toggling event registration_required on new and existing events", async () => {
+    const adminCookie = createSignedSessionCookie("usr_admin", "admin@i-gymyouth.org");
+
+    // 1. Create a new event with registrationRequired: false
+    const createRes = await worker.fetch("http://geohive.local/api/events", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({
+        title: "Open Community Earth Talk",
+        slug: "open-community-talk",
+        startsAt: "2027-02-01T14:00:00.000Z",
+        registrationRequired: false,
+        published: true,
+      }),
+    });
+    assert.equal(createRes.status, 201);
+    const createdJson = await createRes.json();
+    assert.equal(createdJson.event.registration_required, 0);
+
+    // 2. Public registration endpoint rejects when registration_required = 0
+    const blockedReg = await worker.fetch("http://geohive.local/api/events/open-community-talk/register", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        fullName: "Walk In Attendee",
+        email: "walkin@example.org",
+        consentAccepted: true,
+      }),
+    });
+    assert.equal(blockedReg.status, 400);
+    const blockedJson = await blockedReg.json();
+    assert.match(blockedJson.error, /not required/i);
+
+    // 3. Public event page & public API reflect registration_required = 0
+    const pageOff = await worker.fetch("http://geohive.local/events/open-community-talk");
+    assert.equal(pageOff.status, 200);
+    const htmlOff = await pageOff.text();
+    assert.match(htmlOff, /No Registration Required/);
+
+    const pubApi = await worker.fetch("http://geohive.local/api/public/events");
+    assert.equal(pubApi.status, 200);
+    const pubJson = await pubApi.json();
+    const pubEv = pubJson.events.find((e) => e.slug === "open-community-talk");
+    assert.ok(pubEv);
+    assert.equal(pubEv.registration_required, 0);
+
+    // 4. Toggle existing event (one-seat-lab, created with default registration_required = 1) OFF then back ON
+    const disableExisting = await worker.fetch("http://geohive.local/api/events/one-seat-lab/manage", {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({ registrationRequired: false }),
+    });
+    assert.equal(disableExisting.status, 200);
+    const disabledJson = await disableExisting.json();
+    assert.equal(disabledJson.event.registration_required, 0);
+
+    const reEnableExisting = await worker.fetch("http://geohive.local/api/events/one-seat-lab/manage", {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({ registrationRequired: true }),
+    });
+    assert.equal(reEnableExisting.status, 200);
+    const reEnabledJson = await reEnableExisting.json();
+    assert.equal(reEnabledJson.event.registration_required, 1);
+  });
 });

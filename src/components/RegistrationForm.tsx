@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 interface Props {
   slug: string;
+  registrationRequired?: boolean;
   registrationMode: "open" | "approval" | "closed" | "external";
   externalUrl?: string | null;
   turnstileSiteKey?: string;
@@ -18,6 +19,7 @@ declare global {
 
 export default function RegistrationForm({
   slug,
+  registrationRequired = true,
   registrationMode,
   externalUrl,
   turnstileSiteKey,
@@ -42,6 +44,7 @@ export default function RegistrationForm({
   const widgetIdRef = useRef<string | undefined>(undefined);
 
   useEffect(() => {
+    if (!registrationRequired || registrationMode === "closed" || registrationMode === "external") return;
     if (!turnstileSiteKey || !widgetRef.current) return;
     let cancelled = false;
 
@@ -68,7 +71,19 @@ export default function RegistrationForm({
     return () => {
       cancelled = true;
     };
-  }, [turnstileSiteKey]);
+  }, [registrationRequired, registrationMode, turnstileSiteKey]);
+
+  if (!registrationRequired) {
+    return (
+      <div className="card">
+        <span className="eyebrow">Open Attendance</span>
+        <h3 style={{ marginTop: 0 }}>No Registration Required</h3>
+        <p style={{ marginBottom: 0 }}>
+          This event does not require prior registration. Use the calendar link to save the date and join at the scheduled time.
+        </p>
+      </div>
+    );
+  }
 
   if (registrationMode === "closed") {
     return (
