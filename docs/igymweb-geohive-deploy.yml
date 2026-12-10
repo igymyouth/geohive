@@ -128,7 +128,7 @@ jobs:
             ${{ runner.os }}-igymweb-astro-${{ hashFiles('package-lock.json', 'astro.config.mjs') }}-
             ${{ runner.os }}-igymweb-astro-
 
-      - run: npm run cf-typegen && npm run check && npm run typecheck && npm run build && npm test
+      - run: npm run lint:style && npm run cf-typegen && npm run check && npm run typecheck && npm run build && npm test
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_IGYMWEB }}
           PUBLIC_FIREBASE_APP_CHECK_SITE_KEY: ${{ vars.PUBLIC_FIREBASE_APP_CHECK_SITE_KEY }}

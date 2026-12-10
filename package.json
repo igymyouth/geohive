@@ -10,6 +10,8 @@
     "preview": "wrangler dev",
     "check": "astro check",
     "typecheck": "tsc --noEmit",
+    "lint:style": "node scripts/lint.mjs",
+    "lint": "npm run lint:style && npm run check && npm run typecheck",
     "cf-typegen": "wrangler types",
     "db:migrate:local": "wrangler d1 migrations apply geohive-db --local",
     "db:migrate:remote": "wrangler d1 migrations apply geohive-db --remote",

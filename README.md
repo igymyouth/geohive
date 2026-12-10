@@ -53,12 +53,15 @@ Centralized operations hub, RBAC control centre, configuration & CMS manager, Ba
 ## Verification Commands
 
 ```bash
+npm run lint:style   # Zero-dependency style/hygiene lint (scripts/lint.mjs)
 npm run cf-typegen
 npm run check
 npm run typecheck
 npm run build
 npm test
 ```
+
+CI ([.github/workflows/ci-deploy.yml](.github/workflows/ci-deploy.yml)) runs `npm run lint:style`, `cf-typegen`, `check`, `typecheck`, `build`, and `test` on every push and pull request.
 
 ## Execution & Documentation Standards
 

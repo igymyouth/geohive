@@ -6,6 +6,27 @@
 
 ---
 
+## Current State, Known Gaps & Recommended Next Steps (2026-12-10)
+- **Current State:** GeoHive (`origin/main` @ `8d542f9`, `migrations/0001`–`0014`, `30/30` tests passing, style lint enforced in CI) is deployed on `https://geohive.i-gymyouth.org` with Milestones 1–4, 5 (CMS prep), 6 (tests/hardening), and 7 (GeoLinks + QR Studio), plus togglable `registration_required` and mobile UI alignment.
+- **Known Gaps / Half-Finished Work:**
+  - `externalUrl` input field is not yet exposed in the Create/Edit Event form in `src/components/DashboardApp.tsx` (API `external_url` works, UI input is missing when `registrationMode === "external"`).
+  - Signed SSR draft preview (`PREVIEW_SIGNING_SECRET`) and Cloudflare Zone Cache Purge hook are not implemented yet.
+  - `igymweb` still has 4 prerendered pages (`/`, `/youth-leaders`, `/about`, `/i-gym-committee`) that need to become SSR-native (`../igymweb/TODO.md`).
+- **Recommended Next Steps (In Order):**
+  1. Add `externalUrl` input in `geohive/src/components/DashboardApp.tsx` when `evRegMode === "external"`.
+  2. Implement Signed SSR Draft Preview (`PREVIEW_SIGNING_SECRET`) across `geohive` and `igymweb`.
+  3. Add debounced Cloudflare Zone Cache Purge on CMS/events/links edits (`geohive/src/lib/cf-purge.ts` + CMS/events/links APIs).
+  4. Complete `igymweb` Phase 1–3 SSR-native migration (`../igymweb/TODO.md`).
+  5. Optional: Dedicated Chapter Geo Maps CMS Panel and GeoLinks 1-click shortlink shortcuts.
+
+---
+
+## Tooling & CI (2026-12-10)
+- [x] Added repo-local zero-dependency style/hygiene lint ([scripts/lint.mjs](scripts/lint.mjs)) with `npm run lint:style` / `npm run lint` scripts, plus `.editorconfig` + `.prettierrc.json` (2-space, double quotes, 100 cols) so formatting rules travel with the repo.
+- [x] Wired `npm run lint:style` into [.github/workflows/ci-deploy.yml](.github/workflows/ci-deploy.yml) and the drop-in [docs/igymweb-geohive-deploy.yml](docs/igymweb-geohive-deploy.yml), ahead of `cf-typegen`/`check`/`typecheck`/`build`/`test`.
+
+---
+
 ## Completed Foundation
 - [x] Initialize Astro 7 + React 19 + `@astrojs/cloudflare` + `wrangler.jsonc` (`DB` D1 binding, `ASSETS`, `nodejs_compat`).
 - [x] Match `igymweb` topographic survey-sheet design tokens and layout ([src/styles/global.css](src/styles/global.css), [Nav.astro](src/components/Nav.astro) with collapsible mobile drawer & IGEO badge, [Footer.astro](src/components/Footer.astro) single-column mobile stack, and mobile-responsive grids for Dashboard tabs, TLM Portal, Event Calendar, and CMS editors).
@@ -110,7 +131,9 @@
   - [x] Added edge-cached public config feed (`GET /api/public/config`, [public/config.ts](src/pages/api/public/config.ts)) exposing `igymweb`-scoped `igymweb.feature_flags` and `igymweb.redirects` (`?key=` filter supported, `geohive`/`global` scopes never exposed).
 - [x] **Switch `igymweb` host to `@astrojs/cloudflare` Hybrid SSR ([PR #21](https://github.com/igymyouth/igymweb/pull/21) merged, live on `https://i-gymyouth.org`):** Configured `output: "server"` + `cloudflare({ imageService: "compile" })` + `wrangler.jsonc`, kept core static routes (`/`, `/about`, `/i-gym-committee`, `/youth-leaders`, `/get-involved`, `/privacy`, `/404`, `/events/past/igym-2025`, `/events/past/igym-2026`, `/ca/photos/*`, `/_astro/*`) prerendered on `ASSETS`, rendered dynamic routes (`/[country]`, `/events`, `/members/[slug]`, `/events/past`, `/events/past/[slug]`, `/events/outreach`) per-URL on demand with `s-maxage` + `caches.default` edge caching (`src/middleware.ts`, `cf-cache-status: HIT` + `X-Edge-Cache: HIT` verified live), migrated `firebase.json` hosting headers/CSP to `public/_headers` + `src/middleware.ts` + `tests/build.test.mjs`, added `wrangler versions upload --preview-alias` PR previews to `ci.yml`, attached `i-gymyouth.org` Worker Custom Domain + `igymweb-ssr-s-maxage` Cache Rule, verified `/get-involved` live in regular browser, and retired Firebase Hosting workflows.
 - [x] Replaced `igymweb`'s hardcoded `src/data/events.js`, `src/data/member-details.js`, `CHAPTER_CUSTOM_CONTENT`, and normal/member page copy with GeoHive API shims (`src/lib/geohive.ts` calling `/api/public/events`, `/api/public/chapters`, `/api/public/pages`, `/api/public/members`).
-- [ ] **Dedicated Chapter Geo Maps CMS Panel *(Future, Once Geo Maps Are `igymweb` Pages Backed by GeoHive)*:** Not every country has geo maps yet and full GeoHive-backed chapter geo maps are not built yet; once interactive country geological site atlases/maps become GeoHive-backed `igymweb` pages across chapters, add a standalone **Chapter Geo Maps** panel & schema in GeoHive Dashboard.
+- [ ] **Dedicated Chapter Geo Maps CMS Panel *(Future, Once Geo Maps Are `igymweb` Pages Backed by GeoHive)*:**
+  - *Touches:* `geohive/migrations/0015_*.sql`, `geohive/src/components/ChaptersPanel.tsx`, `geohive/src/pages/api/chapters/*`, `igymweb/src/pages/[country].astro`
+  - Not every country has geo maps yet and full GeoHive-backed chapter geo maps are not built yet; once interactive country geological site atlases/maps become GeoHive-backed `igymweb` pages across chapters, add a standalone **Chapter Geo Maps** panel & schema in GeoHive Dashboard.
 - [x] Generated edge `301` redirects in `igymweb` (`src/middleware.ts`) from GeoHive's `igymweb.redirects` config (`GET /api/public/config`) and allowed `https://geohive.i-gymyouth.org` in CSP (`connect-src` and `img-src`).
 - [x] Retired `sheet-sync-deploy.yml` in `igymweb` and revoked the external Google Sheets (`GYM members 2026 Updated list`) Apps Script sync PAT in favor of GeoHive `Member Sheet` + `geohive-deploy.yml`.
 - [ ] **Post-Cutover `igymweb` SSR-Native & GeoHive-Native Tidy-Up (Tracked in [../igymweb/TODO.md](../igymweb/TODO.md)):**
@@ -124,8 +147,10 @@
 - [x] Expanded Workerd + local D1 integration tests ([tests/integration.test.mjs](tests/integration.test.mjs)) to cover authenticated `403` coordinator role boundaries, `400` config schema validation, `409` optimistic lock conflicts, and TLM quiz auto-grading.
 - [x] Added Astro/Vite CI artifact caching & doc `paths-ignore` in [ci-deploy.yml](.github/workflows/ci-deploy.yml) and [docs/igymweb-geohive-deploy.yml](docs/igymweb-geohive-deploy.yml) so image/Vite caches persist across CI runs.
 - [ ] **Signed SSR Draft Preview Mode (Primary CMS Preview Path — Replaces Heavy WASM for Content):**
+  - *Touches:* `geohive/src/lib/preview.ts`, `geohive/src/pages/api/cms/*`, `geohive/src/components/NormalPagesCmsPanel.tsx`, `igymweb/src/middleware.ts`, `igymweb/src/lib/geohive.ts`
   - [ ] Mint short-lived HMAC-signed preview tokens in GeoHive (`PREVIEW_SIGNING_SECRET`) so editors can preview unpublished D1/CMS drafts directly on `igymweb`'s SSR Worker (`Cache-Control: private, no-store`, invalid tokens ignored so rate limits are protected), paired with client-side React typing previews (`0` SSR calls).
 - [ ] **WASM Live Preview Stack (Optional Code/Theme Studio Only):**
+  - *Touches:* `igymweb/astro.config.mjs`, `geohive/src/components/DashboardApp.tsx`, `geohive/src/pages/api/deploy/*`
   - [ ] Add `ASTRO_PREVIEW_MODE=1` support in `igymweb` (`vite.build.cssMinify: false` to bypass native-only `lightningcss`, `passthroughImageService()` to skip `sharp` WASM).
   - [ ] Set up browser WASM runner (`@webcontainer/api` or OSS Node/WASI-threads shim) with `COOP`/`COEP` headers (and vendored fonts/SVGs for iOS Safari `require-corp` compatibility).
   - [ ] Pack `< 25 MiB` `node_modules` + `.vite` pre-warmed snapshot chunks for zero-egress static hosting on Cloudflare.
@@ -157,4 +182,5 @@
   - [x] Updated [src/pages/privacy.astro](src/pages/privacy.astro) and [src/pages/terms.astro](src/pages/terms.astro) for GeoLinks link publishing, shortlink redirects, and aggregate click counters.
   - [x] Expanded [tests/core.test.mjs](tests/core.test.mjs) and [tests/integration.test.mjs](tests/integration.test.mjs) for shortlink slug validation, reserved slug rejection, open-redirect URL blocking, QR SVG generation, coordinator chapter scoping, and `/api/public/links*` feeds.
 - [ ] **Optional Post-Deploy GeoLinks Polish:**
+  - *Touches:* `geohive/src/pages/api/links/*`, `geohive/src/components/LinksPanel.tsx`, `geohive/src/components/DashboardApp.tsx`, `geohive/src/components/CmsEventsPanel.tsx`
   - [ ] Add debounced Cloudflare Zone Cache Purge for `links.i-gymyouth.org` and `/api/public/links*` on link edits, plus 1-click **"Create Shortlink & QR"** shortcuts inside Events/Outreach/TLM panels.
