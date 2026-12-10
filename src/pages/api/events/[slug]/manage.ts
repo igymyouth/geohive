@@ -2,7 +2,7 @@ import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../../lib/cf-env";
 import { getSessionUser } from "../../../../lib/session";
 import { canManageEvent, isCoreAdmin } from "../../../../lib/rbac";
-import { sanitizeExternalUrl } from "../../../../lib/validation";
+import { externalRegistrationError, sanitizeExternalUrl } from "../../../../lib/validation";
 import { writeAuditLog } from "../../../../lib/audit";
 import type { EventRecord, RegistrationRecord } from "../../../../lib/types";
 
@@ -118,6 +118,15 @@ export const PATCH: APIRoute = async ({ params, request }) => {
       return Response.json({ error: parsed.error }, { status: 400 });
     }
     nextExternalUrl = parsed.value;
+  }
+
+  const externalError = externalRegistrationError(
+    nextRegistrationMode,
+    nextExternalUrl,
+    nextRegistrationRequired,
+  );
+  if (externalError) {
+    return Response.json({ error: externalError }, { status: 400 });
   }
 
   await env.DB.prepare(

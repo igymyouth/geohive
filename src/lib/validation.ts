@@ -39,6 +39,28 @@ export function sanitizeExternalUrl(
   return { ok: false, error: "External registration URL must be an absolute http(s) URL." };
 }
 
+/**
+ * External registration mode is unusable without a target URL: the public pages
+ * would claim registration is hosted elsewhere but render no button. It is also
+ * inert when registration is disabled, because every consumer checks
+ * `registration_required` first. Enforce both pairings on every write so the
+ * stored event state is always coherent.
+ */
+export function externalRegistrationError(
+  registrationMode: string,
+  externalUrl: string | null,
+  registrationRequired: number | boolean = 1,
+): string | null {
+  if (registrationMode !== "external") return null;
+  if (!externalUrl) {
+    return "External registration mode requires an external registration URL.";
+  }
+  if (!registrationRequired) {
+    return "External registration mode requires registration to be enabled.";
+  }
+  return null;
+}
+
 export function formatEventDateRange(startsAt: string, endsAt?: string | null, tz = "UTC"): string {
   const start = new Date(startsAt);
   if (Number.isNaN(start.getTime())) return startsAt;

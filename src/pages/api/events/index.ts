@@ -3,7 +3,12 @@ import { getRuntimeEnv } from "../../../lib/cf-env";
 import { requireFeatureAccess } from "../../../lib/features-server";
 import { getSessionUser } from "../../../lib/session";
 import { canCreateEvent, isCoreAdmin } from "../../../lib/rbac";
-import { normalizeChapterCode, normalizeSlug, sanitizeExternalUrl } from "../../../lib/validation";
+import {
+  externalRegistrationError,
+  normalizeChapterCode,
+  normalizeSlug,
+  sanitizeExternalUrl,
+} from "../../../lib/validation";
 import { writeAuditLog } from "../../../lib/audit";
 import type { EventRecord } from "../../../lib/types";
 
@@ -98,6 +103,11 @@ export const POST: APIRoute = async ({ request }) => {
   const externalUrl = sanitizeExternalUrl(body.externalUrl);
   if (!externalUrl.ok) {
     return Response.json({ error: externalUrl.error }, { status: 400 });
+  }
+
+  const externalError = externalRegistrationError(regMode, externalUrl.value, regRequired);
+  if (externalError) {
+    return Response.json({ error: externalError }, { status: 400 });
   }
 
   try {

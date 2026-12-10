@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { after, before, describe, it } from "node:test";
 import { unstable_startWorker } from "wrangler";
 
@@ -30,7 +31,7 @@ function createSignedSessionCookie(uid, email) {
 }
 
 function runWranglerD1(persistDir, args) {
-  execFileSync(
+  return execFileSync(
     process.execPath,
     [WRANGLER_BIN, "d1", ...args, "--local", "--config", BUILT_WRANGLER_CONFIG, "--persist-to", persistDir],
     {
@@ -38,7 +39,7 @@ function runWranglerD1(persistDir, args) {
       input: "y\n",
       stdio: ["pipe", "pipe", "pipe"],
     },
-  );
+  ).toString();
 }
 
 describe("GeoHive Built Worker + D1 Integration", () => {
@@ -57,6 +58,8 @@ describe("GeoHive Built Worker + D1 Integration", () => {
       "--command",
       `INSERT INTO events (id, slug, title, summary, event_type, location_text, is_virtual, starts_at, timezone, registration_mode, capacity, registered_count, published)
        VALUES ('evt_cap1', 'one-seat-lab', 'One Seat Lab', 'Capacity test', 'workshop', 'Online', 1, '2026-12-29T12:00:00.000Z', 'UTC', 'open', 1, 0, 1);
+       INSERT INTO events (id, slug, title, summary, event_type, location_text, is_virtual, starts_at, timezone, registration_mode, external_url, registered_count, published)
+       VALUES ('evt_legacy_ext', 'legacy-external-event', 'Legacy External Event', 'Row written before the URL invariant', 'workshop', 'Online', 1, '2026-12-30T12:00:00.000Z', 'UTC', 'external', NULL, 0, 0);
        INSERT INTO users (id, email, display_name, role, chapter_code, status)
        VALUES ('usr_admin', 'admin@i-gymyouth.org', 'Core Admin', 'core_admin', NULL, 'active'),
               ('usr_coord_in', 'coord-in@i-gymyouth.org', 'India Lead', 'chapter_coordinator', 'in', 'active');
@@ -1156,6 +1159,57 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     });
     assert.equal(badCreate.status, 400);
 
+    // External mode without a URL is rejected on create (the public page would otherwise
+    // advertise external registration with no button to press).
+    for (const missing of [undefined, "", "   ", null]) {
+      const noUrlCreate = await worker.fetch("http://geohive.local/api/events", {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: adminCookie },
+        body: JSON.stringify({
+          title: "External Without Url",
+          slug: "external-without-url",
+          startsAt: "2027-04-01T11:00:00.000Z",
+          registrationMode: "external",
+          externalUrl: missing,
+          published: false,
+        }),
+      });
+      assert.equal(noUrlCreate.status, 400, String(missing));
+      assert.match((await noUrlCreate.json()).error, /requires an external registration URL/);
+    }
+
+    // External mode also requires registration to be enabled.
+    const regOffCreate = await worker.fetch("http://geohive.local/api/events", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({
+        title: "External Registration Disabled",
+        slug: "external-registration-disabled",
+        startsAt: "2027-04-01T11:30:00.000Z",
+        registrationMode: "external",
+        externalUrl: "https://example.org/register",
+        registrationRequired: false,
+        published: false,
+      }),
+    });
+    assert.equal(regOffCreate.status, 400);
+    assert.match((await regOffCreate.json()).error, /requires registration to be enabled/);
+
+    // The rule is scoped to external mode: other modes never need a URL.
+    const openCreate = await worker.fetch("http://geohive.local/api/events", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({
+        title: "Open House No Registration",
+        slug: "open-house-no-registration",
+        startsAt: "2027-04-01T12:00:00.000Z",
+        registrationMode: "open",
+        published: false,
+      }),
+    });
+    assert.equal(openCreate.status, 201);
+    assert.equal((await openCreate.json()).event.external_url, null);
+
     const createRes = await worker.fetch("http://geohive.local/api/events", {
       method: "POST",
       headers: { "content-type": "application/json", cookie: adminCookie },
@@ -1205,16 +1259,142 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     );
     assert.equal(patchUnsafe.status, 400);
 
-    // Explicit null clears the URL.
+    // External mode cannot be left without a URL: clearing it on its own is rejected.
+    for (const clearing of [null, ""]) {
+      const patchClearOnly = await worker.fetch(
+        "http://geohive.local/api/events/partner-registration-summit/manage",
+        {
+          method: "PATCH",
+          headers: { "content-type": "application/json", cookie: adminCookie },
+          body: JSON.stringify({ externalUrl: clearing }),
+        },
+      );
+      assert.equal(patchClearOnly.status, 400, String(clearing));
+      assert.match((await patchClearOnly.json()).error, /requires an external registration URL/);
+    }
+
+    // Switching a URL-less event to external mode is rejected...
+    const patchToExternal = await worker.fetch(
+      "http://geohive.local/api/events/open-house-no-registration/manage",
+      {
+        method: "PATCH",
+        headers: { "content-type": "application/json", cookie: adminCookie },
+        body: JSON.stringify({ registrationMode: "external" }),
+      },
+    );
+    assert.equal(patchToExternal.status, 400);
+
+    // ...but switching with a URL in the same request succeeds.
+    const patchWithUrl = await worker.fetch(
+      "http://geohive.local/api/events/open-house-no-registration/manage",
+      {
+        method: "PATCH",
+        headers: { "content-type": "application/json", cookie: adminCookie },
+        body: JSON.stringify({
+          registrationMode: "external",
+          externalUrl: "https://example.org/second",
+        }),
+      },
+    );
+    assert.equal(patchWithUrl.status, 200);
+    assert.equal((await patchWithUrl.json()).event.external_url, "https://example.org/second");
+
+    // External mode is inert when registration is disabled, so that pairing is rejected too...
+    const patchRegOff = await worker.fetch(
+      "http://geohive.local/api/events/open-house-no-registration/manage",
+      {
+        method: "PATCH",
+        headers: { "content-type": "application/json", cookie: adminCookie },
+        body: JSON.stringify({ registrationRequired: false }),
+      },
+    );
+    assert.equal(patchRegOff.status, 400);
+    assert.match((await patchRegOff.json()).error, /requires registration to be enabled/);
+
+    // ...and the dashboard's "disable registration" toggle switches mode to open in one request.
+    const patchRegOffSwitch = await worker.fetch(
+      "http://geohive.local/api/events/open-house-no-registration/manage",
+      {
+        method: "PATCH",
+        headers: { "content-type": "application/json", cookie: adminCookie },
+        body: JSON.stringify({ registrationRequired: false, registrationMode: "open" }),
+      },
+    );
+    assert.equal(patchRegOffSwitch.status, 200);
+    const regOffEvent = (await patchRegOffSwitch.json()).event;
+    assert.equal(regOffEvent.registration_required, 0);
+    assert.equal(regOffEvent.registration_mode, "open");
+
+    // Clear the URL only by leaving external mode in the same request.
     const patchClear = await worker.fetch(
       "http://geohive.local/api/events/partner-registration-summit/manage",
       {
         method: "PATCH",
         headers: { "content-type": "application/json", cookie: adminCookie },
-        body: JSON.stringify({ externalUrl: null }),
+        body: JSON.stringify({ registrationMode: "open", externalUrl: null }),
       },
     );
     assert.equal(patchClear.status, 200);
     assert.equal((await patchClear.json()).event.external_url, null);
+
+    // Strict invariant: even an unrelated partial update (publish toggle) of a legacy
+    // external-without-URL row is rejected until the data is repaired.
+    const legacyToggle = await worker.fetch(
+      "http://geohive.local/api/events/legacy-external-event/manage",
+      {
+        method: "PATCH",
+        headers: { "content-type": "application/json", cookie: adminCookie },
+        body: JSON.stringify({ published: true }),
+      },
+    );
+    assert.equal(legacyToggle.status, 400);
+    assert.match((await legacyToggle.json()).error, /requires an external registration URL/);
+  });
+
+  it("normalises legacy external rows when migration 0015 is applied", () => {
+    const db = new DatabaseSync(":memory:");
+    try {
+      db.exec(`
+        CREATE TABLE events (
+          id TEXT PRIMARY KEY,
+          slug TEXT NOT NULL,
+          registration_mode TEXT NOT NULL,
+          external_url TEXT,
+          registration_required INTEGER NOT NULL DEFAULT 1,
+          updated_at TEXT
+        );
+      `);
+      const insert = db.prepare(
+        `INSERT INTO events (id, slug, registration_mode, external_url, registration_required)
+         VALUES (?, ?, ?, ?, ?)`,
+      );
+      insert.run("evt_mig_legacy", "mig-legacy-ext", "external", null, 1);
+      insert.run("evt_mig_ok", "mig-legacy-ok", "external", "https://example.org/ok", 1);
+      insert.run("evt_mig_noreg", "mig-legacy-noreg", "external", "https://example.org/ok2", 0);
+      insert.run("evt_mig_open", "mig-open-untouched", "open", null, 0);
+
+      const migration = fs.readFileSync(
+        path.join(ROOT, "migrations", "0015_event_external_url_required.sql"),
+        "utf8",
+      );
+      db.exec(migration);
+
+      const rows = db
+        .prepare(
+          "SELECT slug, registration_mode FROM events WHERE slug LIKE 'mig-%' ORDER BY slug",
+        )
+        .all();
+      assert.deepEqual(
+        rows.map((row) => [row.slug, row.registration_mode]),
+        [
+          ["mig-legacy-ext", "closed"],
+          ["mig-legacy-noreg", "open"],
+          ["mig-legacy-ok", "external"],
+          ["mig-open-untouched", "open"],
+        ],
+      );
+    } finally {
+      db.close();
+    }
   });
 });

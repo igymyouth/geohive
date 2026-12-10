@@ -813,4 +813,37 @@ describe("GeoHive Core Libraries", () => {
 
     assert.equal(validation.sanitizeExternalUrl(`https://example.org/${"a".repeat(500)}`).ok, false);
   });
+
+  it("requires an external URL whenever the registration mode is external", () => {
+    assert.match(
+      validation.externalRegistrationError("external", null),
+      /requires an external registration URL/,
+    );
+    assert.match(
+      validation.externalRegistrationError("external", ""),
+      /requires an external registration URL/,
+    );
+    assert.equal(
+      validation.externalRegistrationError("external", "https://example.org/register"),
+      null,
+    );
+    for (const mode of ["open", "approval", "closed"]) {
+      assert.equal(validation.externalRegistrationError(mode, null), null, mode);
+      assert.equal(validation.externalRegistrationError(mode, ""), null, mode);
+      assert.equal(validation.externalRegistrationError(mode, null, 0), null, mode);
+    }
+    // External mode is inert when registration is disabled, so that pairing is invalid.
+    assert.match(
+      validation.externalRegistrationError("external", "https://example.org/register", 0),
+      /requires registration to be enabled/,
+    );
+    assert.match(
+      validation.externalRegistrationError("external", null, 0),
+      /requires an external registration URL/,
+    );
+    assert.equal(
+      validation.externalRegistrationError("external", "https://example.org/register", 1),
+      null,
+    );
+  });
 });

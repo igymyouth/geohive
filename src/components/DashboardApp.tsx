@@ -297,6 +297,13 @@ export default function DashboardApp({ initialUser }: Props) {
 
   const handleTogglePublish = async (ev: EventRecord) => {
     setBanner(null);
+    if (ev.registration_mode === "external" && !ev.external_url) {
+      setBanner({
+        kind: "err",
+        text: `"${ev.title}" uses external registration but has no URL. Set the external URL (or change the mode) in the event form first.`,
+      });
+      return;
+    }
     const res = await fetch(`/api/events/${encodeURIComponent(ev.slug)}/manage`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
@@ -312,11 +319,24 @@ export default function DashboardApp({ initialUser }: Props) {
 
   const handleToggleRegistration = async (ev: EventRecord) => {
     setBanner(null);
+    if (ev.registration_mode === "external" && !ev.external_url) {
+      setBanner({
+        kind: "err",
+        text: `"${ev.title}" uses external registration but has no URL. Set the external URL (or change the mode) in the event form first.`,
+      });
+      return;
+    }
     const nextRequired = ev.registration_required === 0;
     const res = await fetch(`/api/events/${encodeURIComponent(ev.slug)}/manage`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ registrationRequired: nextRequired }),
+      body: JSON.stringify({
+        registrationRequired: nextRequired,
+        // Registration mode is inert without registration; keep the row coherent.
+        ...(!nextRequired && ev.registration_mode === "external"
+          ? { registrationMode: "open" }
+          : {}),
+      }),
     });
     const data = (await res.json().catch(() => ({}))) as { error?: string };
     if (!res.ok) {
@@ -911,7 +931,12 @@ export default function DashboardApp({ initialUser }: Props) {
                   <input
                     type="checkbox"
                     checked={evRegRequired}
-                    onChange={(e) => setEvRegRequired(e.target.checked)}
+                    onChange={(e) => {
+                      setEvRegRequired(e.target.checked);
+                      // Registration mode is inert without registration, so never keep
+                      // an `external` mode that would demand a URL the event can't use.
+                      if (!e.target.checked) setEvRegMode("open");
+                    }}
                   />
                   Require registration
                 </label>
