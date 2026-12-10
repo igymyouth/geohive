@@ -7,17 +7,19 @@
 ---
 
 ## Current State, Known Gaps & Recommended Next Steps (2026-12-10)
-- **Current State:** GeoHive (`origin/main` @ `8d542f9`, `migrations/0001`–`0014`, `30/30` tests passing, style lint enforced in CI) is deployed on `https://geohive.i-gymyouth.org` with Milestones 1–4, 5 (CMS prep), 6 (tests/hardening), and 7 (GeoLinks + QR Studio), plus togglable `registration_required` and mobile UI alignment.
+- **Current State:** GeoHive (`origin/main` @ `8d542f9`, `migrations/0001`–`0014`, `32/32` tests passing, style lint enforced in CI) is deployed on `https://geohive.i-gymyouth.org` with Milestones 1–4, 5 (CMS prep), 6 (tests/hardening), and 7 (GeoLinks + QR Studio), plus togglable `registration_required`, mobile UI alignment, and a complete external-registration flow.
 - **Known Gaps / Half-Finished Work:**
-  - `externalUrl` input field is not yet exposed in the Create/Edit Event form in `src/components/DashboardApp.tsx` (API `external_url` works, UI input is missing when `registrationMode === "external"`).
   - Signed SSR draft preview (`PREVIEW_SIGNING_SECRET`) and Cloudflare Zone Cache Purge hook are not implemented yet.
   - `igymweb` still has 4 prerendered pages (`/`, `/youth-leaders`, `/about`, `/i-gym-committee`) that need to become SSR-native (`../igymweb/TODO.md`).
+  - No live-preview/WASM studio; optional and deliberately deferred.
 - **Recommended Next Steps (In Order):**
-  1. Add `externalUrl` input in `geohive/src/components/DashboardApp.tsx` when `evRegMode === "external"`.
-  2. Implement Signed SSR Draft Preview (`PREVIEW_SIGNING_SECRET`) across `geohive` and `igymweb`.
-  3. Add debounced Cloudflare Zone Cache Purge on CMS/events/links edits (`geohive/src/lib/cf-purge.ts` + CMS/events/links APIs).
-  4. Complete `igymweb` Phase 1–3 SSR-native migration (`../igymweb/TODO.md`).
-  5. Optional: Dedicated Chapter Geo Maps CMS Panel and GeoLinks 1-click shortlink shortcuts.
+  1. Implement Signed SSR Draft Preview (`PREVIEW_SIGNING_SECRET`) across `geohive` and `igymweb` (see "Signed SSR Draft Preview Mode" below).
+  2. Add debounced Cloudflare Zone Cache Purge on CMS/events/links edits (`geohive/src/lib/cf-purge.ts` + CMS/events/links APIs).
+  3. Complete `igymweb` Phase 1–3 SSR-native migration (`../igymweb/TODO.md`).
+  4. Optional: Dedicated Chapter Geo Maps CMS Panel and GeoLinks 1-click shortlink shortcuts.
+
+## Recently Completed (2026-12-10)
+- [x] **External registration URLs end-to-end:** dashboard input in [DashboardApp.tsx](src/components/DashboardApp.tsx) (shown only when mode is `external`), server-side `sanitizeExternalUrl()` validation in [validation.ts](src/lib/validation.ts) used by `POST /api/events` and `PATCH /api/events/[slug]/manage` (http(s) only, ≥500-char limit), render-time guard in [RegistrationForm.tsx](src/components/RegistrationForm.tsx), and unit + integration tests (unsafe `javascript:`/`data:` rejected, partial PATCH preserves the URL, explicit `null` clears it).
 
 ---
 
@@ -137,6 +139,7 @@
 - [x] Generated edge `301` redirects in `igymweb` (`src/middleware.ts`) from GeoHive's `igymweb.redirects` config (`GET /api/public/config`) and allowed `https://geohive.i-gymyouth.org` in CSP (`connect-src` and `img-src`).
 - [x] Retired `sheet-sync-deploy.yml` in `igymweb` and revoked the external Google Sheets (`GYM members 2026 Updated list`) Apps Script sync PAT in favor of GeoHive `Member Sheet` + `geohive-deploy.yml`.
 - [ ] **Post-Cutover `igymweb` SSR-Native & GeoHive-Native Tidy-Up (Tracked in [../igymweb/TODO.md](../igymweb/TODO.md)):**
+  - *Touches:* `igymweb/src/middleware.ts`, `igymweb/src/lib/geohive.ts`, `igymweb/src/pages/{index,about,youth-leaders,i-gym-committee}.astro`, `igymweb/src/pages/events/past/*`, `igymweb/src/data/outreach-local.ts`, `geohive/src/pages/api/cms/*`
   - [ ] Convert remaining GeoHive-backed prerendered pages (`/`, `/youth-leaders` with prebuilt SVG outlines, `/about`, `/i-gym-committee`) to `prerender = false`, migrate `igym-2025`/`igym-2026` + `outreach-local.ts` into GeoHive D1/B2, reorder `igymweb/src/middleware.ts` `caches.default` before config fetch, and add debounced Cloudflare Zone Cache Purge from GeoHive so CMS edits no longer depend on CI rebuilds.
 
 ---

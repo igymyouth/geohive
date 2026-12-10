@@ -3,7 +3,7 @@ import { getRuntimeEnv } from "../../../lib/cf-env";
 import { requireFeatureAccess } from "../../../lib/features-server";
 import { getSessionUser } from "../../../lib/session";
 import { canCreateEvent, isCoreAdmin } from "../../../lib/rbac";
-import { normalizeChapterCode, normalizeSlug } from "../../../lib/validation";
+import { normalizeChapterCode, normalizeSlug, sanitizeExternalUrl } from "../../../lib/validation";
 import { writeAuditLog } from "../../../lib/audit";
 import type { EventRecord } from "../../../lib/types";
 
@@ -95,6 +95,11 @@ export const POST: APIRoute = async ({ request }) => {
       ? Math.floor(body.capacity)
       : null;
 
+  const externalUrl = sanitizeExternalUrl(body.externalUrl);
+  if (!externalUrl.ok) {
+    return Response.json({ error: externalUrl.error }, { status: 400 });
+  }
+
   try {
     await env.DB.prepare(
       `INSERT INTO events (
@@ -120,7 +125,7 @@ export const POST: APIRoute = async ({ request }) => {
         (body.timezone || "UTC").trim().slice(0, 64),
         regRequired,
         regMode,
-        body.externalUrl ? body.externalUrl.trim().slice(0, 500) : null,
+        externalUrl.value,
         capacity,
         body.published ? 1 : 0,
         user.id,

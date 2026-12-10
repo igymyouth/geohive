@@ -72,6 +72,7 @@ export default function DashboardApp({ initialUser }: Props) {
   const [evTimezone, setEvTimezone] = useState("UTC");
   const [evRegRequired, setEvRegRequired] = useState(true);
   const [evRegMode, setEvRegMode] = useState<EventRecord["registration_mode"]>("open");
+  const [evExternalUrl, setEvExternalUrl] = useState("");
   const [evCapacity, setEvCapacity] = useState("100");
   const [evSummary, setEvSummary] = useState("");
   const [evDescriptionMd, setEvDescriptionMd] = useState("");
@@ -155,6 +156,7 @@ export default function DashboardApp({ initialUser }: Props) {
     setEvTimezone("UTC");
     setEvRegRequired(true);
     setEvRegMode("open");
+    setEvExternalUrl("");
     setEvCapacity("100");
     setEvSummary("");
     setEvDescriptionMd("");
@@ -174,6 +176,7 @@ export default function DashboardApp({ initialUser }: Props) {
     setEvTimezone(ev.timezone || "UTC");
     setEvRegRequired(ev.registration_required !== 0);
     setEvRegMode(ev.registration_mode);
+    setEvExternalUrl(ev.external_url || "");
     setEvCapacity(ev.capacity ? String(ev.capacity) : "");
     setEvSummary(ev.summary);
     setEvDescriptionMd(ev.description_md);
@@ -203,6 +206,7 @@ export default function DashboardApp({ initialUser }: Props) {
         timezone: evTimezone,
         registrationRequired: evRegRequired,
         registrationMode: evRegMode,
+        externalUrl: evRegMode === "external" ? evExternalUrl.trim() || null : null,
         capacity: evCapacity ? Number(evCapacity) : null,
         summary: evSummary,
         descriptionMd: evDescriptionMd,
@@ -816,6 +820,22 @@ export default function DashboardApp({ initialUser }: Props) {
                   </select>
                 </div>
               </div>
+              {evRegMode === "external" && (
+                <div className="field">
+                  <label htmlFor="ev-external-url">External Registration URL *</label>
+                  <input
+                    id="ev-external-url"
+                    type="url"
+                    required
+                    value={evExternalUrl}
+                    onChange={(e) => setEvExternalUrl(e.target.value)}
+                    placeholder="https://example.org/register"
+                  />
+                  <p style={{ margin: "0.35rem 0 0", fontSize: "0.82rem", color: "var(--ink-soft)" }}>
+                    Absolute http(s) URL shown as the registration button on the public event page.
+                  </p>
+                </div>
+              )}
               <div className="grid-2">
                 <div className="field">
                   <label htmlFor="ev-start">Starts At *</label>

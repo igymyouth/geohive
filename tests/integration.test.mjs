@@ -1138,4 +1138,83 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     });
     assert.equal(afterDel.status, 404);
   });
+
+  it("validates external registration URLs, preserves them on partial updates, and clears them explicitly", async () => {
+    const adminCookie = createSignedSessionCookie("usr_admin", "admin@i-gymyouth.org");
+
+    const badCreate = await worker.fetch("http://geohive.local/api/events", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({
+        title: "Unsafe External Event",
+        slug: "unsafe-external-event",
+        startsAt: "2027-04-01T10:00:00.000Z",
+        registrationMode: "external",
+        externalUrl: "javascript:alert(1)",
+        published: true,
+      }),
+    });
+    assert.equal(badCreate.status, 400);
+
+    const createRes = await worker.fetch("http://geohive.local/api/events", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({
+        title: "Partner Registration Summit",
+        slug: "partner-registration-summit",
+        startsAt: "2027-04-02T10:00:00.000Z",
+        registrationMode: "external",
+        externalUrl: "https://example.org/register?track=geo",
+        published: true,
+      }),
+    });
+    assert.equal(createRes.status, 201);
+    const created = await createRes.json();
+    assert.equal(created.event.registration_mode, "external");
+    assert.equal(created.event.external_url, "https://example.org/register?track=geo");
+
+    // Public feed forwards the URL to igymweb/geolinks consumers.
+    const publicRes = await worker.fetch("http://geohive.local/api/public/events");
+    assert.equal(publicRes.status, 200);
+    const publicJson = await publicRes.json();
+    const publicEvent = (publicJson.events || []).find((e) => e.slug === "partner-registration-summit");
+    assert.ok(publicEvent);
+    assert.equal(publicEvent.external_url, "https://example.org/register?track=geo");
+
+    // A partial update (title only) must not wipe the stored external URL.
+    const patchTitle = await worker.fetch(
+      "http://geohive.local/api/events/partner-registration-summit/manage",
+      {
+        method: "PATCH",
+        headers: { "content-type": "application/json", cookie: adminCookie },
+        body: JSON.stringify({ title: "Partner Registration Summit (Updated)" }),
+      },
+    );
+    assert.equal(patchTitle.status, 200);
+    const patched = await patchTitle.json();
+    assert.equal(patched.event.external_url, "https://example.org/register?track=geo");
+
+    // Unsafe schemes are rejected on update as well.
+    const patchUnsafe = await worker.fetch(
+      "http://geohive.local/api/events/partner-registration-summit/manage",
+      {
+        method: "PATCH",
+        headers: { "content-type": "application/json", cookie: adminCookie },
+        body: JSON.stringify({ externalUrl: "data:text/html,<script>alert(1)</script>" }),
+      },
+    );
+    assert.equal(patchUnsafe.status, 400);
+
+    // Explicit null clears the URL.
+    const patchClear = await worker.fetch(
+      "http://geohive.local/api/events/partner-registration-summit/manage",
+      {
+        method: "PATCH",
+        headers: { "content-type": "application/json", cookie: adminCookie },
+        body: JSON.stringify({ externalUrl: null }),
+      },
+    );
+    assert.equal(patchClear.status, 200);
+    assert.equal((await patchClear.json()).event.external_url, null);
+  });
 });

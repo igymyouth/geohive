@@ -789,4 +789,28 @@ describe("GeoHive Core Libraries", () => {
     assert.match(svg, /#2B1D12/);
     assert.match(svg, /links\.i-gymyouth\.org\/s\/ca-atlas/);
   });
+
+  it("sanitizes external registration URLs and rejects unsafe schemes", () => {
+    assert.deepEqual(validation.sanitizeExternalUrl(undefined), { ok: true, value: null });
+    assert.deepEqual(validation.sanitizeExternalUrl("   "), { ok: true, value: null });
+    assert.deepEqual(validation.sanitizeExternalUrl("https://example.org/register"), {
+      ok: true,
+      value: "https://example.org/register",
+    });
+    assert.equal(validation.sanitizeExternalUrl("http://example.org/reg?a=1").ok, true);
+    assert.equal(validation.sanitizeExternalUrl("").value, null);
+
+    for (const bad of [
+      "javascript:alert(1)",
+      "data:text/html,<script>alert(1)</script>",
+      "vbscript:msgbox(1)",
+      "//evil.example/register",
+      "/relative-path",
+      "not a url",
+    ]) {
+      assert.equal(validation.sanitizeExternalUrl(bad).ok, false, bad);
+    }
+
+    assert.equal(validation.sanitizeExternalUrl(`https://example.org/${"a".repeat(500)}`).ok, false);
+  });
 });

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { sanitizeExternalUrl } from "../lib/validation";
 
 interface Props {
   slug: string;
@@ -94,11 +95,13 @@ export default function RegistrationForm({
   }
 
   if (registrationMode === "external") {
+    const parsedExternalUrl = sanitizeExternalUrl(externalUrl);
+    const safeExternalUrl = parsedExternalUrl.ok ? parsedExternalUrl.value : null;
     return (
       <div className="card">
         <p>Registration is hosted externally for this event.</p>
-        {externalUrl && (
-          <a href={externalUrl} target="_blank" rel="noopener noreferrer" className="btn btn-primary">
+        {safeExternalUrl && (
+          <a href={safeExternalUrl} target="_blank" rel="noopener noreferrer" className="btn btn-primary">
             Open External Registration &#8599;
           </a>
         )}

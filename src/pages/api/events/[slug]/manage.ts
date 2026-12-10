@@ -2,6 +2,7 @@ import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../../lib/cf-env";
 import { getSessionUser } from "../../../../lib/session";
 import { canManageEvent, isCoreAdmin } from "../../../../lib/rbac";
+import { sanitizeExternalUrl } from "../../../../lib/validation";
 import { writeAuditLog } from "../../../../lib/audit";
 import type { EventRecord, RegistrationRecord } from "../../../../lib/types";
 
@@ -110,6 +111,15 @@ export const PATCH: APIRoute = async ({ params, request }) => {
         : 0
       : event.registration_required;
 
+  let nextExternalUrl = event.external_url;
+  if (body.externalUrl !== undefined) {
+    const parsed = sanitizeExternalUrl(body.externalUrl);
+    if (!parsed.ok) {
+      return Response.json({ error: parsed.error }, { status: 400 });
+    }
+    nextExternalUrl = parsed.value;
+  }
+
   await env.DB.prepare(
     `UPDATE events
      SET title = ?1,
@@ -143,7 +153,7 @@ export const PATCH: APIRoute = async ({ params, request }) => {
       body.timezone !== undefined ? body.timezone.trim().slice(0, 64) || "UTC" : event.timezone,
       nextRegistrationRequired,
       nextRegistrationMode,
-      body.externalUrl !== undefined ? (body.externalUrl ? body.externalUrl.trim().slice(0, 500) : null) : event.external_url,
+      nextExternalUrl,
       body.capacity !== undefined ? body.capacity : event.capacity,
       body.published !== undefined ? (body.published ? 1 : 0) : event.published,
       event.id,

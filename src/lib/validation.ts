@@ -19,6 +19,26 @@ export function normalizeChapterCode(raw: string | null | undefined): string | n
   return /^[a-z]{2}$/.test(code) ? code : null;
 }
 
+export function sanitizeExternalUrl(
+  raw: unknown,
+): { ok: true; value: string | null } | { ok: false; error: string } {
+  if (raw === null || raw === undefined) return { ok: true, value: null };
+  const trimmed = String(raw).trim();
+  if (!trimmed) return { ok: true, value: null };
+  if (trimmed.length > 500) {
+    return { ok: false, error: "External registration URL must be 500 characters or fewer." };
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return { ok: true, value: parsed.toString() };
+    }
+  } catch {
+    // Reject invalid URLs and dangerous schemes (javascript:, data:, vbscript:).
+  }
+  return { ok: false, error: "External registration URL must be an absolute http(s) URL." };
+}
+
 export function formatEventDateRange(startsAt: string, endsAt?: string | null, tz = "UTC"): string {
   const start = new Date(startsAt);
   if (Number.isNaN(start.getTime())) return startsAt;
