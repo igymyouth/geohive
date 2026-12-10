@@ -82,7 +82,7 @@ async function dispatchToGitHub(
 
   const [owner, repo] = job.target_repo.split("/");
   const endpoint = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/actions/workflows/${encodeURIComponent(job.workflow_file)}/dispatches`;
-  const includeInputs = passInputs ?? job.workflow_file === "geohive-deploy.yml";
+  const includeInputs = passInputs ?? job.workflow_file === "ci.yml";
 
   const bodyPayload: Record<string, unknown> = { ref: job.target_branch };
   if (includeInputs) {
@@ -112,6 +112,9 @@ async function dispatchToGitHub(
   return { ok: true };
 }
 
+/** The only workflow GeoHive may dispatch, on the default branch only. */
+export const ALLOWED_DEPLOY_WORKFLOW = "ci.yml";
+
 export async function triggerAttestedDeploy(
   env: GeoHiveEnv,
   user: SessionUser,
@@ -120,15 +123,26 @@ export async function triggerAttestedDeploy(
   const owner = env.GITHUB_OWNER || "igymyouth";
   const repo = env.GITHUB_REPO || "igymweb";
   const targetRepo = `${owner}/${repo}`;
-  const branch = input.targetBranch || env.GITHUB_DEFAULT_BRANCH || "master";
-  const workflowFile = input.workflowFile || env.GITHUB_DEPLOY_WORKFLOW || "sheet-sync-deploy.yml";
+  const defaultBranch = env.GITHUB_DEFAULT_BRANCH || "master";
+  const branch = input.targetBranch || defaultBranch;
+  const workflowFile = input.workflowFile || ALLOWED_DEPLOY_WORKFLOW;
 
-  const patchText = typeof input.payload?.patch === "string" ? input.payload.patch : "";
-  if (patchText) {
-    const check = isSafeDiffPayload(patchText);
-    if (!check.safe) {
-      throw new Error(check.reason || "Unsafe diff payload");
-    }
+  // Deploy dispatch is allowlisted to the igymweb CI workflow on its default
+  // branch. Arbitrary workflow/branch dispatch and attested patch payloads
+  // are retired: igymweb deploys itself on every push to master (ci.yml,
+  // contents:read), CMS content is served live over SSR, and the former
+  // patch workflow (contents:write + git apply) was removed. A dispatch here
+  // is only an on-demand rebuild of the current default-branch code.
+  if (workflowFile !== ALLOWED_DEPLOY_WORKFLOW) {
+    throw new Error(
+      `Unsupported deploy workflow "${workflowFile}". Only "${ALLOWED_DEPLOY_WORKFLOW}" may be dispatched.`,
+    );
+  }
+  if (branch !== defaultBranch) {
+    throw new Error(`Unsupported deploy branch "${branch}". Only "${defaultBranch}" may be dispatched.`);
+  }
+  if (typeof input.payload?.patch === "string" && input.payload.patch.trim()) {
+    throw new Error("Patch deploy payloads are retired; deploy via a normal git push.");
   }
 
   const jobId = `job_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;

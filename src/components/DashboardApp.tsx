@@ -96,7 +96,7 @@ export default function DashboardApp({ initialUser }: Props) {
   const [jobs, setJobs] = useState<DeployJobRecord[]>([]);
   const [publishState, setPublishState] = useState<{ status: string; dirty: number; active_job_id: string | null } | null>(null);
   const [deploySummary, setDeploySummary] = useState("Sync GeoHive event/chapter updates to igymweb");
-  const [deployWorkflow, setDeployWorkflow] = useState("geohive-deploy.yml");
+  // Deploy target is fixed server-side (igymweb ci.yml on master) — see /api/deploy.
 
   const loadEvents = useCallback(async () => {
     const res = await fetch("/api/events");
@@ -425,7 +425,6 @@ export default function DashboardApp({ initialUser }: Props) {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         summary: deploySummary,
-        workflowFile: deployWorkflow,
         scope: isCoreAdmin ? "global" : "chapter",
       }),
     });
@@ -1091,14 +1090,11 @@ export default function DashboardApp({ initialUser }: Props) {
               </span>
               .
             </p>
-            <div className="field">
-              <label htmlFor="dep-wf">Target Workflow</label>
-              <input
-                id="dep-wf"
-                value={deployWorkflow}
-                onChange={(e) => setDeployWorkflow(e.target.value)}
-              />
-            </div>
+            <p style={{ fontSize: "0.9rem" }}>
+              Target is fixed: igymweb <span className="mono">ci.yml</span> on <span className="mono">master</span> (the
+              same verify + Cloudflare deploy that runs on every push). Use this for an on-demand rebuild, e.g. to
+              refresh prerendered pages from current GeoHive content.
+            </p>
             <div className="field">
               <label htmlFor="dep-sum">Build Summary</label>
               <textarea

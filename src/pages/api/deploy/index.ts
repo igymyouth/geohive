@@ -3,7 +3,11 @@ import { getRuntimeEnv } from "../../../lib/cf-env";
 import { requireFeatureAccess } from "../../../lib/features-server";
 import { getSessionUser } from "../../../lib/session";
 import { canDispatchDeploy } from "../../../lib/rbac";
-import { triggerAttestedDeploy, type PublishStateRecord } from "../../../lib/github";
+import {
+  ALLOWED_DEPLOY_WORKFLOW,
+  triggerAttestedDeploy,
+  type PublishStateRecord,
+} from "../../../lib/github";
 import type { DeployJobRecord } from "../../../lib/types";
 
 export const prerender = false;
@@ -49,13 +53,35 @@ export const POST: APIRoute = async ({ request }) => {
   }
 
   const summary = (body.summary || "Manual attested rebuild from GeoHive").trim().slice(0, 200);
+
+  // Allowlist: only igymweb's ci.yml on its default branch may be dispatched,
+  // and patch payloads are retired (see triggerAttestedDeploy).
+  const requestedWorkflow = body.workflowFile?.trim();
+  if (requestedWorkflow && requestedWorkflow !== ALLOWED_DEPLOY_WORKFLOW) {
+    return Response.json(
+      {
+        error: `Unsupported deploy workflow "${requestedWorkflow}". Only "${ALLOWED_DEPLOY_WORKFLOW}" may be dispatched.`,
+      },
+      { status: 400 },
+    );
+  }
+  const defaultBranch = env.GITHUB_DEFAULT_BRANCH || "master";
+  const requestedBranch = body.targetBranch?.trim();
+  if (requestedBranch && requestedBranch !== defaultBranch) {
+    return Response.json(
+      { error: `Unsupported deploy branch "${requestedBranch}". Only "${defaultBranch}" may be dispatched.` },
+      { status: 400 },
+    );
+  }
+  if (typeof body.payload?.patch === "string" && body.payload.patch.trim()) {
+    return Response.json(
+      { error: "Patch deploy payloads are retired; deploy via a normal git push." },
+      { status: 400 },
+    );
+  }
+
   try {
-    const result = await triggerAttestedDeploy(env, user, {
-      summary,
-      workflowFile: body.workflowFile?.trim() || undefined,
-      targetBranch: body.targetBranch?.trim() || undefined,
-      payload: body.payload,
-    });
+    const result = await triggerAttestedDeploy(env, user, { summary });
     return Response.json(result, { status: result.dispatched || result.coalesced ? 202 : 200 });
   } catch (err) {
     return Response.json(

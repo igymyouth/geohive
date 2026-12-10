@@ -190,6 +190,33 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     });
     assert.equal(validJobCheck.status, 404);
 
+    // Deploy dispatch is allowlisted to igymweb ci.yml on master; retired
+    // workflow files, other branches, and patch payloads are rejected (400)
+    // even for an admin who may request a plain rebuild. (Seeded coordinator
+    // template carries deploys:false, so the admin is the dispatch-capable actor.)
+    const coordDeployCookie = createSignedSessionCookie("usr_admin", "admin@i-gymyouth.org");
+    for (const payload of [
+      { workflowFile: "geohive-deploy.yml" },
+      { workflowFile: "ci.yml", targetBranch: "main" },
+      { payload: { patch: "diff --git a/src/middleware.ts b/src/middleware.ts\n+evil" } },
+    ]) {
+      const rejected = await worker.fetch("http://geohive.local/api/deploy", {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: coordDeployCookie },
+        body: JSON.stringify({ summary: "should be rejected", scope: "chapter", ...payload }),
+      });
+      assert.equal(rejected.status, 400, JSON.stringify(payload));
+    }
+
+    const plainRebuild = await worker.fetch("http://geohive.local/api/deploy", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: coordDeployCookie },
+      body: JSON.stringify({ summary: "plain rebuild", scope: "chapter" }),
+    });
+    assert.equal(plainRebuild.status, 200);
+    const plainRebuildJson = await plainRebuild.json();
+    assert.equal(plainRebuildJson.dispatched, false); // no GITHUB_TOKEN configured in tests
+
     const unauthKeepalive = await worker.fetch("http://geohive.local/api/email/keepalive", {
       method: "POST",
     });
