@@ -259,11 +259,19 @@ export function resolveProviderOrder(
   mode: EmailMode,
 ): EmailProviderName[] {
   const norm = (configured || "auto").trim().toLowerCase();
-  if (norm === "gmail") return ["gmail", "brevo", "resend"];
-  if (norm === "brevo") return ["brevo", "resend", "gmail"];
-  if (norm === "resend") return ["resend", "brevo", "gmail"];
+  let order: EmailProviderName[];
+  if (norm === "gmail") order = ["gmail", "brevo", "resend"];
+  else if (norm === "brevo") order = ["brevo", "resend", "gmail"];
+  else if (norm === "resend") order = ["resend", "brevo", "gmail"];
   // auto mode: high-trust Gmail API first for 1:1 transactional, Brevo/Resend first for bulk broadcasts
-  return mode === "broadcast" ? ["brevo", "resend"] : ["gmail", "brevo", "resend"];
+  else order = mode === "broadcast" ? ["brevo", "resend"] : ["gmail", "brevo", "resend"];
+  // Broadcasts must never fall back to the shared Gmail inbox, even when
+  // EMAIL_PROVIDER is explicitly configured to prefer it.
+  if (mode === "broadcast") {
+    order = order.filter((provider) => provider !== "gmail");
+    if (order.length === 0) order = ["brevo", "resend"];
+  }
+  return order;
 }
 
 export const ALL_EMAIL_PROVIDERS: readonly EmailProviderName[] = ["gmail", "brevo", "resend"];

@@ -1,8 +1,7 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../lib/cf-env";
 import { requireFeatureAccess } from "../../../lib/features-server";
-import { getSessionUser } from "../../../lib/session";
-import { canDispatchDeploy } from "../../../lib/rbac";
+import { canDispatchDeploy, isCoreAdmin } from "../../../lib/rbac";
 import {
   ALLOWED_DEPLOY_WORKFLOW,
   triggerAttestedDeploy,
@@ -14,8 +13,10 @@ export const prerender = false;
 
 export const GET: APIRoute = async ({ request }) => {
   const env = await getRuntimeEnv();
-  const user = await getSessionUser(request, env);
-  if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const gate = await requireFeatureAccess(env, request, "deploys");
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
+  const admin = isCoreAdmin(user);
 
   const owner = env.GITHUB_OWNER || "igymyouth";
   const repo = env.GITHUB_REPO || "igymweb";
@@ -27,8 +28,14 @@ export const GET: APIRoute = async ({ request }) => {
       .first<PublishStateRecord>(),
   ]);
 
+  const jobs = (jobsRes.results ?? []).map((job) => {
+    if (admin) return job;
+    const { payload_json: _payload, initiated_by_email: _email, ...safeJob } = job;
+    return safeJob;
+  });
+
   return Response.json(
-    { jobs: jobsRes.results ?? [], publishState: pubState ?? null },
+    { jobs, publishState: pubState ?? null },
     { headers: { "cache-control": "no-store" } },
   );
 };
@@ -52,7 +59,7 @@ export const POST: APIRoute = async ({ request }) => {
     return Response.json({ error: "Forbidden for your role." }, { status: 403 });
   }
 
-  const summary = (body.summary || "Manual attested rebuild from GeoHive").trim().slice(0, 200);
+  const summary = (body.summary || "Manual rebuild from GeoHive").trim().slice(0, 200);
 
   // Allowlist: only igymweb's ci.yml on its default branch may be dispatched,
   // and patch payloads are retired (see triggerAttestedDeploy).
@@ -83,10 +90,7 @@ export const POST: APIRoute = async ({ request }) => {
   try {
     const result = await triggerAttestedDeploy(env, user, { summary });
     return Response.json(result, { status: result.dispatched || result.coalesced ? 202 : 200 });
-  } catch (err) {
-    return Response.json(
-      { error: err instanceof Error ? err.message : "Invalid deploy request" },
-      { status: 400 },
-    );
+  } catch {
+    return Response.json({ error: "Invalid deploy request" }, { status: 400 });
   }
 };

@@ -116,7 +116,7 @@ export const POST: APIRoute = async ({ request }) => {
       body.nextDueAt ? body.nextDueAt.trim() : null,
       eventId,
       initialStatus,
-      (body.notes || "").trim().slice(0, 1000),
+      String(body.notes ?? "").trim().slice(0, 1000),
       user.id,
       null,
     )
@@ -219,7 +219,7 @@ export const PATCH: APIRoute = async ({ request }) => {
   )
     .bind(
       nextStatus,
-      body.notes !== undefined ? body.notes.trim().slice(0, 1000) : existing.notes,
+      body.notes !== undefined ? String(body.notes).trim().slice(0, 1000) : existing.notes,
       approvedBy,
       paidAt,
       existing.id,

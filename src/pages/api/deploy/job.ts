@@ -30,13 +30,8 @@ export const GET: APIRoute = async ({ request, url }) => {
     return Response.json({ error: "Deploy job not found." }, { status: 404 });
   }
 
-  if (isRunner && job.status === "dispatched") {
-    await env.DB.prepare(
-      `UPDATE deploy_jobs SET status = 'running', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?1`,
-    )
-      .bind(job.id)
-      .run();
-  }
+  // GET is side-effect free: status transitions happen via the runner
+  // callback (completeDeployJob), never as a side effect of polling.
 
   const configsRes = await env.DB.prepare(
     "SELECT key, scope, value_json, version, updated_at FROM cms_configs WHERE scope IN ('igymweb', 'global')",

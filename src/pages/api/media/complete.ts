@@ -86,11 +86,21 @@ export const POST: APIRoute = async ({ request }) => {
     );
   }
 
+  // Prefer the upstream total from Content-Range ("bytes 0-0/<total>") over
+  // caller-asserted bytes when B2 reports it.
+  let recordedBytes = typeof body.bytes === "number" ? body.bytes : 0;
+  const contentRange = upstream.headers.get("content-range") || "";
+  const totalMatch = /\/(\d+)\s*$/.exec(contentRange);
+  if (totalMatch) {
+    const upstreamTotal = Number(totalMatch[1]);
+    if (Number.isFinite(upstreamTotal) && upstreamTotal >= 0) recordedBytes = upstreamTotal;
+  }
+
   const asset = await recordMediaAsset(env, user, {
     objectKey,
     filename: check.filename,
     contentType: check.contentType,
-    bytes: typeof body.bytes === "number" ? body.bytes : 0,
+    bytes: recordedBytes,
     visibility: check.visibility,
     chapterCode: check.chapterCode,
     tlmItemId: body.tlmItemId,

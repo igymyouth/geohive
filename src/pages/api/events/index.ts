@@ -80,6 +80,18 @@ export const POST: APIRoute = async ({ request }) => {
     return Response.json({ error: "Valid ISO start date/time is required." }, { status: 400 });
   }
 
+  let endsAtIso: string | null = null;
+  if (body.endsAt !== undefined && body.endsAt !== null && String(body.endsAt).trim() !== "") {
+    const endsDate = new Date(String(body.endsAt));
+    if (Number.isNaN(endsDate.getTime())) {
+      return Response.json({ error: "Valid ISO end date/time is required." }, { status: 400 });
+    }
+    if (endsDate.getTime() < new Date(startsAt).getTime()) {
+      return Response.json({ error: "End date/time must be on or after the start date/time." }, { status: 400 });
+    }
+    endsAtIso = endsDate.toISOString();
+  }
+
   if (!canCreateEvent(user, chapterCode)) {
     return Response.json(
       { error: "Forbidden: your role can only create events for your assigned chapter." },
@@ -93,10 +105,14 @@ export const POST: APIRoute = async ({ request }) => {
   const regRequired = body.registrationRequired === false ? 0 : 1;
   const validModes = new Set(["open", "approval", "closed", "external"]);
   const regMode = validModes.has(body.registrationMode || "") ? body.registrationMode! : "open";
-  const capacity =
-    typeof body.capacity === "number" && Number.isFinite(body.capacity) && body.capacity > 0
-      ? Math.floor(body.capacity)
-      : null;
+  let capacity: number | null = null;
+  if (body.capacity !== undefined && body.capacity !== null && String(body.capacity).trim() !== "") {
+    const parsedCapacity = Number(body.capacity);
+    if (!Number.isFinite(parsedCapacity) || parsedCapacity <= 0) {
+      return Response.json({ error: "Capacity must be a positive number." }, { status: 400 });
+    }
+    capacity = Math.floor(parsedCapacity);
+  }
 
   const externalUrl = sanitizeExternalUrl(body.externalUrl);
   if (!externalUrl.ok) {
@@ -127,9 +143,7 @@ export const POST: APIRoute = async ({ request }) => {
         (body.locationText || "Online").trim().slice(0, 200),
         body.isVirtual === false ? 0 : 1,
         new Date(startsAt).toISOString(),
-        body.endsAt && !Number.isNaN(new Date(body.endsAt).getTime())
-          ? new Date(body.endsAt).toISOString()
-          : null,
+        endsAtIso,
         (body.timezone || "UTC").trim().slice(0, 64),
         regRequired,
         regMode,

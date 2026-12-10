@@ -27,9 +27,13 @@ export const GET: APIRoute = async ({ request }) => {
   const rollupMap = computePortfolioRollups(workspace.portfolios, workspace.entries);
   const rollups = Object.fromEntries(rollupMap.entries());
 
-  const eventsRes = await env.DB.prepare(
-    "SELECT id, slug, title, chapter_code, starts_at FROM events ORDER BY starts_at DESC LIMIT 100",
-  ).all<Pick<EventRecord, "id" | "slug" | "title" | "chapter_code" | "starts_at">>();
+  const eventsRes = isCoreAdmin(user)
+    ? await env.DB.prepare(
+        "SELECT id, slug, title, chapter_code, starts_at FROM events ORDER BY starts_at DESC LIMIT 100",
+      ).all<Pick<EventRecord, "id" | "slug" | "title" | "chapter_code" | "starts_at">>()
+    : await env.DB.prepare(
+        "SELECT id, slug, title, chapter_code, starts_at FROM events WHERE published = 1 ORDER BY starts_at DESC LIMIT 100",
+      ).all<Pick<EventRecord, "id" | "slug" | "title" | "chapter_code" | "starts_at">>();
 
   return Response.json(
     {

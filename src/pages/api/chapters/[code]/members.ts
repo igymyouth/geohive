@@ -30,14 +30,14 @@ export const GET: APIRoute = async ({ params, request }) => {
         return Response.json({ error: "Forbidden: no chapter scope for this account." }, { status: 403 });
       }
       const res = await env.DB.prepare(
-        "SELECT * FROM chapter_members WHERE chapter_code = ?1 ORDER BY chapter_code ASC, is_lead DESC, sort_order ASC, full_name ASC",
+        "SELECT * FROM chapter_members WHERE chapter_code = ?1 ORDER BY chapter_code ASC, is_lead DESC, sort_order ASC, full_name ASC LIMIT 2000",
       )
         .bind(user.chapterCode)
         .all<ChapterMemberRecord>();
       return Response.json({ members: res.results ?? [] }, { headers: { "cache-control": "no-store" } });
     }
     const res = await env.DB.prepare(
-      "SELECT * FROM chapter_members ORDER BY chapter_code ASC, is_lead DESC, sort_order ASC, full_name ASC",
+      "SELECT * FROM chapter_members ORDER BY chapter_code ASC, is_lead DESC, sort_order ASC, full_name ASC LIMIT 2000",
     ).all<ChapterMemberRecord>();
     return Response.json({ members: res.results ?? [] }, { headers: { "cache-control": "no-store" } });
   }
@@ -49,7 +49,7 @@ export const GET: APIRoute = async ({ params, request }) => {
   }
 
   const res = await env.DB.prepare(
-    "SELECT * FROM chapter_members WHERE chapter_code = ?1 ORDER BY is_lead DESC, sort_order ASC, full_name ASC",
+    "SELECT * FROM chapter_members WHERE chapter_code = ?1 ORDER BY is_lead DESC, sort_order ASC, full_name ASC LIMIT 2000",
   )
     .bind(code)
     .all<ChapterMemberRecord>();
@@ -272,6 +272,15 @@ export const PATCH: APIRoute = async ({ params, request }) => {
       existing.id,
     )
     .run();
+
+  await writeAuditLog(env, {
+    actorId: user.id,
+    actorEmail: user.email,
+    action: "chapter_member.updated",
+    targetType: "chapter_member",
+    targetId: existing.id,
+    metadata: { chapterCode: code, fullName: body.fullName ?? existing.full_name },
+  });
 
   const updated = await env.DB.prepare("SELECT * FROM chapter_members WHERE id = ?1")
     .bind(existing.id)

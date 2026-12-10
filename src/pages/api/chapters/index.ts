@@ -38,19 +38,24 @@ export const GET: APIRoute = async ({ request, url }) => {
       ? // Member rows carry contact PII: non-admins only get their own chapter.
         isCoreAdmin(gate.user)
         ? env.DB.prepare(
-            "SELECT * FROM chapter_members ORDER BY chapter_code ASC, is_lead DESC, sort_order ASC, full_name ASC",
+            "SELECT * FROM chapter_members ORDER BY chapter_code ASC, is_lead DESC, sort_order ASC, full_name ASC LIMIT 2000",
           ).all<ChapterMemberRecord>()
         : env.DB.prepare(
-            "SELECT * FROM chapter_members WHERE chapter_code = ?1 ORDER BY chapter_code ASC, is_lead DESC, sort_order ASC, full_name ASC",
+            "SELECT * FROM chapter_members WHERE chapter_code = ?1 ORDER BY chapter_code ASC, is_lead DESC, sort_order ASC, full_name ASC LIMIT 2000",
           )
             .bind(gate.user.chapterCode ?? "")
             .all<ChapterMemberRecord>()
       : Promise.resolve({ results: [] as ChapterMemberRecord[] }),
   ]);
 
+  const chapters = (res.results ?? []).map((chapter) => ({
+    ...chapter,
+    custom_html: sanitizeCustomHtml(chapter.custom_html ?? "", { chapterCode: chapter.code }),
+  }));
+
   return Response.json(
     {
-      chapters: res.results ?? [],
+      chapters,
       ...(includeMembers ? { members: membersRes.results ?? [] } : {}),
     },
     { headers: { "cache-control": "no-store" } },
@@ -231,12 +236,12 @@ export const PATCH: APIRoute = async ({ request }) => {
      WHERE code = ?8`,
   )
     .bind(
-      body.name !== undefined ? body.name.trim() : existing.name,
-      body.flag !== undefined ? body.flag.trim() : existing.flag,
+      body.name !== undefined ? String(body.name).trim() : existing.name,
+      body.flag !== undefined ? String(body.flag).trim() : existing.flag,
       nextLat,
       nextLng,
       body.customHtml !== undefined
-        ? sanitizeCustomHtml(body.customHtml.slice(0, 20000), { chapterCode: code })
+        ? sanitizeCustomHtml(String(body.customHtml).slice(0, 20000), { chapterCode: code })
         : sanitizeCustomHtml(existing.custom_html, { chapterCode: code }),
       isCoreAdmin(user) && body.published !== undefined ? (body.published ? 1 : 0) : existing.published,
       user.id,

@@ -438,5 +438,13 @@ export const DELETE: APIRoute = async ({ request, url }) => {
   } else {
     await env.DB.prepare("DELETE FROM outreach_items WHERE id = ?1").bind(id).run();
   }
+  await writeAuditLog(env, {
+    actorId: user.id,
+    actorEmail: user.email,
+    action: "cms.content_deleted",
+    targetType: kind === "past_event" ? "past_event" : "outreach_item",
+    targetId: id,
+    metadata: { kind: kind || "outreach" },
+  });
   return Response.json({ ok: true });
 };

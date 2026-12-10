@@ -13,12 +13,12 @@ export const GET: APIRoute = async () => {
       db: "connected",
       timestamp: new Date().toISOString(),
     });
-  } catch (err) {
+  } catch {
     return Response.json(
       {
         ok: false,
         service: "geohive",
-        error: err instanceof Error ? err.message : "Health check failed",
+        error: "Service unavailable",
       },
       { status: 500 },
     );

@@ -190,6 +190,11 @@ describe("GeoHive Core Libraries", () => {
   it("routes email providers cleanly and fails over from Gmail to Brevo", async () => {
     assert.deepEqual(emailLib.resolveProviderOrder("auto", "transactional"), ["gmail", "brevo", "resend"]);
     assert.deepEqual(emailLib.resolveProviderOrder("auto", "broadcast"), ["brevo", "resend"]);
+    // Broadcasts strip Gmail even when EMAIL_PROVIDER explicitly prefers it.
+    assert.deepEqual(emailLib.resolveProviderOrder("gmail", "broadcast"), ["brevo", "resend"]);
+    assert.deepEqual(emailLib.resolveProviderOrder("brevo", "broadcast"), ["brevo", "resend"]);
+    assert.deepEqual(emailLib.resolveProviderOrder("resend", "broadcast"), ["resend", "brevo"]);
+    assert.deepEqual(emailLib.resolveProviderOrder("gmail", "transactional"), ["gmail", "brevo", "resend"]);
 
     const rawMime = emailLib.buildRawGmailMimeMessage({
       fromName: "I-GYM GeoHive",
@@ -401,6 +406,14 @@ describe("GeoHive Core Libraries", () => {
       ],
       "https://geohive.i-gymyouth.org",
     );
+    // Byte-aware folding: every physical line must be <= 75 octets and no
+    // multi-byte character may be split across a fold.
+    const folded = icsLib.foldIcsLine(`SUMMARY:${"é".repeat(60)}${"🌋".repeat(20)}`);
+    for (const physicalLine of folded.split("\r\n")) {
+      assert.ok(Buffer.byteLength(physicalLine, "utf8") <= 75, physicalLine);
+      assert.ok(!physicalLine.includes("�"), physicalLine);
+    }
+
     assert.ok(ics.includes("BEGIN:VCALENDAR"));
     assert.ok(ics.includes("SUMMARY:Field\\, Workshop\\; Part 1"));
     assert.ok(ics.includes("DTSTART:20261220T140000Z"));
@@ -469,22 +482,11 @@ describe("GeoHive Core Libraries", () => {
       tlmLib.isTlmItemReleased({ published: 1, release_at: "2099-01-01T00:00:00Z" }, Date.parse("2026-12-07T00:00:00Z")),
       false,
     );
+    // Unparseable stored release dates fail closed.
+    assert.equal(tlmLib.isTlmItemReleased({ published: 1, release_at: "not-a-date" }), false);
   });
 
-  it("blocks unsafe diff paths touching workflows or traversal and verifies runner tokens", async () => {
-    assert.equal(
-      githubLib.isSafeDiffPayload("diff --git a/src/data/events.js b/src/data/events.js\n--- a/src/data/events.js\n+++ b/src/data/events.js").safe,
-      true,
-    );
-    assert.equal(
-      githubLib.isSafeDiffPayload("diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml").safe,
-      false,
-    );
-    assert.equal(
-      githubLib.isSafeDiffPayload("+++ b/../secrets.json").safe,
-      false,
-    );
-
+  it("verifies runner tokens", async () => {
     const reqOk = new Request("https://geohive.i-gymyouth.org/api/deploy/callback", {
       headers: { authorization: "Bearer runner-secret-123456" },
     });
@@ -562,6 +564,9 @@ describe("GeoHive Core Libraries", () => {
     const okLinks = membersLib.validateMemberLinks({ orcid: "https://orcid.org/0000-0001-2345-6789" });
     assert.equal(okLinks.ok, true);
     assert.equal(membersLib.sanitizePublicUrl("/api/media/public/in/photo.webp", true), "/api/media/public/in/photo.webp");
+    // Relative validators reject backslash/control/whitespace interiors.
+    assert.equal(membersLib.sanitizePublicUrl("/api/media/public/in/my photo.webp", true), "");
+    assert.equal(membersLib.sanitizePublicUrl("/api/media/public/in\\photo.webp", true), "");
   });
 
   it("enforces surgical feature capabilities and computes linked finance portfolio rollups", () => {
@@ -613,6 +618,9 @@ describe("GeoHive Core Libraries", () => {
 
     assert.equal(financeLib.hasPortfolioPermission("approver", "submitter"), true);
     assert.equal(financeLib.hasPortfolioPermission("viewer", "submitter"), false);
+    // Unparseable stored grant expiry dates fail closed.
+    assert.equal(financeLib.isFinanceGrantActive({ expires_at: "not-a-date" }), false);
+    assert.equal(financeLib.isFinanceGrantActive({ expires_at: "2099-01-01T00:00:00.000Z" }), true);
     assert.equal(
       financeLib.advanceRecurringDueDate("2026-12-01T00:00:00.000Z", "monthly")?.slice(0, 10),
       "2027-01-01",
@@ -819,6 +827,8 @@ describe("GeoHive Core Libraries", () => {
 
     assert.equal(linksLib.sanitizeLinkTargetUrl("https://i-gymyouth.org/ca"), "https://i-gymyouth.org/ca");
     assert.equal(linksLib.sanitizeLinkTargetUrl("javascript:alert(1)"), "");
+    assert.equal(linksLib.sanitizeLinkTargetUrl("/local\\evil"), "");
+    assert.equal(linksLib.sanitizeLinkTargetUrl("/local path"), "");
 
     const rand = linksLib.generateRandomShortSlug(6);
     assert.match(rand, /^[a-z0-9]{6}$/);
@@ -988,6 +998,8 @@ describe("GeoHive Core Libraries", () => {
       sanitize(`<a href="https://example.org/" target="_blank">x</a>`),
       `<a href="https://example.org/" target="_blank" rel="noopener noreferrer">x</a>`,
     );
+    // `id` is stripped (DOM-clobbering surface); class survives.
+    assert.equal(sanitize(`<p id="clobber" class="ok">t</p>`), `<p class="ok">t</p>`);
     assert.equal(sanitize(`<div class="a"><p>text`), `<div class="a"><p>text</p></div>`);
     assert.equal(sanitize(`<div><span>text</div>tail`), `<div><span>text</span></div>tail`);
     assert.equal(sanitize(`1 < 2 & 3 > 2`), `1 &lt; 2 &amp; 3 &gt; 2`);

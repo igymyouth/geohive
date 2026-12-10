@@ -3,7 +3,7 @@ import { formatSimpleMarkdown } from "../lib/validation";
 import type { TlmCollectionRecord, TlmItemRecord, TlmProgressRecord } from "../lib/types";
 import type { SanitizedQuizQuestion } from "../lib/tlm";
 
-export interface PortalItem extends TlmItemRecord {
+export interface PortalItem extends Omit<TlmItemRecord, "quiz_json"> {
   quizQuestions: SanitizedQuizQuestion[];
 }
 

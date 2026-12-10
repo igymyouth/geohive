@@ -456,7 +456,6 @@ export interface GeoHiveEnv {
   GITHUB_OWNER?: string;
   GITHUB_REPO?: string;
   GITHUB_DEFAULT_BRANCH?: string;
-  GITHUB_DEPLOY_WORKFLOW?: string;
   GITHUB_TOKEN?: string;
   DEPLOY_CALLBACK_SECRET?: string;
   FIREBASE_AUTH_PROJECT_ID?: string;

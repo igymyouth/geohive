@@ -164,6 +164,10 @@ export async function getSessionUser(request: Request, env: GeoHiveEnv): Promise
         const row = await env.DB.prepare("SELECT * FROM users WHERE email = ?1 AND status = 'active'")
           .bind(claims.email)
           .first<DbUser>();
+        // Bind bearer tokens to the Firebase UID on file: once a user has
+        // completed a session sign-in (which binds firebase_uid), a token
+        // for a different UID on the same email must not authenticate.
+        if (row?.firebase_uid && row.firebase_uid !== claims.uid) return null;
         return row ? await hydrateSessionUser(env.DB, row) : null;
       } catch {
         return null;

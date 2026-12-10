@@ -21,6 +21,10 @@ export const RESERVED_SHORT_SLUGS = new Set([
 export function sanitizeLinkTargetUrl(raw: unknown): string {
   const trimmed = String(raw ?? "").trim();
   if (!trimmed || trimmed.length > 2048) return "";
+  // Reject backslashes, control characters, and interior whitespace:
+  // browsers strip/ignore some of these inside schemes, and relative
+  // targets must never smuggle them through.
+  if (/[\u0000-\u001f\u007f\s\\]/.test(trimmed)) return "";
   if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
     return trimmed;
   }

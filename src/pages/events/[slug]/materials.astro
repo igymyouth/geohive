@@ -38,11 +38,11 @@ if (!user && token && env.TICKET_SIGNING_SECRET && event) {
   const claims = await verifyTicketToken(token, env.TICKET_SIGNING_SECRET);
   if (claims && claims.eventId === event.id) {
     const reg = await env.DB.prepare(
-      "SELECT id, event_id, full_name, status FROM registrations WHERE id = ?1 AND event_id = ?2",
+      "SELECT id, event_id, full_name, status, ticket_code FROM registrations WHERE id = ?1 AND event_id = ?2",
     )
       .bind(claims.regId, event.id)
-      .first<Pick<RegistrationRecord, "id" | "event_id" | "full_name" | "status">>();
-    if (reg && reg.status !== "cancelled") {
+      .first<Pick<RegistrationRecord, "id" | "event_id" | "full_name" | "status" | "ticket_code">>();
+    if (reg && reg.status !== "cancelled" && claims.ticketCode === reg.ticket_code) {
       actor = {
         kind: "participant",
         registrationId: reg.id,
@@ -82,10 +82,13 @@ if (event) {
       ...c,
       items: items
         .filter((it) => it.collection_id === c.id && isTlmItemReleased(it))
-        .map((it) => ({
-          ...it,
-          quizQuestions: it.item_type === "quiz" ? sanitizeQuizForLearner(it.quiz_json) : [],
-        })),
+        .map((it) => {
+          const { quiz_json: _quizJson, ...itemWithoutQuiz } = it;
+          return {
+            ...itemWithoutQuiz,
+            quizQuestions: it.item_type === "quiz" ? sanitizeQuizForLearner(it.quiz_json) : [],
+          };
+        }),
     }));
 
   if (actorKey) {

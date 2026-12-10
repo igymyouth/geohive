@@ -75,19 +75,42 @@ export const PATCH: APIRoute = async ({ params, request }) => {
     return Response.json({ error: "Title must be 3–140 characters." }, { status: 400 });
   }
 
-  const nextStartsAt =
-    body.startsAt !== undefined
-      ? !Number.isNaN(new Date(body.startsAt).getTime())
-        ? new Date(body.startsAt).toISOString()
-        : event.starts_at
-      : event.starts_at;
+  let nextStartsAt = event.starts_at;
+  if (body.startsAt !== undefined) {
+    const parsedStart = new Date(String(body.startsAt));
+    if (Number.isNaN(parsedStart.getTime())) {
+      return Response.json({ error: "Valid ISO start date/time is required." }, { status: 400 });
+    }
+    nextStartsAt = parsedStart.toISOString();
+  }
 
-  const nextEndsAt =
-    body.endsAt === null || body.endsAt === ""
-      ? null
-      : body.endsAt !== undefined && !Number.isNaN(new Date(body.endsAt).getTime())
-        ? new Date(body.endsAt).toISOString()
-        : event.ends_at;
+  let nextEndsAt: string | null = event.ends_at;
+  if (body.endsAt === null || body.endsAt === "") {
+    nextEndsAt = null;
+  } else if (body.endsAt !== undefined) {
+    const parsedEnd = new Date(String(body.endsAt));
+    if (Number.isNaN(parsedEnd.getTime())) {
+      return Response.json({ error: "Valid ISO end date/time is required." }, { status: 400 });
+    }
+    nextEndsAt = parsedEnd.toISOString();
+  }
+
+  if (nextEndsAt && new Date(nextEndsAt).getTime() < new Date(nextStartsAt).getTime()) {
+    return Response.json({ error: "End date/time must be on or after the start date/time." }, { status: 400 });
+  }
+
+  let nextCapacity = event.capacity;
+  if (body.capacity !== undefined) {
+    if (body.capacity === null || String(body.capacity).trim() === "") {
+      nextCapacity = null;
+    } else {
+      const parsedCapacity = Number(body.capacity);
+      if (!Number.isFinite(parsedCapacity) || parsedCapacity <= 0) {
+        return Response.json({ error: "Capacity must be a positive number." }, { status: 400 });
+      }
+      nextCapacity = Math.floor(parsedCapacity);
+    }
+  }
 
   const validTypes = new Set(["flagship", "workshop", "outreach", "webinar", "fieldtrip"]);
   const nextEventType =
@@ -165,7 +188,7 @@ export const PATCH: APIRoute = async ({ params, request }) => {
       nextRegistrationRequired,
       nextRegistrationMode,
       nextExternalUrl,
-      body.capacity !== undefined ? body.capacity : event.capacity,
+      nextCapacity,
       body.published !== undefined ? (body.published ? 1 : 0) : event.published,
       event.id,
     )

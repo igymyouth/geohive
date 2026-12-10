@@ -36,6 +36,8 @@ export const PUT: APIRoute = async ({ request, url }) => {
   }
 
   let bodyBytes = lengthHeader;
+  let countedBytes = 0;
+  let streamExceeded = false;
   let uploadBody: ReadableStream<Uint8Array> | Uint8Array | null = request.body;
   if (!uploadBody) {
     return Response.json({ error: "Empty request body." }, { status: 400 });
@@ -48,25 +50,57 @@ export const PUT: APIRoute = async ({ request, url }) => {
       return Response.json({ error: "Upload must be between 1 byte and 95 MiB." }, { status: 400 });
     }
     bodyBytes = buf.byteLength;
+    countedBytes = buf.byteLength;
     uploadBody = buf;
+  } else {
+    // Count actual streamed bytes instead of trusting Content-Length, and
+    // abort the stream as soon as the cap is exceeded.
+    const counter = new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        countedBytes += chunk.byteLength;
+        if (countedBytes > MAX_STREAM_UPLOAD_BYTES) {
+          streamExceeded = true;
+          controller.error(new Error("Upload exceeds size limit"));
+          return;
+        }
+        controller.enqueue(chunk);
+      },
+    });
+    uploadBody = request.body!.pipeThrough(counter);
   }
 
-  const putRes = await putB2Object(env, {
-    objectKey: check.objectKey,
-    contentType: check.contentType,
-    contentLength: bodyBytes,
-    body: uploadBody,
-  });
+  let putRes: Awaited<ReturnType<typeof putB2Object>>;
+  try {
+    putRes = await putB2Object(env, {
+      objectKey: check.objectKey,
+      contentType: check.contentType,
+      contentLength: bodyBytes,
+      body: uploadBody,
+    });
+  } catch {
+    if (streamExceeded || countedBytes > MAX_STREAM_UPLOAD_BYTES) {
+      return Response.json({ error: "Upload must be between 1 byte and 95 MiB." }, { status: 413 });
+    }
+    return Response.json({ error: "Storage upload failed." }, { status: 502 });
+  }
 
   if (!putRes.ok) {
-    return Response.json({ error: putRes.error || "B2 upload failed." }, { status: 502 });
+    if (streamExceeded || countedBytes > MAX_STREAM_UPLOAD_BYTES) {
+      return Response.json({ error: "Upload must be between 1 byte and 95 MiB." }, { status: 413 });
+    }
+    return Response.json({ error: "Storage upload failed." }, { status: 502 });
+  }
+
+  const recordedBytes = countedBytes > 0 ? countedBytes : bodyBytes;
+  if (recordedBytes <= 0 || recordedBytes > MAX_STREAM_UPLOAD_BYTES) {
+    return Response.json({ error: "Upload must be between 1 byte and 95 MiB." }, { status: 400 });
   }
 
   const asset = await recordMediaAsset(env, user, {
     objectKey: check.objectKey,
     filename: check.filename,
     contentType: check.contentType,
-    bytes: bodyBytes,
+    bytes: recordedBytes,
     visibility: check.visibility,
     chapterCode: check.chapterCode,
     tlmItemId: url.searchParams.get("tlmItemId"),

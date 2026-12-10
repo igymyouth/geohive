@@ -28,11 +28,10 @@ BREVO_API_KEY=
 # 3. Resend (100 emails/day, 3,000/mo free)
 RESEND_API_KEY=
 
-# GitHub Dispatch API Wrapper (for attested IGYM Bot builds on igymyouth/igymweb)
+# GitHub Dispatch API Wrapper (for igymweb builds on igymyouth/igymweb)
 GITHUB_OWNER=igymyouth
 GITHUB_REPO=igymweb
 GITHUB_DEFAULT_BRANCH=master
-GITHUB_DEPLOY_WORKFLOW=ci.yml
 GITHUB_TOKEN=
 DEPLOY_CALLBACK_SECRET=dev-runner-callback-secret-change-me
 

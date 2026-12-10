@@ -56,16 +56,18 @@ export const PATCH: APIRoute = async ({ params, request, url }) => {
     const willBeSeated = occupiesSeat(body.status);
 
     if (!wasSeated && willBeSeated) {
+      // Atomic capacity guard: the increment only lands when a seat is
+      // actually free, so concurrent triage cannot overbook the event.
       const inc = await env.DB.prepare(
         `UPDATE events
          SET registered_count = registered_count + 1,
              updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-         WHERE id = ?1`,
+         WHERE id = ?1 AND (capacity IS NULL OR registered_count < capacity)`,
       )
         .bind(event.id)
         .run();
       if ((inc.meta?.changes ?? 0) === 0) {
-        return Response.json({ error: "Unable to update event seat count." }, { status: 500 });
+        return Response.json({ error: "Event is at capacity." }, { status: 409 });
       }
     } else if (wasSeated && !willBeSeated) {
       await env.DB.prepare(

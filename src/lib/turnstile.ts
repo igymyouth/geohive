@@ -7,11 +7,9 @@ export async function verifyTurnstileToken(
 ): Promise<{ ok: boolean; error?: string }> {
   const secret = env.TURNSTILE_SECRET_KEY?.trim();
   if (!secret) {
-    // Allow local dev without Turnstile configured if site key is also absent
-    if (!env.PUBLIC_TURNSTILE_SITE_KEY?.trim()) {
-      return { ok: true };
-    }
-    return { ok: false, error: "TURNSTILE_SECRET_KEY is not configured" };
+    // Fail closed: without a configured secret key we cannot verify any
+    // token, whether or not a site key is present.
+    return { ok: false, error: "Human verification is unavailable. Please try again later." };
   }
 
   if (!token || !token.trim()) {

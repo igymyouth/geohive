@@ -30,6 +30,23 @@ function createSignedSessionCookie(uid, email) {
   return `geohive_session=${encodeURIComponent(`${body}.${sig}`)}`;
 }
 
+function createSignedTicketToken(regId, eventId, ticketCode) {
+  const payload = { regId, eventId, ticketCode, exp: Math.floor(Date.now() / 1000) + 3600 };
+  const body = Buffer.from(JSON.stringify(payload), "utf8")
+    .toString("base64")
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+  const sig = crypto
+    .createHmac("sha256", TEST_TICKET_SECRET)
+    .update(body)
+    .digest("base64")
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+  return `${body}.${sig}`;
+}
+
 function runWranglerD1(persistDir, args) {
   return execFileSync(
     process.execPath,
@@ -62,7 +79,8 @@ describe("GeoHive Built Worker + D1 Integration", () => {
        VALUES ('evt_legacy_ext', 'legacy-external-event', 'Legacy External Event', 'Row written before the URL invariant', 'workshop', 'Online', 1, '2026-12-30T12:00:00.000Z', 'UTC', 'external', NULL, 0, 0);
        INSERT INTO users (id, email, display_name, role, chapter_code, status)
        VALUES ('usr_admin', 'admin@i-gymyouth.org', 'Core Admin', 'core_admin', NULL, 'active'),
-              ('usr_coord_in', 'coord-in@i-gymyouth.org', 'India Lead', 'chapter_coordinator', 'in', 'active');
+              ('usr_coord_in', 'coord-in@i-gymyouth.org', 'India Lead', 'chapter_coordinator', 'in', 'active'),
+              ('usr_member1', 'member@i-gymyouth.org', 'Plain Member', 'member', 'in', 'active');
        INSERT INTO chapters (code, name, flag, published)
        VALUES ('in', 'India', 'IN', 1), ('ca', 'Canada', 'CA', 1);`,
     ]);
@@ -75,8 +93,8 @@ describe("GeoHive Built Worker + D1 Integration", () => {
         TICKET_SIGNING_SECRET: { type: "secret_text", value: TEST_TICKET_SECRET },
         DEPLOY_CALLBACK_SECRET: { type: "secret_text", value: "integration-runner-secret-32-chars" },
         BOOTSTRAP_ADMIN_EMAILS: { type: "secret_text", value: "admin@i-gymyouth.org" },
-        TURNSTILE_SECRET_KEY: { type: "secret_text", value: "" },
-        PUBLIC_TURNSTILE_SITE_KEY: { type: "secret_text", value: "" },
+        TURNSTILE_SECRET_KEY: { type: "secret_text", value: "1x0000000000000000000000000000000AA" },
+        PUBLIC_TURNSTILE_SITE_KEY: { type: "secret_text", value: "1x00000000000000000000AA" },
         GMAIL_CLIENT_ID: { type: "secret_text", value: "" },
         GMAIL_CLIENT_SECRET: { type: "secret_text", value: "" },
         GMAIL_REFRESH_TOKEN: { type: "secret_text", value: "" },
@@ -104,6 +122,7 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     const healthRes = await worker.fetch("http://geohive.local/api/health");
     assert.equal(healthRes.status, 200);
     assert.equal(healthRes.headers.get("x-content-type-options"), "nosniff");
+    assert.ok((healthRes.headers.get("strict-transport-security") || "").includes("max-age=31536000"));
     const health = await healthRes.json();
     assert.equal(health.ok, true);
     assert.equal(health.db, "connected");
@@ -136,14 +155,24 @@ describe("GeoHive Built Worker + D1 Integration", () => {
       worker.fetch("http://geohive.local/api/events/one-seat-lab/register", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ fullName, email, countryOrCity: "India", consentAccepted: true }),
+        body: JSON.stringify({
+          fullName,
+          email,
+          countryOrCity: "India",
+          consentAccepted: true,
+          turnstileToken: "integration-turnstile-token",
+        }),
       });
 
     const r1 = await register("First Learner", "first@example.org");
     assert.equal(r1.status, 201);
     const d1 = await r1.json();
     assert.equal(d1.registration.status, "confirmed");
-    assert.ok(d1.registration.passUrl.includes("/events/one-seat-lab/pass?t="));
+    // Pass URL and ticket code are never returned over HTTP; they are
+    // delivered only to the registered inbox.
+    assert.equal(d1.registration.passUrl, undefined);
+    assert.equal(d1.registration.ticketCode, undefined);
+    assert.ok(d1.registration.id);
 
     const dup = await register("First Learner", "first@example.org");
     assert.equal(dup.status, 409);
@@ -155,9 +184,20 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     const d2 = await r2.json();
     assert.equal(d2.registration.status, "waitlisted");
 
-    const passUrl = new URL(d1.registration.passUrl);
-    const token = passUrl.searchParams.get("t");
-    const passPage = await worker.fetch(`http://geohive.local${passUrl.pathname}${passUrl.search}`);
+    // Mint the pass token the way the emailed link would carry it, using
+    // the registration row an admin can see (no HTTP disclosure to caller).
+    const adminCookieForPass = createSignedSessionCookie("usr_admin", "admin@i-gymyouth.org");
+    const manageForPass = await (
+      await worker.fetch("http://geohive.local/api/events/one-seat-lab/manage", {
+        headers: { cookie: adminCookieForPass },
+      })
+    ).json();
+    const firstRegRow = manageForPass.registrations.find((r) => r.id === d1.registration.id);
+    assert.ok(firstRegRow);
+    const token = createSignedTicketToken(firstRegRow.id, firstRegRow.event_id, firstRegRow.ticket_code);
+    const passPage = await worker.fetch(
+      `http://geohive.local/events/one-seat-lab/pass?t=${encodeURIComponent(token)}`,
+    );
     assert.equal(passPage.status, 200);
 
     const cancelRes = await worker.fetch("http://geohive.local/api/events/one-seat-lab/pass", {
@@ -418,6 +458,13 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     });
     assert.equal(coordUsers.status, 403);
 
+    // Plain member (no configs capability) is denied GET /api/configs.
+    const memberCookie = createSignedSessionCookie("usr_member1", "member@i-gymyouth.org");
+    const memberConfigs = await worker.fetch("http://geohive.local/api/configs", {
+      headers: { cookie: memberCookie },
+    });
+    assert.equal(memberConfigs.status, 403);
+
     const coordKeepalive = await worker.fetch("http://geohive.local/api/email/keepalive", {
       method: "POST",
       headers: { cookie: coordCookie },
@@ -430,6 +477,11 @@ describe("GeoHive Built Worker + D1 Integration", () => {
       body: JSON.stringify({ fullName: "Blocked User" }),
     });
     assert.equal(coordOtherChap.status, 403);
+
+    const coordOtherChapGet = await worker.fetch("http://geohive.local/api/chapters/ca/members", {
+      headers: { cookie: coordCookie },
+    });
+    assert.equal(coordOtherChapGet.status, 403);
 
     // 2. Coordinator allowed within assigned chapter 'in' (201)
     const coordOwnChap = await worker.fetch("http://geohive.local/api/chapters/in/members", {
@@ -568,6 +620,19 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     });
     assert.equal(privItem.status, 200);
     const privItemJson = await privItem.json();
+
+    // Cross-collection upsert: an item id belonging to another collection
+    // cannot be overwritten through this collection (403), even by an admin.
+    const crossCollectionUpsert = await worker.fetch("http://geohive.local/api/tlm/collections", {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({
+        action: "upsert_item",
+        collectionId: colJson.collection.id,
+        item: { id: privItemJson.itemId, title: "Hijacked Item", itemType: "file" },
+      }),
+    });
+    assert.equal(crossCollectionUpsert.status, 403);
 
     const deniedDownload = await worker.fetch(
       `http://geohive.local/api/tlm/items/${encodeURIComponent(privItemJson.itemId)}/download`,
@@ -871,7 +936,7 @@ describe("GeoHive Built Worker + D1 Integration", () => {
       "Expected CSP img-src to allow jsdelivr flag SVGs",
     );
     const homeHtml = await homeRes.text();
-    assert.ok(homeHtml.includes('builds for <a href="https://i-gymyouth.org"'), "Expected space before i-gymyouth.org link");
+    assert.ok(homeHtml.includes('deploys for <a href="https://i-gymyouth.org"'), "Expected space before i-gymyouth.org link");
     assert.doesNotMatch(homeHtml, /\w<a\b/);
 
     const createCa = await worker.fetch("http://geohive.local/api/chapters", {
@@ -1295,6 +1360,21 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     });
     assert.equal(hitRes.status, 200);
 
+    // Per-IP token bucket: hammering the hit endpoint trips a 429.
+    let lastHitStatus = 0;
+    let sawRateLimit = false;
+    for (let i = 0; i < 45; i++) {
+      const hammer = await worker.fetch("http://geohive.local/api/public/links/hit", {
+        method: "POST",
+        headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.77" },
+        body: JSON.stringify({ slug: "ca-atlas" }),
+      });
+      lastHitStatus = hammer.status;
+      if (hammer.status === 429) sawRateLimit = true;
+    }
+    assert.ok(sawRateLimit, "hit endpoint should rate-limit per IP (429)");
+    assert.equal(lastHitStatus, 429);
+
     const qrRes = await worker.fetch(
       `http://geohive.local/api/links/${encodeURIComponent(coordCreated.link.id)}/qr.svg?theme=survey`,
       { headers: { cookie: coordCookie } },
@@ -1331,6 +1411,7 @@ describe("GeoHive Built Worker + D1 Integration", () => {
         fullName: "Walk In Attendee",
         email: "walkin@example.org",
         consentAccepted: true,
+        turnstileToken: "integration-turnstile-token",
       }),
     });
     assert.equal(blockedReg.status, 400);
@@ -1411,6 +1492,7 @@ describe("GeoHive Built Worker + D1 Integration", () => {
         fullName: "Triage Applicant",
         email: "applicant@example.org",
         consentAccepted: true,
+        turnstileToken: "integration-turnstile-token",
       }),
     });
     assert.equal(regRes.status, 201);
@@ -1461,6 +1543,66 @@ describe("GeoHive Built Worker + D1 Integration", () => {
       })
     ).json();
     assert.equal(afterCancel.event.registered_count, 0);
+
+    // 5b. Triage cannot confirm beyond capacity: shrink to 1 seat, register
+    // two more pending applicants, confirm the first (200), and the second
+    // confirm is rejected atomically (409) with the count unchanged.
+    const shrinkCapacity = await worker.fetch("http://geohive.local/api/events/approval-triage-workshop/manage", {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({ capacity: 1 }),
+    });
+    assert.equal(shrinkCapacity.status, 200);
+    assert.equal((await shrinkCapacity.json()).event.capacity, 1);
+
+    const seatIds = [];
+    for (const [fullName, email] of [
+      ["Seat One Applicant", "seatcap1@example.org"],
+      ["Seat Two Applicant", "seatcap2@example.org"],
+    ]) {
+      const seatReg = await worker.fetch("http://geohive.local/api/events/approval-triage-workshop/register", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          fullName,
+          email,
+          consentAccepted: true,
+          turnstileToken: "integration-turnstile-token",
+        }),
+      });
+      assert.equal(seatReg.status, 201, email);
+      const seatJson = await seatReg.json();
+      assert.equal(seatJson.registration.status, "pending");
+      seatIds.push(seatJson.registration.id);
+    }
+
+    const confirmSeatOne = await worker.fetch(
+      `http://geohive.local/api/events/approval-triage-workshop/registrations/${encodeURIComponent(seatIds[0])}`,
+      {
+        method: "PATCH",
+        headers: { "content-type": "application/json", cookie: adminCookie },
+        body: JSON.stringify({ status: "confirmed" }),
+      },
+    );
+    assert.equal(confirmSeatOne.status, 200);
+
+    const confirmSeatTwo = await worker.fetch(
+      `http://geohive.local/api/events/approval-triage-workshop/registrations/${encodeURIComponent(seatIds[1])}`,
+      {
+        method: "PATCH",
+        headers: { "content-type": "application/json", cookie: adminCookie },
+        body: JSON.stringify({ status: "confirmed" }),
+      },
+    );
+    assert.equal(confirmSeatTwo.status, 409);
+
+    const afterSeatFill = await (
+      await worker.fetch("http://geohive.local/api/events/approval-triage-workshop/manage", {
+        headers: { cookie: adminCookie },
+      })
+    ).json();
+    assert.equal(afterSeatFill.event.registered_count, 1);
+    assert.equal(afterSeatFill.registrations.find((r) => r.id === seatIds[1]).status, "pending");
 
     // 6. Admin can delete the event and subsequent lookup returns 404
     const delRes = await worker.fetch("http://geohive.local/api/events/approval-triage-workshop/manage", {

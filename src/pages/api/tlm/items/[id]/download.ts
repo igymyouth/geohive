@@ -45,15 +45,21 @@ export const GET: APIRoute = async ({ params, request, url }) => {
     ? item.resource_url.slice(5).trim()
     : "";
 
+  // Only consult the tlm_item_id linkage when the item has no external
+  // resource URL (b2:// or empty). For http(s) items a stale linked asset
+  // must never shadow the item's own external resource.
+  const resourceUrl = (item.resource_url || "").trim();
   const asset = b2UriKey
     ? await env.DB.prepare("SELECT * FROM media_assets WHERE object_key = ?1")
         .bind(b2UriKey)
         .first<MediaAssetRecord>()
-    : await env.DB.prepare(
-        "SELECT * FROM media_assets WHERE tlm_item_id = ?1 ORDER BY created_at DESC LIMIT 1",
-      )
-        .bind(item.id)
-        .first<MediaAssetRecord>();
+    : !resourceUrl
+      ? await env.DB.prepare(
+          "SELECT * FROM media_assets WHERE tlm_item_id = ?1 ORDER BY created_at DESC LIMIT 1",
+        )
+          .bind(item.id)
+          .first<MediaAssetRecord>()
+      : null;
 
   const objectKey = asset?.object_key || b2UriKey;
   if (!objectKey || !isSafeObjectKey(objectKey)) {

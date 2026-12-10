@@ -26,7 +26,7 @@ const FEATURE_LABELS: Record<FeatureKey, string> = {
   tlm: "TLM / LMS",
   media: "Media & B2",
   configs: "Config & Flags",
-  deploys: "Attested Deploys",
+  deploys: "Deploys",
   applications: "Applications & Audit",
   expenses: "Expenses & Budgets (portfolio-gated)",
   roles: "RBAC & Roles Table",

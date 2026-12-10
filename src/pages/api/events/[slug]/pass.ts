@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../../lib/cf-env";
 import { verifyTicketToken } from "../../../../lib/tickets";
+import { writeAuditLog } from "../../../../lib/audit";
 import type { EventRecord, RegistrationRecord } from "../../../../lib/types";
 
 export const prerender = false;
@@ -28,6 +29,9 @@ export const POST: APIRoute = async ({ params, request }) => {
     .bind(claims.regId, event.id)
     .first<RegistrationRecord>();
   if (!reg) return Response.json({ error: "Registration not found." }, { status: 404 });
+  if (claims.ticketCode !== reg.ticket_code) {
+    return Response.json({ error: "Ticket token does not match this registration." }, { status: 403 });
+  }
 
   if (body.action === "cancel" && reg.status !== "cancelled") {
     const wasConfirmed = reg.status === "confirmed";
@@ -49,6 +53,14 @@ export const POST: APIRoute = async ({ params, request }) => {
         .bind(event.id)
         .run();
     }
+    await writeAuditLog(env, {
+      actorId: null,
+      actorEmail: reg.email,
+      action: "registration.cancelled_via_pass",
+      targetType: "registration",
+      targetId: reg.id,
+      metadata: { eventSlug: event.slug, previousStatus: reg.status },
+    });
     return Response.json({ ok: true, status: "cancelled" });
   }
 

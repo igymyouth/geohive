@@ -51,12 +51,14 @@ export const POST: APIRoute = async ({ params, request, url }) => {
         : "status IN ('confirmed', 'checked_in')";
 
   const res = await env.DB.prepare(
-    `SELECT id, full_name, email, ticket_code FROM registrations WHERE event_id = ?1 AND ${statusFilter} LIMIT 200`,
+    `SELECT id, full_name, email, ticket_code FROM registrations WHERE event_id = ?1 AND ${statusFilter} LIMIT 201`,
   )
     .bind(event.id)
     .all<Pick<RegistrationRecord, "id" | "full_name" | "email" | "ticket_code">>();
 
-  const recipients = res.results ?? [];
+  const fetched = res.results ?? [];
+  const truncated = fetched.length > 200;
+  const recipients = fetched.slice(0, 200);
   if (recipients.length === 0) {
     return Response.json({ error: "No recipients match the selected audience." }, { status: 400 });
   }
@@ -67,7 +69,6 @@ export const POST: APIRoute = async ({ params, request, url }) => {
   let sentCount = 0;
   let failedCount = 0;
   const providerCounts: Record<string, number> = {};
-  let lastError = "";
 
   for (const r of recipients) {
     let passUrl = eventUrl;
@@ -112,7 +113,6 @@ export const POST: APIRoute = async ({ params, request, url }) => {
       providerCounts[p] = (providerCounts[p] || 0) + 1;
     } else {
       failedCount += 1;
-      lastError = emailRes.attempts.map((a) => `${a.provider}: ${a.error}`).join("; ");
     }
   }
 
@@ -122,15 +122,15 @@ export const POST: APIRoute = async ({ params, request, url }) => {
     action: "event.broadcast_sent",
     targetType: "event",
     targetId: event.id,
-    metadata: { audience, total: recipients.length, sentCount, failedCount, providerCounts },
+    metadata: { audience, total: recipients.length, truncated, sentCount, failedCount, providerCounts },
   });
 
   return Response.json({
     ok: sentCount > 0,
     total: recipients.length,
+    truncated,
     sentCount,
     failedCount,
     providerCounts,
-    lastError: failedCount > 0 ? lastError : undefined,
   });
 };

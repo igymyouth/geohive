@@ -58,8 +58,10 @@ const user = await getSessionUser(Astro.request, env);
             Core Admins, Chapter Coordinators, Finance Managers, and Members sign in via Google OAuth or verified
             email/password powered by Google Firebase Authentication (project <code>igym-geohive</code>). Verified
             identity tokens are exchanged for a strictly necessary, HMAC-signed, <code>HttpOnly</code>,{" "}
-            <code>SameSite=Lax</code>, <code>Secure</code> session cookie (<code>geohive_session</code>) stored in your browser.
-            We do not use advertising, behavioral, or cross-site tracking cookies.
+            <code>SameSite=Lax</code> session cookie (<code>geohive_session</code>) stored in your browser, carrying the{" "}
+            <code>Secure</code> attribute when the site is served over HTTPS. The session cookie expires after 12 hours.
+            Signed event pass links (<code>/events/[slug]/pass?t=...</code>) are valid for 180 days from issuance unless
+            the registration is cancelled. We do not use advertising, behavioral, or cross-site tracking cookies.
           </li>
           <li>
             <strong>Correlated Member Personal Profiles (<code>/members/[slug]</code>):</strong> Signed-in members linked
@@ -121,7 +123,7 @@ const user = await getSessionUser(Astro.request, env);
           <li><strong>Google Firebase / Google Auth</strong> — Identity authentication for invited accounts and Get Involved application sync.</li>
           <li><strong>Brevo, Resend &amp; Google Gmail API</strong> — Transactional and event broadcast email delivery from <code>geohive@i-gymyouth.org</code>.</li>
           <li><strong>Backblaze B2 (EU Central)</strong> — Encrypted media, TLM asset, and private receipt object storage.</li>
-          <li><strong>GitHub Actions</strong> — Automated static deployment workflows triggered strictly by Core Admins.</li>
+          <li><strong>GitHub Actions</strong> — Automated static deployment workflows dispatched by authorized Core Admins and chapter-scoped Chapter Coordinators.</li>
           <li><strong>Google Fonts</strong> — Typography delivery (<code>Fraunces</code>, <code>Figtree</code>, <code>IBM Plex Mono</code>).</li>
         </ul>
 

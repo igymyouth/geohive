@@ -124,7 +124,7 @@ export async function getFinanceWorkspaceData(env: GeoHiveEnv, user: SessionUser
     env.DB.prepare(
       `SELECT * FROM finance_entries
        WHERE portfolio_id IN (${placeholders})
-       ORDER BY created_at DESC LIMIT 400`,
+       ORDER BY created_at DESC LIMIT 10000`,
     )
       .bind(...ids)
       .all<FinanceEntryRecord>(),

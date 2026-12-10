@@ -16,10 +16,15 @@ function getDefaultEdgeCache(): Cache | null {
 }
 
 export const GET: APIRoute = async ({ params, request }) => {
-  const rawKey = (params.key || "")
-    .split("/")
-    .map((seg) => decodeURIComponent(seg))
-    .join("/");
+  let rawKey: string;
+  try {
+    rawKey = (params.key || "")
+      .split("/")
+      .map((seg) => decodeURIComponent(seg))
+      .join("/");
+  } catch {
+    return Response.json({ error: "Invalid public media key." }, { status: 400 });
+  }
 
   if (!isSafeObjectKey(rawKey, "public/")) {
     return Response.json({ error: "Invalid public media key." }, { status: 400 });
@@ -45,7 +50,12 @@ export const GET: APIRoute = async ({ params, request }) => {
     .bind(rawKey)
     .first<Pick<MediaAssetRecord, "filename" | "content_type" | "visibility">>();
 
-  if (asset && asset.visibility !== "public") {
+  // Only objects recorded as published public media assets are served.
+  // There is deliberately no B2 fall-through for DB-less keys.
+  if (!asset) {
+    return Response.json({ error: "Media object not found." }, { status: 404 });
+  }
+  if (asset.visibility !== "public") {
     return Response.json({ error: "Forbidden." }, { status: 403 });
   }
 

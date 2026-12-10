@@ -8,6 +8,9 @@ const ALLOWED_LINK_KEYS = new Set(["website", "orcid", "linkedin", "github"]);
 export function sanitizePublicUrl(raw: string | null | undefined, allowRelativeMedia = false): string {
   const trimmed = (raw || "").trim();
   if (!trimmed) return "";
+  // Reject backslashes, control characters, and interior whitespace:
+  // browsers strip/ignore some of these inside schemes.
+  if (/[\u0000-\u001f\u007f\s\\]/.test(trimmed)) return "";
   if (allowRelativeMedia && (trimmed.startsWith("/api/media/public/") || trimmed.startsWith("/"))) {
     return trimmed.startsWith("//") ? "" : trimmed.slice(0, 500);
   }

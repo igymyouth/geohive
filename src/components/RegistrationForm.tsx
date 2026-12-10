@@ -36,8 +36,6 @@ export default function RegistrationForm({
   const [error, setError] = useState("");
   const [result, setResult] = useState<{
     status: string;
-    ticketCode: string;
-    passUrl: string;
     emailSent: boolean;
   } | null>(null);
 
@@ -119,24 +117,20 @@ export default function RegistrationForm({
               ? "Registration Submitted for Review"
               : "Registration Confirmed"}
         </h4>
-        <p style={{ color: "inherit" }}>
-          Ticket Code: <strong className="mono">{result.ticketCode}</strong>
-          <br />
+        <p style={{ color: "inherit", marginBottom: 0 }}>
           {result.emailSent ? (
             <>
-              A confirmation email with your personal event pass link has been sent from{" "}
+              Check your email: a confirmation with your personal event pass link and ticket code has been sent from{" "}
               <span className="mono">geohive@i-gymyouth.org</span>.
               <span style={{ display: "block", fontSize: "0.84rem", marginTop: "0.35rem", opacity: 0.85 }}>
                 If it isn&apos;t in your primary inbox within a minute, please check your spam or promotions folder.
+                Your pass link in that email is the only way to view or cancel this registration.
               </span>
             </>
           ) : (
-            "Confirmation recorded. Save your personal event pass link below."
+            "Confirmation recorded. Please check your email for your personal event pass link and ticket code — it is the only way to view or cancel this registration."
           )}
         </p>
-        <a href={result.passUrl} className="btn btn-primary btn-sm">
-          Open My Event Pass
-        </a>
       </div>
     );
   }
@@ -172,8 +166,6 @@ export default function RegistrationForm({
         error?: string;
         registration?: {
           status: string;
-          ticketCode: string;
-          passUrl: string;
           emailSent: boolean;
         };
       };

@@ -2,7 +2,7 @@ import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../lib/cf-env";
 import { requireFeatureAccess } from "../../../lib/features-server";
 import { getSessionUser } from "../../../lib/session";
-import { getEffectiveBaseRole, isCoreAdmin } from "../../../lib/rbac";
+import { isCoreAdmin } from "../../../lib/rbac";
 import { fetchFirestoreCollection } from "../../../lib/firestore";
 
 export const prerender = false;
@@ -16,7 +16,7 @@ export const GET: APIRoute = async ({ request, url }) => {
   } else {
     const user = await getSessionUser(request, env);
     if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
-    if (!isCoreAdmin(user) && getEffectiveBaseRole(user) !== "chapter_coordinator") {
+    if (!isCoreAdmin(user)) {
       return Response.json({ error: "Forbidden" }, { status: 403 });
     }
   }
@@ -41,13 +41,13 @@ export const GET: APIRoute = async ({ request, url }) => {
       collection,
       documents,
     });
-  } catch (err) {
+  } catch {
     return Response.json(
       {
         configured: true,
         collection,
         documents: [],
-        error: err instanceof Error ? err.message : "Failed to query Firestore",
+        error: "Failed to query applications.",
       },
       { status: 502 },
     );

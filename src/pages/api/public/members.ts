@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../lib/cf-env";
 import { normalizeChapterCode, normalizeSlug } from "../../../lib/validation";
-import { parseMemberLinksSafe } from "../../../lib/members";
+import { parseMemberLinksSafe, sanitizePublicUrl } from "../../../lib/members";
 
 export const prerender = false;
 
@@ -33,7 +33,7 @@ function serializePublicMember(row: PublicMemberRow) {
     fullName: row.full_name,
     roleTitle: row.role_title,
     institution: row.institution,
-    photoUrl: row.photo_url,
+    photoUrl: sanitizePublicUrl(row.photo_url, true),
     bio: row.bio,
     bioMd: row.bio_md,
     researchInterests: row.research_interests,

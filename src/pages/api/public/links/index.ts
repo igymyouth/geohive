@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../../lib/cf-env";
-import { parseLinkTags } from "../../../../lib/links";
+import { parseLinkTags, sanitizeLinkTargetUrl } from "../../../../lib/links";
 import type { GeoLinkRecord, LinkProfileRecord } from "../../../../lib/types";
 
 export const prerender = false;
@@ -36,7 +36,7 @@ export const GET: APIRoute = async ({ url }) => {
     bio: p.bio,
     locationLabel: p.location_label,
     chapterCode: p.chapter_code,
-    websiteUrl: p.website_url,
+    websiteUrl: sanitizeLinkTargetUrl(p.website_url),
   }));
 
   const normalizedLinks = (linksRes.results ?? [])
@@ -47,7 +47,7 @@ export const GET: APIRoute = async ({ url }) => {
       slug: l.slug,
       shortSlug: l.short_slug,
       title: l.title,
-      url: l.url,
+      url: sanitizeLinkTargetUrl(l.url),
       summary: l.summary,
       bodyMd: l.body_md,
       category: l.category,
@@ -60,6 +60,7 @@ export const GET: APIRoute = async ({ url }) => {
       sortOrder: l.sort_order,
     }))
     .filter((l) => {
+      if (!l.url) return false;
       if (profileHandle && profileHandle !== "global") {
         if (l.profileHandle !== profileHandle && l.chapterCode !== profileHandle) return false;
       }

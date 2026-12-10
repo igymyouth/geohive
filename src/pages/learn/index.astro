@@ -37,10 +37,13 @@ const accessibleCols: PortalCollection[] = (colsRes.results ?? [])
     ...c,
     items: items
       .filter((it) => it.collection_id === c.id && isTlmItemReleased(it))
-      .map((it) => ({
-        ...it,
-        quizQuestions: it.item_type === "quiz" ? sanitizeQuizForLearner(it.quiz_json) : [],
-      })),
+      .map((it) => {
+        const { quiz_json: _quizJson, ...itemWithoutQuiz } = it;
+        return {
+          ...itemWithoutQuiz,
+          quizQuestions: it.item_type === "quiz" ? sanitizeQuizForLearner(it.quiz_json) : [],
+        };
+      }),
   }));
 
 const actorKey = tlmActorKey(actor);

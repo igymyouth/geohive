@@ -110,7 +110,7 @@ export const POST: APIRoute = async ({ request }) => {
     if (msg.includes("UNIQUE")) {
       return Response.json({ error: "User with this email already exists." }, { status: 409 });
     }
-    throw err;
+    return Response.json({ error: "Failed to create user." }, { status: 500 });
   }
 
   await writeAuditLog(env, {

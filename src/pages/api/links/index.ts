@@ -72,9 +72,21 @@ export const GET: APIRoute = async ({ request }) => {
         )
           .bind(user.chapterCode || "")
           .all<GeoLinkRecord>(),
-    env.DB.prepare(
-      "SELECT short_slug, day_utc, clicks FROM shortlink_daily_stats ORDER BY day_utc DESC LIMIT 200",
-    ).all<ShortlinkDailyStatRecord>(),
+    admin
+      ? env.DB.prepare(
+          "SELECT short_slug, day_utc, clicks FROM shortlink_daily_stats ORDER BY day_utc DESC LIMIT 200",
+        ).all<ShortlinkDailyStatRecord>()
+      : user.chapterCode
+        ? env.DB.prepare(
+            `SELECT s.short_slug, s.day_utc, s.clicks
+             FROM shortlink_daily_stats s
+             JOIN links l ON LOWER(l.short_slug) = LOWER(s.short_slug)
+             WHERE LOWER(COALESCE(l.chapter_code, '')) = LOWER(?1)
+             ORDER BY s.day_utc DESC LIMIT 200`,
+          )
+            .bind(user.chapterCode)
+            .all<ShortlinkDailyStatRecord>()
+        : Promise.resolve({ results: [] as ShortlinkDailyStatRecord[] }),
   ]);
 
   return Response.json(

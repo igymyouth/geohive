@@ -3,6 +3,7 @@ import { getRuntimeEnv } from "../../../lib/cf-env";
 import { requireFeatureAccess } from "../../../lib/features-server";
 import { requirePortfolioPermission } from "../../../lib/finance-server";
 import {
+  deleteB2Object,
   getB2Object,
   isAllowedMediaMime,
   isSafeObjectKey,
@@ -38,8 +39,13 @@ export const PUT: APIRoute = async ({ request, url }) => {
   if (!access.ok) return access.response;
 
   const contentType = (request.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-  if (!isAllowedMediaMime(contentType, "public") && contentType !== "application/pdf") {
+  if (!isAllowedMediaMime(contentType, "public")) {
     return Response.json({ error: `Unsupported receipt MIME: ${contentType || "unknown"}` }, { status: 400 });
+  }
+
+  const declaredLength = Number(request.headers.get("content-length") || "0");
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_RECEIPT_BYTES) {
+    return Response.json({ error: "Receipt must be between 1 byte and 25 MiB." }, { status: 413 });
   }
 
   const buf = new Uint8Array(await request.arrayBuffer());
@@ -59,8 +65,10 @@ export const PUT: APIRoute = async ({ request, url }) => {
     body: buf,
   });
   if (!putRes.ok) {
-    return Response.json({ error: putRes.error || "B2 receipt upload failed." }, { status: 502 });
+    return Response.json({ error: "B2 receipt upload failed." }, { status: 502 });
   }
+
+  const replacedObjectKey = entry.receipt_object_key;
 
   await env.DB.prepare(
     `UPDATE finance_entries
@@ -72,6 +80,11 @@ export const PUT: APIRoute = async ({ request, url }) => {
   )
     .bind(objectKey, safeName, contentType, entry.id)
     .run();
+
+  // The new receipt is attached; delete the replaced B2 object best-effort.
+  if (replacedObjectKey && replacedObjectKey !== objectKey) {
+    await deleteB2Object(env, replacedObjectKey).catch(() => null);
+  }
 
   await writeAuditLog(env, {
     actorId: gate.user.id,

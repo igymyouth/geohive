@@ -20,35 +20,6 @@ export interface PublishStateRecord {
 
 const LOCK_DURATION_MS = 15 * 60 * 1000;
 
-export function isSafeDiffPayload(patchText: string): { safe: boolean; reason?: string } {
-  const lines = patchText.replace(/\r\n/g, "\n").split("\n");
-  for (const line of lines) {
-    let candidate = "";
-    if (line.startsWith("diff --git ")) {
-      const m = line.match(/^diff --git a\/(.+?) b\/(.+)$/);
-      candidate = m ? `${m[1]}\n${m[2]}` : line;
-    } else if (line.startsWith("--- ") || line.startsWith("+++ ")) {
-      candidate = line.slice(4).replace(/^[ab]\//, "").trim();
-    }
-    if (!candidate) continue;
-
-    for (const p of candidate.split("\n")) {
-      const norm = p.trim().replace(/\\/g, "/");
-      if (norm === "/dev/null" || !norm) continue;
-      if (
-        norm.startsWith("/") ||
-        norm.includes("..") ||
-        norm.startsWith(".github/workflows/") ||
-        norm === ".github/workflows" ||
-        norm.startsWith(".git/")
-      ) {
-        return { safe: false, reason: `Disallowed path in diff: ${norm}` };
-      }
-    }
-  }
-  return { safe: true };
-}
-
 export async function verifyRunnerSecret(request: Request, env: Partial<GeoHiveEnv>): Promise<boolean> {
   const configured = env.DEPLOY_CALLBACK_SECRET?.trim();
   if (!configured) return false;

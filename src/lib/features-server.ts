@@ -32,7 +32,7 @@ export async function userHasActiveFinanceGrant(db: D1Database, userId: string):
          JOIN finance_portfolios fp ON fp.id = fpg.portfolio_id
          WHERE fpg.user_id = ?1
            AND fp.status = 'active'
-           AND (fpg.expires_at IS NULL OR fpg.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+           AND (fpg.expires_at IS NULL OR (date(fpg.expires_at) IS NOT NULL AND fpg.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')))
          LIMIT 1`,
       )
       .bind(userId)

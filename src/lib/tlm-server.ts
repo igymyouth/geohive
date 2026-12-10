@@ -18,11 +18,11 @@ export async function resolveTlmActor(
     const claims = await verifyTicketToken(token, env.TICKET_SIGNING_SECRET);
     if (claims) {
       const reg = await env.DB.prepare(
-        "SELECT id, event_id, status FROM registrations WHERE id = ?1 AND event_id = ?2",
+        "SELECT id, event_id, status, ticket_code FROM registrations WHERE id = ?1 AND event_id = ?2",
       )
         .bind(claims.regId, claims.eventId)
-        .first<Pick<RegistrationRecord, "id" | "event_id" | "status">>();
-      if (reg && reg.status !== "cancelled") {
+        .first<Pick<RegistrationRecord, "id" | "event_id" | "status" | "ticket_code">>();
+      if (reg && reg.status !== "cancelled" && claims.ticketCode === reg.ticket_code) {
         return {
           kind: "participant",
           registrationId: reg.id,

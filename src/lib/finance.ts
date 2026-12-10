@@ -28,7 +28,8 @@ export function isFinanceGrantActive(
 ): boolean {
   if (!grant.expires_at) return true;
   const ts = Date.parse(grant.expires_at);
-  return Number.isNaN(ts) ? true : ts > nowMs;
+  // Fail closed on unparseable stored expiry dates.
+  return !Number.isNaN(ts) && ts > nowMs;
 }
 
 export function isInflowEntryKind(kind: FinanceEntryKind): boolean {

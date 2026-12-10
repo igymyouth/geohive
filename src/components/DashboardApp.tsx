@@ -45,7 +45,7 @@ export default function DashboardApp({ initialUser }: Props) {
     ...(caps.tlm && canManageAnyEvent ? ([["tlm", "TLM / LMS"]] as Array<[TabKey, string]>) : []),
     ...(caps.media ? ([["media", "Media & B2"]] as Array<[TabKey, string]>) : []),
     ...(caps.expenses ? ([["expenses", "Expenses & Budgets"]] as Array<[TabKey, string]>) : []),
-    ...(caps.deploys ? ([["deploys", "Attested Deploys"]] as Array<[TabKey, string]>) : []),
+    ...(caps.deploys ? ([["deploys", "Deploys"]] as Array<[TabKey, string]>) : []),
     ...(caps.applications ? ([["igymweb", "Applications & Audit"]] as Array<[TabKey, string]>) : []),
     ...(caps.configs ? ([["configs", "Config & Flags"]] as Array<[TabKey, string]>) : []),
     ...(caps.roles ? ([["users", "RBAC & Roles"]] as Array<[TabKey, string]>) : []),
@@ -441,7 +441,7 @@ export default function DashboardApp({ initialUser }: Props) {
     setBanner({
       kind: data.dispatched || data.coalesced ? "ok" : "err",
       text: data.dispatched
-        ? "Attested GitHub Actions build dispatched."
+        ? "GitHub Actions build dispatched."
         : data.note || "Job logged, but GitHub dispatch did not execute.",
     });
     await loadDeploys();
@@ -1082,9 +1082,9 @@ export default function DashboardApp({ initialUser }: Props) {
       {tab === "deploys" && (
         <div className="grid-2" style={{ alignItems: "start" }}>
           <form onSubmit={handleTriggerDeploy} className="card">
-            <h3 style={{ marginTop: 0 }}>Trigger Attested igymweb Build</h3>
+            <h3 style={{ marginTop: 0 }}>Trigger igymweb Build</h3>
             <p style={{ fontSize: "0.9rem" }}>
-              Executed by <strong>IGYM Bot</strong> on GitHub Actions, attested in D1 &amp; commit metadata to{" "}
+              Executed by <strong>IGYM Bot</strong> on GitHub Actions, recorded in D1 &amp; commit metadata for{" "}
               <span className="mono">
                 {initialUser.displayName} &lt;{initialUser.email}&gt;
               </span>
@@ -1111,7 +1111,7 @@ export default function DashboardApp({ initialUser }: Props) {
 
           <div className="card">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", flexWrap: "wrap", marginBottom: "0.75rem" }}>
-              <h3 style={{ margin: 0 }}>Recent Attested Jobs</h3>
+              <h3 style={{ margin: 0 }}>Recent Deploy Jobs</h3>
               {publishState && (
                 <span className={`tag ${publishState.status === "building" ? "tag--warn" : "tag--ok"} mono`}>
                   lock: {publishState.status}{publishState.dirty ? " (dirty)" : ""}

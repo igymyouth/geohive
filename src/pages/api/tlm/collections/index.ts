@@ -82,6 +82,13 @@ export const POST: APIRoute = async ({ request }) => {
   if (!canCreateEvent(user, chapterCode)) {
     return Response.json({ error: "Forbidden for this chapter scope." }, { status: 403 });
   }
+  const requestedEventId = body.eventId ? String(body.eventId).trim() : null;
+  if (requestedEventId) {
+    const eventExists = await env.DB.prepare("SELECT id FROM events WHERE id = ?1")
+      .bind(requestedEventId)
+      .first<{ id: string }>();
+    if (!eventExists) return Response.json({ error: "Referenced event not found." }, { status: 400 });
+  }
 
   const validVis = new Set(["public", "members", "chapter", "event_participants", "private"]);
   const visibility = validVis.has(body.visibility || "") ? body.visibility! : "members";
@@ -178,7 +185,26 @@ export const PATCH: APIRoute = async ({ request }) => {
     if (title.length < 2 || title.length > 160) {
       return Response.json({ error: "Item title must be 2–160 characters." }, { status: 400 });
     }
-    const resourceUrlRes = sanitizeTlmResourceUrl(it.resourceUrl);
+    const itemId = String(it.id ?? "").trim() || `itm_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
+
+    // Cross-collection IDOR guard: an existing item may only be overwritten
+    // through its own collection (authorization above used the request's
+    // collection, so without this check a coordinator in chapter A could
+    // overwrite chapter B's item content in place by supplying its id).
+    let existingItem: TlmItemRecord | null = null;
+    if (String(it.id ?? "").trim()) {
+      existingItem = await env.DB.prepare("SELECT * FROM tlm_items WHERE id = ?1")
+        .bind(itemId)
+        .first<TlmItemRecord>();
+      if (existingItem && existingItem.collection_id !== col.id) {
+        return Response.json({ error: "Forbidden: item belongs to another collection." }, { status: 403 });
+      }
+    }
+
+    // An omitted resourceUrl preserves the existing item's resource
+    // (partial edits must not silently detach the attached file/URL).
+    const effectiveResourceUrl = it.resourceUrl !== undefined ? it.resourceUrl : existingItem?.resource_url;
+    const resourceUrlRes = sanitizeTlmResourceUrl(effectiveResourceUrl);
     if (!resourceUrlRes.ok) {
       return Response.json({ error: resourceUrlRes.error }, { status: 400 });
     }
@@ -190,19 +216,9 @@ export const PATCH: APIRoute = async ({ request }) => {
         return Response.json({ error: "quizJson must be valid JSON array." }, { status: 400 });
       }
     }
-    const itemId = it.id?.trim() || `itm_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
-
-    // Cross-collection IDOR guard: an existing item may only be overwritten
-    // through its own collection (authorization above used the request's
-    // collection, so without this check a coordinator in chapter A could
-    // overwrite chapter B's item content in place by supplying its id).
-    if (it.id?.trim()) {
-      const existingItem = await env.DB.prepare("SELECT collection_id FROM tlm_items WHERE id = ?1")
-        .bind(itemId)
-        .first<{ collection_id: string }>();
-      if (existingItem && existingItem.collection_id !== col.id) {
-        return Response.json({ error: "Forbidden: item belongs to another collection." }, { status: 403 });
-      }
+    const releaseAt = it.releaseAt ? String(it.releaseAt).trim() : null;
+    if (releaseAt && Number.isNaN(Date.parse(releaseAt))) {
+      return Response.json({ error: "releaseAt must be a valid date." }, { status: 400 });
     }
     await env.DB.prepare(
       `INSERT INTO tlm_items (
@@ -229,7 +245,7 @@ export const PATCH: APIRoute = async ({ request }) => {
         (it.contentMd || "").slice(0, 30000),
         resourceUrlRes.value,
         quizJson,
-        it.releaseAt ? it.releaseAt.trim() : null,
+        releaseAt,
         typeof it.sortOrder === "number" ? Math.floor(it.sortOrder) : 0,
         it.isRequired === false ? 0 : 1,
         it.published === false ? 0 : 1,
@@ -246,6 +262,15 @@ export const PATCH: APIRoute = async ({ request }) => {
       }
     }
 
+    await writeAuditLog(env, {
+      actorId: user.id,
+      actorEmail: user.email,
+      action: existingItem ? "tlm.item_updated" : "tlm.item_created",
+      targetType: "tlm_item",
+      targetId: itemId,
+      metadata: { collectionId: col.id, title },
+    });
+
     return Response.json({ ok: true, itemId });
   }
 
@@ -253,14 +278,54 @@ export const PATCH: APIRoute = async ({ request }) => {
     await env.DB.prepare("DELETE FROM tlm_items WHERE id = ?1 AND collection_id = ?2")
       .bind(body.itemId, col.id)
       .run();
+    await writeAuditLog(env, {
+      actorId: user.id,
+      actorEmail: user.email,
+      action: "tlm.item_deleted",
+      targetType: "tlm_item",
+      targetId: String(body.itemId),
+      metadata: { collectionId: col.id },
+    });
     return Response.json({ ok: true });
   }
 
   if (body.action === "add_grant" && body.grant) {
     const g = body.grant;
-    const subjectVal = (g.subjectValue || "").trim();
-    if (!g.subjectType || !subjectVal) {
-      return Response.json({ error: "subjectType and subjectValue are required." }, { status: 400 });
+    const subjectVal = String(g.subjectValue ?? "").trim();
+    const validSubjectTypes = new Set(["role", "chapter", "user", "event"]);
+    if (!g.subjectType || !validSubjectTypes.has(g.subjectType) || !subjectVal) {
+      return Response.json({ error: "Valid subjectType and subjectValue are required." }, { status: 400 });
+    }
+    const validMinStatuses = new Set(["confirmed", "checked_in", "all_active"]);
+    const minRegStatus = g.minRegStatus || "confirmed";
+    if (!validMinStatuses.has(minRegStatus)) {
+      return Response.json({ error: "minRegStatus must be confirmed, checked_in, or all_active." }, { status: 400 });
+    }
+    const grantExpiresAt = g.expiresAt ? String(g.expiresAt).trim() : null;
+    if (grantExpiresAt && Number.isNaN(Date.parse(grantExpiresAt))) {
+      return Response.json({ error: "expiresAt must be a valid date." }, { status: 400 });
+    }
+    // Subject existence/format checks per type.
+    let normalizedSubjectVal = subjectVal;
+    if (g.subjectType === "chapter") {
+      const chapterCode = normalizeChapterCode(subjectVal);
+      if (!chapterCode) return Response.json({ error: "Chapter grant subjectValue must be a 2-letter chapter code." }, { status: 400 });
+      normalizedSubjectVal = chapterCode;
+    } else if (g.subjectType === "user") {
+      const userExists = await env.DB.prepare("SELECT id FROM users WHERE id = ?1")
+        .bind(subjectVal)
+        .first<{ id: string }>();
+      if (!userExists) return Response.json({ error: "Grant user not found." }, { status: 400 });
+    } else if (g.subjectType === "event") {
+      const eventExists = await env.DB.prepare("SELECT id FROM events WHERE id = ?1")
+        .bind(subjectVal)
+        .first<{ id: string }>();
+      if (!eventExists) return Response.json({ error: "Grant event not found." }, { status: 400 });
+    } else if (g.subjectType === "role") {
+      const roleExists = await env.DB.prepare("SELECT slug FROM rbac_roles WHERE slug = ?1 LIMIT 1")
+        .bind(subjectVal)
+        .first<{ slug: string }>();
+      if (!roleExists) return Response.json({ error: "Grant role not found." }, { status: 400 });
     }
     const grantId = `grt_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
     await env.DB.prepare(
@@ -271,11 +336,19 @@ export const PATCH: APIRoute = async ({ request }) => {
         grantId,
         col.id,
         g.subjectType,
-        subjectVal,
-        g.minRegStatus || "confirmed",
-        g.expiresAt ? g.expiresAt.trim() : null,
+        normalizedSubjectVal,
+        minRegStatus,
+        grantExpiresAt,
       )
       .run();
+    await writeAuditLog(env, {
+      actorId: user.id,
+      actorEmail: user.email,
+      action: "tlm.grant_added",
+      targetType: "tlm_grant",
+      targetId: grantId,
+      metadata: { collectionId: col.id, subjectType: g.subjectType, subjectValue: normalizedSubjectVal },
+    });
     return Response.json({ ok: true, grantId });
   }
 
@@ -283,7 +356,30 @@ export const PATCH: APIRoute = async ({ request }) => {
     await env.DB.prepare("DELETE FROM tlm_grants WHERE id = ?1 AND collection_id = ?2")
       .bind(body.grantId, col.id)
       .run();
+    await writeAuditLog(env, {
+      actorId: user.id,
+      actorEmail: user.email,
+      action: "tlm.grant_deleted",
+      targetType: "tlm_grant",
+      targetId: String(body.grantId),
+      metadata: { collectionId: col.id },
+    });
     return Response.json({ ok: true });
+  }
+
+  const validVisibilities = new Set(["public", "members", "chapter", "event_participants", "private"]);
+  if (body.visibility !== undefined && !validVisibilities.has(body.visibility)) {
+    return Response.json({ error: "Invalid visibility." }, { status: 400 });
+  }
+  let nextEventId = col.event_id;
+  if (body.eventId !== undefined) {
+    nextEventId = body.eventId ? String(body.eventId).trim() || null : null;
+    if (nextEventId) {
+      const eventExists = await env.DB.prepare("SELECT id FROM events WHERE id = ?1")
+        .bind(nextEventId)
+        .first<{ id: string }>();
+      if (!eventExists) return Response.json({ error: "Referenced event not found." }, { status: 400 });
+    }
   }
 
   await env.DB.prepare(
@@ -297,10 +393,19 @@ export const PATCH: APIRoute = async ({ request }) => {
     .bind(
       body.published !== undefined ? (body.published ? 1 : 0) : col.published,
       body.visibility || col.visibility,
-      body.eventId !== undefined ? body.eventId : col.event_id,
+      nextEventId,
       col.id,
     )
     .run();
+
+  await writeAuditLog(env, {
+    actorId: user.id,
+    actorEmail: user.email,
+    action: "tlm.collection_updated",
+    targetType: "tlm_collection",
+    targetId: col.id,
+    metadata: { visibility: body.visibility ?? col.visibility, published: body.published ?? Boolean(col.published) },
+  });
 
   return Response.json({ ok: true });
 };
@@ -321,5 +426,13 @@ export const DELETE: APIRoute = async ({ request, url }) => {
   }
 
   await env.DB.prepare("DELETE FROM tlm_collections WHERE id = ?1").bind(col.id).run();
+  await writeAuditLog(env, {
+    actorId: user.id,
+    actorEmail: user.email,
+    action: "tlm.collection_deleted",
+    targetType: "tlm_collection",
+    targetId: col.id,
+    metadata: { slug: col.slug, title: col.title },
+  });
   return Response.json({ ok: true });
 };

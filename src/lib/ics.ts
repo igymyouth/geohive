@@ -21,14 +21,26 @@ export function escapeIcsText(input: string): string {
 }
 
 export function foldIcsLine(line: string): string {
-  // RFC 5545: fold lines longer than 75 octets using CRLF + single space
-  if (line.length <= 75) return line;
+  // RFC 5545: fold lines longer than 75 octets using CRLF + single space.
+  // Folding is byte-aware: never split a multi-byte UTF-8 sequence.
+  const encoder = new TextEncoder();
+  const decoder = new TextDecoder();
+  const bytes = encoder.encode(line);
+  if (bytes.length <= 75) return line;
   const parts: string[] = [];
-  let i = 0;
-  while (i < line.length) {
-    const chunkLen = i === 0 ? 75 : 74;
-    parts.push((i === 0 ? "" : " ") + line.slice(i, i + chunkLen));
-    i += chunkLen;
+  let start = 0;
+  let first = true;
+  while (start < bytes.length) {
+    const limit = first ? 75 : 74;
+    let end = Math.min(start + limit, bytes.length);
+    // Back off while the next byte is a UTF-8 continuation byte so the
+    // character is not split across the fold.
+    while (end > start && end < bytes.length && (bytes[end] & 0xc0) === 0x80) {
+      end -= 1;
+    }
+    parts.push((first ? "" : " ") + decoder.decode(bytes.slice(start, end)));
+    start = end;
+    first = false;
   }
   return parts.join("\r\n");
 }

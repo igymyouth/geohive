@@ -37,8 +37,8 @@ export const POST: APIRoute = async ({ request, url }) => {
         },
       },
     );
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "Authentication failed";
-    return Response.json({ error: message }, { status: 403 });
+  } catch {
+    // Generic failure: never relay roster/suspended/signature detail.
+    return Response.json({ error: "Sign-in failed. Please check your credentials and try again." }, { status: 403 });
   }
 };

@@ -91,7 +91,11 @@ export function canAccessTlmCollection(
 
   for (const grant of grants) {
     if (grant.collection_id !== collection.id) continue;
-    if (grant.expires_at && Date.parse(grant.expires_at) <= nowMs) continue;
+    if (grant.expires_at) {
+      const expiresTs = Date.parse(grant.expires_at);
+      // Fail closed on unparseable stored expiry dates.
+      if (Number.isNaN(expiresTs) || expiresTs <= nowMs) continue;
+    }
 
     if (actor.kind === "user" && actor.user.status === "active") {
       if (grant.subject_type === "user" && grant.subject_value === actor.user.id) return true;
@@ -121,7 +125,8 @@ export function isTlmItemReleased(item: TlmItemRecord, nowMs = Date.now()): bool
   if (item.published !== 1) return false;
   if (!item.release_at) return true;
   const ts = Date.parse(item.release_at);
-  return Number.isNaN(ts) || ts <= nowMs;
+  // Fail closed on unparseable stored release dates.
+  return !Number.isNaN(ts) && ts <= nowMs;
 }
 
 export function parseQuizQuestions(quizJson: string): QuizQuestion[] {

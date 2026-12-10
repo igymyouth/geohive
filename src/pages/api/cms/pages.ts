@@ -39,8 +39,8 @@ export const PUT: APIRoute = async ({ request }) => {
     expectedVersion?: number;
   };
 
-  const slug = normalizeSlug(body.slug || "");
-  const title = (body.title || "").trim();
+  const slug = normalizeSlug(String(body.slug ?? ""));
+  const title = String(body.title ?? "").trim();
   if (!slug || slug.length < 2) {
     return Response.json({ error: "Valid page slug (e.g. home, about) is required." }, { status: 400 });
   }
@@ -49,9 +49,9 @@ export const PUT: APIRoute = async ({ request }) => {
   }
 
   let normalizedSections = "[]";
-  if (body.sectionsJson !== undefined && body.sectionsJson.trim()) {
+  if (body.sectionsJson !== undefined && String(body.sectionsJson).trim()) {
     try {
-      const parsed = JSON.parse(body.sectionsJson);
+      const parsed = JSON.parse(String(body.sectionsJson));
       if (!Array.isArray(parsed)) {
         return Response.json({ error: "sectionsJson must be a JSON array." }, { status: 400 });
       }
@@ -77,12 +77,12 @@ export const PUT: APIRoute = async ({ request }) => {
         id,
         slug,
         title,
-        (body.eyebrow || "").trim().slice(0, 120),
-        (body.summary || "").trim().slice(0, 600),
-        (body.bodyMd || "").trim().slice(0, 50000),
+        String(body.eyebrow ?? "").trim().slice(0, 120),
+        String(body.summary ?? "").trim().slice(0, 600),
+        String(body.bodyMd ?? "").trim().slice(0, 50000),
         sanitizePublicUrl(body.heroImageUrl, true),
-        (body.seoTitle || "").trim().slice(0, 160),
-        (body.seoDescription || "").trim().slice(0, 320),
+        String(body.seoTitle ?? "").trim().slice(0, 160),
+        String(body.seoDescription ?? "").trim().slice(0, 320),
         normalizedSections,
         body.published === false ? 0 : 1,
         user.id,
@@ -109,15 +109,15 @@ export const PUT: APIRoute = async ({ request }) => {
     )
       .bind(
         title,
-        body.eyebrow !== undefined ? body.eyebrow.trim().slice(0, 120) : existing.eyebrow,
-        body.summary !== undefined ? body.summary.trim().slice(0, 600) : existing.summary,
-        body.bodyMd !== undefined ? body.bodyMd.trim().slice(0, 50000) : existing.body_md,
+        body.eyebrow !== undefined ? String(body.eyebrow).trim().slice(0, 120) : existing.eyebrow,
+        body.summary !== undefined ? String(body.summary).trim().slice(0, 600) : existing.summary,
+        body.bodyMd !== undefined ? String(body.bodyMd).trim().slice(0, 50000) : existing.body_md,
         body.heroImageUrl !== undefined
           ? sanitizePublicUrl(body.heroImageUrl, true)
           : existing.hero_image_url,
-        body.seoTitle !== undefined ? body.seoTitle.trim().slice(0, 160) : existing.seo_title,
+        body.seoTitle !== undefined ? String(body.seoTitle).trim().slice(0, 160) : existing.seo_title,
         body.seoDescription !== undefined
-          ? body.seoDescription.trim().slice(0, 320)
+          ? String(body.seoDescription).trim().slice(0, 320)
           : existing.seo_description,
         body.sectionsJson !== undefined ? normalizedSections : existing.sections_json,
         body.published !== undefined ? (body.published ? 1 : 0) : existing.published,

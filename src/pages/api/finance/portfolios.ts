@@ -62,6 +62,14 @@ export const POST: APIRoute = async ({ request }) => {
     ? body.portfolioKind!
     : "operations";
   const currency = normalizeCurrencyCode(body.currency);
+  if (
+    body.budgetMinor !== undefined &&
+    body.budgetMinor !== null &&
+    String(body.budgetMinor).trim() !== "" &&
+    !Number.isFinite(Number(body.budgetMinor))
+  ) {
+    return Response.json({ error: "budgetMinor must be a finite number." }, { status: 400 });
+  }
   const budgetMinor = Math.max(0, Math.floor(Number(body.budgetMinor || 0)));
   const chapterCode = normalizeChapterCode(body.chapterCode);
   const parentId = body.parentPortfolioId?.trim() || null;
@@ -177,6 +185,11 @@ export const PATCH: APIRoute = async ({ request }) => {
       .first<{ id: string; email: string }>();
     if (!targetUser) return Response.json({ error: "Target user not found." }, { status: 404 });
 
+    const grantExpiresAt = body.expiresAt ? String(body.expiresAt).trim() : null;
+    if (grantExpiresAt && Number.isNaN(Date.parse(grantExpiresAt))) {
+      return Response.json({ error: "expiresAt must be a valid date." }, { status: 400 });
+    }
+
     const gid = `fgr_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
     await env.DB.prepare(
       `INSERT INTO finance_portfolio_grants (id, portfolio_id, user_id, permission, expires_at, created_by)
@@ -186,7 +199,7 @@ export const PATCH: APIRoute = async ({ request }) => {
          expires_at = excluded.expires_at,
          created_by = excluded.created_by`,
     )
-      .bind(gid, portfolioId, targetUserId, perm, body.expiresAt || null, user.id)
+      .bind(gid, portfolioId, targetUserId, perm, grantExpiresAt, user.id)
       .run();
 
     await writeAuditLog(env, {
@@ -240,8 +253,16 @@ export const PATCH: APIRoute = async ({ request }) => {
          link_type = excluded.link_type,
          notes = excluded.notes`,
     )
-      .bind(lid, portfolioId, targetId, linkType, (body.notes || "").trim().slice(0, 300), user.id)
+      .bind(lid, portfolioId, targetId, linkType, String(body.notes ?? "").trim().slice(0, 300), user.id)
       .run();
+    await writeAuditLog(env, {
+      actorId: user.id,
+      actorEmail: user.email,
+      action: "finance.link_added",
+      targetType: "finance_portfolio",
+      targetId: portfolioId,
+      metadata: { targetPortfolioId: targetId, linkType },
+    });
     return Response.json({ ok: true });
   }
 
@@ -253,6 +274,14 @@ export const PATCH: APIRoute = async ({ request }) => {
     )
       .bind(portfolioId, targetId)
       .run();
+    await writeAuditLog(env, {
+      actorId: user.id,
+      actorEmail: user.email,
+      action: "finance.link_removed",
+      targetType: "finance_portfolio",
+      targetId: portfolioId,
+      metadata: { targetPortfolioId: targetId },
+    });
     return Response.json({ ok: true });
   }
 
@@ -263,6 +292,14 @@ export const PATCH: APIRoute = async ({ request }) => {
       : existing.parent_portfolio_id;
   if (nextParent === portfolioId) {
     return Response.json({ error: "Portfolio cannot be its own parent." }, { status: 400 });
+  }
+  if (
+    body.budgetMinor !== undefined &&
+    body.budgetMinor !== null &&
+    String(body.budgetMinor).trim() !== "" &&
+    !Number.isFinite(Number(body.budgetMinor))
+  ) {
+    return Response.json({ error: "budgetMinor must be a finite number." }, { status: 400 });
   }
 
   await env.DB.prepare(
@@ -286,6 +323,19 @@ export const PATCH: APIRoute = async ({ request }) => {
       portfolioId,
     )
     .run();
+
+  await writeAuditLog(env, {
+    actorId: user.id,
+    actorEmail: user.email,
+    action: "finance.portfolio_updated",
+    targetType: "finance_portfolio",
+    targetId: portfolioId,
+    metadata: {
+      name: body.name ?? existing.name,
+      budgetMinor: body.budgetMinor ?? existing.budget_minor,
+      status: body.status ?? existing.status,
+    },
+  });
 
   const updated = await env.DB.prepare("SELECT * FROM finance_portfolios WHERE id = ?1")
     .bind(portfolioId)

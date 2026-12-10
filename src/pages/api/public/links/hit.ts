@@ -4,12 +4,43 @@ import { normalizeShortSlug } from "../../../../lib/links";
 
 export const prerender = false;
 
+// In-isolate per-IP token bucket. This is a best-effort abuse throttle for
+// the unauthenticated click endpoint (isolates are not shared), not a
+// durable rate limiter. Requests without a client IP fail open.
+const BUCKET_CAPACITY = 30;
+const REFILL_INTERVAL_MS = 2000; // 1 token per 2s per IP
+const buckets = new Map<string, { tokens: number; updatedAt: number }>();
+
+function consumeToken(ip: string): boolean {
+  const now = Date.now();
+  let bucket = buckets.get(ip);
+  if (!bucket) {
+    if (buckets.size >= 10000) buckets.clear();
+    bucket = { tokens: BUCKET_CAPACITY, updatedAt: now };
+    buckets.set(ip, bucket);
+  }
+  const elapsed = Math.max(0, now - bucket.updatedAt);
+  bucket.tokens = Math.min(BUCKET_CAPACITY, bucket.tokens + elapsed / REFILL_INTERVAL_MS);
+  bucket.updatedAt = now;
+  if (bucket.tokens < 1) return false;
+  bucket.tokens -= 1;
+  return true;
+}
+
 export const POST: APIRoute = async ({ request }) => {
   const env = await getRuntimeEnv();
   const body = (await request.json().catch(() => ({}))) as { slug?: string };
   const check = normalizeShortSlug(body.slug);
   if (!check.ok || !check.slug) {
     return Response.json({ ok: false }, { status: 400, headers: { "cache-control": "no-store" } });
+  }
+
+  const ip = request.headers.get("cf-connecting-ip")?.trim();
+  if (ip && !consumeToken(ip)) {
+    return Response.json(
+      { ok: false, error: "Too many requests" },
+      { status: 429, headers: { "cache-control": "no-store" } },
+    );
   }
 
   const dayUtc = new Date().toISOString().slice(0, 10);

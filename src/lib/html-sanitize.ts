@@ -13,7 +13,6 @@
 
 const GLOBAL_ATTRS = [
   "class",
-  "id",
   "title",
   "role",
   "lang",

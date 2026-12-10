@@ -4,6 +4,7 @@ import { verifyTurnstileToken } from "../../../../lib/turnstile";
 import { isValidEmail, escapeHtml, formatEventDateRange } from "../../../../lib/validation";
 import { createTicketToken } from "../../../../lib/tickets";
 import { sendEmail } from "../../../../lib/email";
+import { writeAuditLog } from "../../../../lib/audit";
 import type { EventRecord, RegistrationRecord } from "../../../../lib/types";
 
 export const prerender = false;
@@ -192,14 +193,24 @@ export const POST: APIRoute = async ({ params, request, url }) => {
     .bind(emailRes.ok ? "sent" : "failed", emailRes.provider, regId)
     .run();
 
+  await writeAuditLog(env, {
+    actorId: null,
+    actorEmail: email,
+    action: "registration.created",
+    targetType: "registration",
+    targetId: regId,
+    metadata: { eventSlug: event.slug, status: regStatus, emailSent: emailRes.ok },
+  });
+
+  // Never return the signed pass URL or ticket code in the HTTP response:
+  // the caller has only typed an email address, not proven ownership of
+  // it. The pass link is delivered solely to that inbox by email above.
   return Response.json(
     {
       ok: true,
       registration: {
         id: regId,
         status: regStatus,
-        ticketCode,
-        passUrl,
         emailSent: emailRes.ok,
         emailProvider: emailRes.provider,
       },

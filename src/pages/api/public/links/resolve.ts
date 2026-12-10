@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../../lib/cf-env";
-import { normalizeShortSlug } from "../../../../lib/links";
+import { normalizeShortSlug, sanitizeLinkTargetUrl } from "../../../../lib/links";
 import type { GeoLinkRecord } from "../../../../lib/types";
 
 export const prerender = false;
@@ -26,7 +26,8 @@ export const GET: APIRoute = async ({ url }) => {
     .bind(check.slug)
     .first<Pick<GeoLinkRecord, "short_slug" | "url" | "title" | "expires_at">>();
 
-  if (!row) {
+  const targetUrl = row ? sanitizeLinkTargetUrl(row.url) : "";
+  if (!row || !targetUrl) {
     return Response.json(
       { error: "Shortlink not found." },
       { status: 404, headers: { "cache-control": "no-store", "access-control-allow-origin": "*" } },
@@ -36,7 +37,7 @@ export const GET: APIRoute = async ({ url }) => {
   return Response.json(
     {
       slug: row.short_slug,
-      targetUrl: row.url,
+      targetUrl,
       title: row.title,
       expiresAt: row.expires_at,
     },
