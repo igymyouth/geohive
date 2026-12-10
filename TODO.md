@@ -45,7 +45,7 @@
 - [x] Built **Calendar Management** UI ([EventCalendar.tsx](src/components/EventCalendar.tsx)) with timezone switcher in `/events` and `/dashboard`, live `.ics` subscription feed (`GET /api/public/events.ics`), and per-event `.ics` downloads (`GET /api/events/[slug]/ics`).
 - [x] Added coordinator **Registration Triage API & UI** ([registrations/[id].ts](src/pages/api/events/%5Bslug%5D/registrations/%5Bid%5D.ts)): confirm, check in, waitlist, cancel with atomic seat count sync, and resend pass emails.
 - [x] Added **Event Broadcast / Reminder Emailer** ([broadcast.ts](src/pages/api/events/%5Bslug%5D/broadcast.ts)) forced through `mode="broadcast"` (`brevo` -> `resend`) to protect `igymyouth@gmail.com` from bulk limits.
-- [x] Added **Week | Month** toggle in [EventCalendar.tsx](src/components/EventCalendar.tsx) alongside 30s/60s `s-maxage` SWR edge caching (optional: add Cloudflare zone cache purge hook later).
+- [x] Added **Week | Month** toggle in [EventCalendar.tsx](src/components/EventCalendar.tsx) alongside wrapping mobile toolbar controls, horizontal scroll wrapper, and 30s/60s `s-maxage` SWR edge caching (optional: add Cloudflare zone cache purge hook later).
 
 ---
 

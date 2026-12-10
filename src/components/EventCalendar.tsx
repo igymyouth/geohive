@@ -164,16 +164,16 @@ export default function EventCalendar({ events, icsHref = "/api/public/events.ic
           marginBottom: "1rem",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => shiftPeriod(-1)}>
+        <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", flexWrap: "wrap", maxWidth: "100%" }}>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => shiftPeriod(-1)} aria-label="Previous period">
             &larr;
           </button>
-          <strong style={{ fontFamily: "var(--font-display)", fontSize: "1.15rem", minWidth: "160px", textAlign: "center" }}>
+          <strong style={{ fontFamily: "var(--font-display)", fontSize: "1.1rem", minWidth: "120px", textAlign: "center" }}>
             {viewMode === "week"
               ? `Week of ${weekCells[0]?.label || ""}`
               : monthLabel}
           </strong>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => shiftPeriod(1)}>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => shiftPeriod(1)} aria-label="Next period">
             &rarr;
           </button>
           <button
@@ -192,7 +192,7 @@ export default function EventCalendar({ events, icsHref = "/api/public/events.ic
           </button>
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", flexWrap: "wrap" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap", maxWidth: "100%" }}>
           <label htmlFor="cal-tz" className="mono" style={{ fontSize: "0.75rem", color: "var(--ink-soft)" }}>
             TZ:
           </label>
@@ -207,6 +207,8 @@ export default function EventCalendar({ events, icsHref = "/api/public/events.ic
               border: "1px solid var(--line-strong)",
               borderRadius: "var(--radius)",
               background: "#fff",
+              maxWidth: "100%",
+              minWidth: 0,
             }}
           >
             {tzOptions.map((tz) => (
