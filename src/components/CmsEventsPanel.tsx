@@ -477,7 +477,7 @@ export default function CmsEventsPanel({
                 </button>
               </div>
               {cmsFacts.map((f, idx) => (
-                <div key={idx} style={{ display: "grid", gridTemplateColumns: "1fr 1.4fr auto", gap: "0.4rem", marginBottom: "0.35rem" }}>
+                <div key={idx} className="cms-kv-row">
                   <input
                     placeholder="Label (e.g. Venue)"
                     value={f.label}
@@ -515,7 +515,7 @@ export default function CmsEventsPanel({
                 </button>
               </div>
               {cmsSteps.map((st, idx) => (
-                <div key={idx} style={{ display: "grid", gridTemplateColumns: "1fr 1.6fr auto", gap: "0.4rem", marginBottom: "0.35rem" }}>
+                <div key={idx} className="cms-kv-row">
                   <input
                     placeholder="Step Title (e.g. Observe)"
                     value={st.title}
@@ -556,7 +556,7 @@ export default function CmsEventsPanel({
               </div>
               {cmsImages.map((img, idx) => (
                 <div key={idx} className="card" style={{ padding: "0.6rem", marginBottom: "0.45rem", background: "var(--stone)" }}>
-                  <div style={{ display: "grid", gridTemplateColumns: "1.6fr 100px auto", gap: "0.4rem", marginBottom: "0.35rem" }}>
+                  <div className="cms-kv-row cms-kv-row--media">
                     <input
                       placeholder="/api/media/public/..."
                       value={img.url}
@@ -679,7 +679,7 @@ export default function CmsEventsPanel({
                 </button>
               </div>
               {cmsFacts.map((f, idx) => (
-                <div key={idx} style={{ display: "grid", gridTemplateColumns: "1fr 1.4fr auto", gap: "0.4rem", marginBottom: "0.35rem" }}>
+                <div key={idx} className="cms-kv-row">
                   <input
                     placeholder="Label"
                     value={f.label}

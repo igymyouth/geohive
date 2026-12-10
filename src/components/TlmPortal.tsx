@@ -121,7 +121,7 @@ export default function TlmPortal({
   };
 
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "280px 1fr", gap: "1.5rem", alignItems: "start" }}>
+    <div className="tlm-portal-grid">
       <aside className="card">
         <span className="eyebrow" style={{ marginBottom: "0.4rem" }}>
           Modules ({collections.length})

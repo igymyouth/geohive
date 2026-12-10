@@ -8,7 +8,7 @@
 
 ## Completed Foundation
 - [x] Initialize Astro 7 + React 19 + `@astrojs/cloudflare` + `wrangler.jsonc` (`DB` D1 binding, `ASSETS`, `nodejs_compat`).
-- [x] Match `igymweb` topographic survey-sheet design tokens and layout ([src/styles/global.css](src/styles/global.css), [Nav.astro](src/components/Nav.astro), [Footer.astro](src/components/Footer.astro)).
+- [x] Match `igymweb` topographic survey-sheet design tokens and layout ([src/styles/global.css](src/styles/global.css), [Nav.astro](src/components/Nav.astro) with collapsible mobile drawer & IGEO badge, [Footer.astro](src/components/Footer.astro) single-column mobile stack, and mobile-responsive grids for Dashboard tabs, TLM Portal, Event Calendar, and CMS editors).
 - [x] Create Cloudflare D1 schema & seed migrations ([0001_initial.sql](migrations/0001_initial.sql), [0002_seed_defaults.sql](migrations/0002_seed_defaults.sql)) and verify local migration.
 - [x] Implement Hybrid Auth & RBAC ([firebase-client.ts](src/lib/firebase-client.ts), [firebase-jwt.ts](src/lib/firebase-jwt.ts), [session.ts](src/lib/session.ts), [rbac.ts](src/lib/rbac.ts)).
 - [x] Implement 3-provider transactional emailer (`gmail`, `brevo`, `resend` with `auto` failover) in [src/lib/email.ts](src/lib/email.ts).

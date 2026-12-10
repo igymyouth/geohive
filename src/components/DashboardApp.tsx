@@ -467,7 +467,7 @@ export default function DashboardApp({ initialUser }: Props) {
         </div>
       )}
 
-      <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginBottom: "1.5rem" }}>
+      <div className="dash-tabs">
         {visibleTabs.map(([key, label]) => (
           <button
             key={key}

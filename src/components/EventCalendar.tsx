@@ -222,14 +222,8 @@ export default function EventCalendar({ events, icsHref = "/api/public/events.ic
         </div>
       </div>
 
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(7, minmax(0, 1fr))",
-          borderTop: "1px solid var(--line)",
-          borderLeft: "1px solid var(--line)",
-        }}
-      >
+      <div className="cal-grid-scroll">
+        <div className="cal-grid">
         {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((wd) => (
           <div
             key={wd}
@@ -317,6 +311,7 @@ export default function EventCalendar({ events, icsHref = "/api/public/events.ic
             )}
           </div>
         ))}
+        </div>
       </div>
     </div>
   );

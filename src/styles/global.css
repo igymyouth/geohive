@@ -56,12 +56,22 @@
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
 
+@view-transition { navigation: auto; }
+.site-nav { view-transition-name: site-header; }
+::view-transition-old(root),
+::view-transition-new(root) { animation-duration: 0.2s; }
+::view-transition-group(site-header),
+::view-transition-old(site-header),
+::view-transition-new(site-header) { animation: none; }
+
 @media (prefers-reduced-motion: reduce) {
+  @view-transition { navigation: none; }
   html { scroll-behavior: auto; }
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 
@@ -76,6 +86,7 @@ body {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
+  overflow-x: clip;
 }
 
 main { flex: 1; }
@@ -331,4 +342,70 @@ section { position: relative; }
   flex-shrink: 0;
   display: inline-block;
   vertical-align: middle;
+}
+
+/* Mobile-first responsive helpers */
+.dash-tabs {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 1.5rem;
+}
+
+.tlm-portal-grid {
+  display: grid;
+  grid-template-columns: 280px 1fr;
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.cal-grid-scroll {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  min-width: 600px;
+  border-top: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+}
+
+.cms-kv-row {
+  display: grid;
+  grid-template-columns: 1fr 1.5fr auto;
+  gap: 0.4rem;
+  margin-bottom: 0.35rem;
+}
+
+.cms-kv-row--media {
+  grid-template-columns: 1.6fr 110px auto;
+}
+
+@media (max-width: 860px) {
+  .tlm-portal-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .card {
+    padding: 1.15rem;
+  }
+  .dash-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 0.35rem;
+  }
+  .dash-tabs .btn {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .cms-kv-row,
+  .cms-kv-row--media {
+    grid-template-columns: 1fr;
+  }
 }
