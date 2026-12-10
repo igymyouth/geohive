@@ -676,6 +676,29 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     const ca = pubJson.chapters.find((c) => c.code === "ca");
     assert.ok(ca);
     assert.equal(ca.lat, 56.1304);
+
+    // Hostile custom_html is sanitized at write time and never reaches the
+    // public feed raw (igymweb renders it with set:html).
+    const hostilePatch = await worker.fetch("http://geohive.local/api/chapters", {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({
+        code: "ca",
+        customHtml:
+          '<div class="ok"><h2>Showcase kept</h2><script>alert(1)</script><img src="https://example.org/x.png" onerror="alert(2)"><a href="javascript:alert(3)">bad</a><iframe src="https://evil.example/phish"></iframe></div>',
+      }),
+    });
+    assert.equal(hostilePatch.status, 200);
+    const hostileJson = await hostilePatch.json();
+    assert.match(hostileJson.chapter.custom_html, /Showcase kept/);
+    assert.doesNotMatch(hostileJson.chapter.custom_html, /alert\(|<script|onerror|javascript:|evil\.example/i);
+
+    const pubAfterRes = await worker.fetch("http://geohive.local/api/public/chapters");
+    const pubAfterJson = await pubAfterRes.json();
+    const caAfter = pubAfterJson.chapters.find((c) => c.code === "ca");
+    assert.ok(caAfter);
+    assert.match(caAfter.custom_html, /Showcase kept/);
+    assert.doesNotMatch(caAfter.custom_html, /alert\(|<script|onerror|javascript:|evil\.example/i);
   });
 
   it("supports custom RBAC roles, modifying built-in roles, and scoped role-table edit access", async () => {

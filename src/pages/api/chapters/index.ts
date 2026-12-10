@@ -4,6 +4,7 @@ import { getSessionUser } from "../../../lib/session";
 import { getEffectiveCapabilities, requireFeatureAccess } from "../../../lib/features-server";
 import { canManageEvent, isCoreAdmin } from "../../../lib/rbac";
 import { normalizeChapterCode } from "../../../lib/validation";
+import { sanitizeCustomHtml } from "../../../lib/html-sanitize";
 import { verifyRunnerSecret } from "../../../lib/github";
 import { syncChaptersFromFirestore } from "../../../lib/chapters-sync";
 import { writeAuditLog } from "../../../lib/audit";
@@ -141,7 +142,7 @@ export const POST: APIRoute = async ({ request, url }) => {
       (body.flag || "").trim(),
       latRes.val,
       lngRes.val,
-      (body.customHtml || "").slice(0, 20000),
+      sanitizeCustomHtml((body.customHtml || "").slice(0, 20000), { chapterCode: code }),
       body.published === false ? 0 : 1,
       user.id,
     )
@@ -217,7 +218,9 @@ export const PATCH: APIRoute = async ({ request }) => {
       body.flag !== undefined ? body.flag.trim() : existing.flag,
       nextLat,
       nextLng,
-      body.customHtml !== undefined ? body.customHtml.slice(0, 20000) : existing.custom_html,
+      body.customHtml !== undefined
+        ? sanitizeCustomHtml(body.customHtml.slice(0, 20000), { chapterCode: code })
+        : sanitizeCustomHtml(existing.custom_html, { chapterCode: code }),
       isCoreAdmin(user) && body.published !== undefined ? (body.published ? 1 : 0) : existing.published,
       user.id,
       code,

@@ -60,10 +60,11 @@ describe("GeoHive Core Libraries", () => {
   let cmsLib;
   let linksLib;
   let qrLib;
+  let htmlSanitize;
 
   before(async () => {
     fs.mkdirSync(TMP_TEST_OUT, { recursive: true });
-    [rbac, tickets, emailLib, validation, firestore, firebaseJwt, icsLib, tlmLib, githubLib, b2Lib, membersLib, financeLib, eventsEmailLib, cmsLib, linksLib, qrLib] = await Promise.all([
+    [rbac, tickets, emailLib, validation, firestore, firebaseJwt, icsLib, tlmLib, githubLib, b2Lib, membersLib, financeLib, eventsEmailLib, cmsLib, linksLib, qrLib, htmlSanitize] = await Promise.all([
       loadTsModule("src/lib/rbac.ts"),
       loadTsModule("src/lib/tickets.ts"),
       loadTsModule("src/lib/email.ts"),
@@ -80,6 +81,7 @@ describe("GeoHive Core Libraries", () => {
       loadTsModule("src/lib/cms.ts"),
       loadTsModule("src/lib/links.ts"),
       loadTsModule("src/lib/qr.ts"),
+      loadTsModule("src/lib/html-sanitize.ts"),
     ]);
   });
 
@@ -844,6 +846,115 @@ describe("GeoHive Core Libraries", () => {
     assert.equal(
       validation.externalRegistrationError("external", "https://example.org/register", 1),
       null,
+    );
+  });
+
+  it("sanitizes chapter custom_html: keeps benign showcase markup, strips hostile payloads", () => {
+    const sanitize = htmlSanitize.sanitizeCustomHtml;
+
+    // The seeded Canada showcase (migration 0012) must round-trip unchanged.
+    const canadaHtml = `<div class="custom-header">
+  <div>
+    <p class="eyebrow">Chapter showcase</p>
+    <h2>Geological Sites of Canada</h2>
+    <p class="custom-copy">An interactive atlas built by the I-GYM Canadian Chapter featuring 73 fossil sites, rock and mineral localities, landforms, and museums across all 13 provinces and territories.</p>
+  </div>
+  <div class="custom-actions">
+    <a href="/ca/geological-sites-of-canada.html" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Open full-screen <span aria-hidden="true">&#8599;</span></a>
+    <a href="/ca/geological-sites-of-canada.csv" download="geological-sites-of-canada.csv" class="btn btn-ghost">Download CSV</a>
+    <a href="/ca/photo-credits.txt" target="_blank" rel="noopener noreferrer" class="btn btn-ghost">Photo credits <span aria-hidden="true">&#8599;</span></a>
+  </div>
+</div>
+<div class="card custom-shell">
+  <iframe src="/ca/geological-sites-of-canada.html" title="Geological Sites of Canada — I-GYM Canadian Chapter" class="custom-frame" loading="lazy"></iframe>
+</div>`;
+    assert.equal(sanitize(canadaHtml), canadaHtml);
+
+    const hostile = [
+      `<p>before</p><script>alert(1)</script><p>after</p>`,
+      `<img src="https://example.org/x.png" onerror="alert(1)" alt="x">`,
+      `<svg onload=alert(1)><circle r="5"></circle></svg><p>kept</p>`,
+      `<a href="&#106;avascript:alert(1)">x</a>`,
+      `<a href="java\tscript:alert(1)">x</a>`,
+      `<a href="&Tab;javascript:alert(1)">x</a>`,
+      `<a href="//evil.example/x">x</a>`,
+      `<a href="/\\evil.example/x">x</a>`,
+      `<a href="https://trusted.example@evil.example/x">x</a>`,
+      `<iframe src="https://evil.example/phish"></iframe><p>after</p>`,
+      `<iframe srcdoc="<script>alert(1)</script>"></iframe><p>after</p>`,
+      `<math><mtext><script>alert(1)</script></mtext></math><p>kept</p>`,
+      `<video src="https://example.org/v.mp4" onerror="alert(1)"></video><p>kept</p>`,
+      `<details ontoggle="alert(1)"><summary>s</summary>body</details>`,
+      `<object data="https://evil.example/x"></object><p>kept</p>`,
+      `<p style="color:red" onclick="alert(1)">t</p>`,
+    ];
+    for (const payload of hostile) {
+      const out = sanitize(payload);
+      assert.doesNotMatch(out, /alert\(|<script|onerror|onclick|ontoggle|javascript:|data:text\/html|evil\.example|<svg|<math|<video|<details[^>]*ontoggle/i, payload);
+      assert.doesNotMatch(out, /style=/i, payload);
+    }
+
+    // Benign survivors and structural repair.
+    assert.equal(sanitize(`<p>before</p><script>alert(1)</script><p>after</p>`), `<p>before</p><p>after</p>`);
+    assert.equal(
+      sanitize(`<a href="https://example.org/ok" onclick="alert(1)">ok</a>`),
+      `<a href="https://example.org/ok">ok</a>`,
+    );
+    assert.equal(
+      sanitize(`<a href="https://example.org/" target="_blank">x</a>`),
+      `<a href="https://example.org/" target="_blank" rel="noopener noreferrer">x</a>`,
+    );
+    assert.equal(sanitize(`<div class="a"><p>text`), `<div class="a"><p>text</p></div>`);
+    assert.equal(sanitize(`<div><span>text</div>tail`), `<div><span>text</span></div>tail`);
+    assert.equal(sanitize(`1 < 2 & 3 > 2`), `1 &lt; 2 &amp; 3 &gt; 2`);
+    assert.equal(sanitize(""), "");
+    assert.equal(
+      sanitize(`<iframe src="https://geohive.i-gymyouth.org/atlas.html" title="t"></iframe>`),
+      `<iframe src="https://geohive.i-gymyouth.org/atlas.html" title="t"></iframe>`,
+    );
+  });
+
+  it("honors case-by-case script/iframe allowlist entries for their chapter only", () => {
+    const sanitize = htmlSanitize.sanitizeCustomHtml;
+    const d3 = `<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>`;
+
+    // Seeded default entry: Canada's atlas D3, exact URL, ca only.
+    assert.equal(sanitize(d3, { chapterCode: "ca" }), d3);
+    assert.equal(sanitize(d3, { chapterCode: "in" }), "");
+    assert.equal(sanitize(d3), "");
+    assert.equal(sanitize(d3.replace("7.9.0", "7.8.0"), { chapterCode: "ca" }), "");
+    assert.equal(
+      sanitize(`<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js" onload="alert(1)"></script>`, {
+        chapterCode: "ca",
+      }),
+      d3,
+    );
+
+    // Caller-supplied entries (the shape a future reviewed chapter exception
+    // would take): exact inline body pin + iframe origin prefix, in only.
+    const allowlist = [
+      { chapter: "in", kind: "script-inline", value: `console.log("atlas")` },
+      { chapter: "in", kind: "iframe-src-prefix", value: "https://maps.example.org/embed/" },
+    ];
+    assert.equal(
+      sanitize(`<script>console.log("atlas")</script>`, { chapterCode: "in", allowlist }),
+      `<script>console.log("atlas")</script>`,
+    );
+    assert.equal(sanitize(`<script>console.log("changed")</script>`, { chapterCode: "in", allowlist }), "");
+    assert.equal(sanitize(`<script>console.log("atlas")</script>`, { chapterCode: "ca", allowlist }), "");
+    assert.match(
+      sanitize(`<iframe src="https://maps.example.org/embed/country.html" title="Map"></iframe>`, {
+        chapterCode: "in",
+        allowlist,
+      }),
+      /maps\.example\.org\/embed\/country\.html/,
+    );
+    assert.equal(
+      sanitize(`<iframe src="https://maps.example.org/embed/country.html" title="Map"></iframe>`, {
+        chapterCode: "ca",
+        allowlist,
+      }),
+      "",
     );
   });
 });

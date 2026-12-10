@@ -7,6 +7,7 @@ import {
   type OutreachStep,
 } from "../../../lib/cms";
 import type { ChapterMemberRecord, ChapterRecord, OutreachItemRecord, PastEventRecord } from "../../../lib/types";
+import { sanitizeCustomHtml } from "../../../lib/html-sanitize";
 
 export const prerender = false;
 
@@ -49,6 +50,9 @@ export const GET: APIRoute = async () => {
     const members = membersByChapter.get(c.code) ?? [];
     return {
       ...c,
+      // Defense in depth: rows written before write-time sanitization are
+      // cleaned again before they reach any public consumer.
+      custom_html: sanitizeCustomHtml(c.custom_html ?? "", { chapterCode: c.code }),
       members: members.length,
       memberList: members.map((m) => ({
         id: m.id,
