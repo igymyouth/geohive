@@ -46,6 +46,47 @@ export function getEffectiveBaseRole(user: SessionUser | null): BaseUserRole {
   return "member";
 }
 
+export function roleBaseRank(base: string | null | undefined): number {
+  if (base === "core_admin") return 3;
+  if (base === "chapter_coordinator") return 2;
+  if (base === "member") return 1;
+  return 0;
+}
+
+/**
+ * Whether `granted` would give the holder any capability the actor does not
+ * themselves hold. `expenses` never counts: the template flag alone grants
+ * nothing (the Expenses tab and finance APIs still require a per-portfolio
+ * grant), so it cannot be used to escalate.
+ */
+export function capabilitiesExceedActor(
+  actorCaps: FeatureMap,
+  granted: Partial<Record<FeatureKey, boolean>>,
+): boolean {
+  for (const key of ALL_FEATURES) {
+    if (key === "expenses") continue;
+    if (granted[key] === true && !actorCaps[key]) return true;
+  }
+  return false;
+}
+
+/**
+ * Anti-escalation ceiling for role/user management: a non-Core-Admin actor
+ * may only create, edit, assign, or modify targets at or below their own
+ * base role, and may only grant capabilities they themselves hold. Core
+ * Admins are exempt.
+ */
+export function grantExceedsActor(
+  actor: SessionUser | null,
+  actorCaps: FeatureMap,
+  targetBaseRole: string | null | undefined,
+  granted: Partial<Record<FeatureKey, boolean>>,
+): boolean {
+  if (isCoreAdmin(actor)) return false;
+  if (roleBaseRank(targetBaseRole) > roleBaseRank(getEffectiveBaseRole(actor))) return true;
+  return capabilitiesExceedActor(actorCaps, granted);
+}
+
 export function parseFeatureOverrides(raw: unknown): FeatureOverrides {
   let obj: unknown = raw;
   if (typeof raw === "string") {

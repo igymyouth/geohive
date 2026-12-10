@@ -1,7 +1,11 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../lib/cf-env";
 import { requireFeatureAccess } from "../../../lib/features-server";
-import { normalizeRoleSlug, parseFeatureOverrides } from "../../../lib/rbac";
+import {
+  grantExceedsActor,
+  normalizeRoleSlug,
+  parseFeatureOverrides,
+} from "../../../lib/rbac";
 import { isValidEmail, normalizeChapterCode } from "../../../lib/validation";
 import { writeAuditLog } from "../../../lib/audit";
 import type { DbUser, RbacRoleRecord, UserStatus } from "../../../lib/types";
@@ -66,6 +70,23 @@ export const POST: APIRoute = async ({ request }) => {
     );
   }
 
+  // Anti-escalation ceiling: non-Core-Admins cannot create users above their
+  // own base role or grant (via template or overrides) capabilities they do
+  // not themselves hold.
+  const mergedCaps = {
+    ...parseFeatureOverrides(roleRow.capabilities_json),
+    ...featureOverrides,
+  };
+  if (grantExceedsActor(user, gate.capabilities, roleRow.base_role, mergedCaps)) {
+    return Response.json(
+      {
+        error:
+          "Forbidden: role editors cannot assign roles above their own base role or capabilities.",
+      },
+      { status: 403 },
+    );
+  }
+
   const id = `usr_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
   try {
     await env.DB.prepare(
@@ -115,6 +136,18 @@ export const PATCH: APIRoute = async ({ request }) => {
     .first<DbUser>();
   if (!existing) return Response.json({ error: "User not found." }, { status: 404 });
 
+  // Non-Core-Admins cannot modify users whose current base role sits above
+  // their own (no demoting/suspending/overriding higher-ranked accounts).
+  const currentRoleRow = await env.DB.prepare("SELECT * FROM rbac_roles WHERE slug = ?1 LIMIT 1")
+    .bind(existing.role)
+    .first<RbacRoleRecord>();
+  if (grantExceedsActor(user, gate.capabilities, currentRoleRow?.base_role ?? null, {})) {
+    return Response.json(
+      { error: "Forbidden: role editors cannot modify users above their own base role." },
+      { status: 403 },
+    );
+  }
+
   let nextRole = existing.role;
   let nextRoleRow: RbacRoleRecord | null = null;
   if (body.role !== undefined) {
@@ -149,6 +182,25 @@ export const PATCH: APIRoute = async ({ request }) => {
       { error: "Coordinator-scoped roles require a 2-letter ISO chapter code (e.g. ca, in)." },
       { status: 400 },
     );
+  }
+
+  // When role or overrides are being changed, the resulting grant (template
+  // capabilities layered with the new/preserved overrides) must stay within
+  // the actor's own base role and capabilities for non-Core-Admins.
+  if (body.role !== undefined || body.featureOverrides !== undefined) {
+    const mergedCaps = {
+      ...(nextRoleRow ? parseFeatureOverrides(nextRoleRow.capabilities_json) : {}),
+      ...nextOverridesObj,
+    };
+    if (grantExceedsActor(user, gate.capabilities, nextRoleRow?.base_role ?? null, mergedCaps)) {
+      return Response.json(
+        {
+          error:
+            "Forbidden: role editors cannot assign roles above their own base role or capabilities.",
+        },
+        { status: 403 },
+      );
+    }
   }
 
   if (existing.id === user.id) {

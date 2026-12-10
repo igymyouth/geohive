@@ -112,6 +112,44 @@ describe("GeoHive Core Libraries", () => {
     assert.equal(rbac.canDispatchDeploy(core, "global"), true);
   });
 
+  it("caps role grants at the actor base role and capabilities (anti-escalation)", () => {
+    const coreAdmin = {
+      id: "1", email: "a@x.org", displayName: "A", role: "core_admin",
+      baseRole: "core_admin", chapterCode: null, status: "active",
+    };
+    const steward = {
+      id: "2", email: "s@x.org", displayName: "S", role: "role_steward",
+      baseRole: "chapter_coordinator", chapterCode: "in", status: "active",
+    };
+    const stewardCaps = {
+      events: true, cms: false, tlm: true, media: false, configs: false,
+      deploys: false, applications: false, expenses: false, roles: true,
+      profile: true, links: true,
+    };
+
+    assert.equal(rbac.roleBaseRank("core_admin"), 3);
+    assert.equal(rbac.roleBaseRank("chapter_coordinator"), 2);
+    assert.equal(rbac.roleBaseRank("member"), 1);
+    assert.equal(rbac.roleBaseRank("unknown"), 0);
+    assert.equal(rbac.roleBaseRank(null), 0);
+
+    // Core Admins are exempt from the ceiling.
+    assert.equal(rbac.grantExceedsActor(coreAdmin, stewardCaps, "core_admin", { configs: true }), false);
+    // Steward (coordinator base) cannot mint/assign core_admin-base roles.
+    assert.equal(rbac.grantExceedsActor(steward, stewardCaps, "core_admin", { roles: true }), true);
+    // At-or-below base with held capabilities is allowed.
+    assert.equal(
+      rbac.grantExceedsActor(steward, stewardCaps, "chapter_coordinator", { events: true, roles: true }),
+      false,
+    );
+    assert.equal(rbac.grantExceedsActor(steward, stewardCaps, "member", { profile: true }), false);
+    // Capabilities the actor does not hold cannot be granted at any base.
+    assert.equal(rbac.grantExceedsActor(steward, stewardCaps, "member", { configs: true }), true);
+    assert.equal(rbac.capabilitiesExceedActor(stewardCaps, { cms: true }), true);
+    // `expenses` template flag alone grants nothing (needs a portfolio grant).
+    assert.equal(rbac.grantExceedsActor(steward, stewardCaps, "member", { expenses: true }), false);
+  });
+
   it("signs, verifies, and rejects tampered or expired event ticket tokens", async () => {
     const secret = "test-secret-minimum-32-characters-long";
     const token = await tickets.createTicketToken(

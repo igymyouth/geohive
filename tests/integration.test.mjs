@@ -783,6 +783,83 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     });
     assert.equal(stewardConfigsDenied.status, 403);
 
+    // 3b. Role Steward cannot escalate above their own base role/capabilities
+    const stewardMintAdminRole = await worker.fetch("http://geohive.local/api/roles", {
+      method: "PUT",
+      headers: { "content-type": "application/json", cookie: coordCookie },
+      body: JSON.stringify({
+        slug: "steward_admin",
+        name: "Steward Admin",
+        baseRole: "core_admin",
+        capabilities: { roles: true },
+      }),
+    });
+    assert.equal(stewardMintAdminRole.status, 403);
+
+    const stewardMintPowerRole = await worker.fetch("http://geohive.local/api/roles", {
+      method: "PUT",
+      headers: { "content-type": "application/json", cookie: coordCookie },
+      body: JSON.stringify({
+        slug: "steward_power",
+        name: "Steward Power",
+        baseRole: "member",
+        capabilities: { configs: true, roles: true },
+      }),
+    });
+    assert.equal(stewardMintPowerRole.status, 403);
+
+    const stewardEditAdminTemplate = await worker.fetch("http://geohive.local/api/roles", {
+      method: "PUT",
+      headers: { "content-type": "application/json", cookie: coordCookie },
+      body: JSON.stringify({
+        slug: "core_admin",
+        name: "Core Admins",
+        baseRole: "core_admin",
+        capabilities: { roles: true },
+      }),
+    });
+    assert.equal(stewardEditAdminTemplate.status, 403);
+
+    const stewardSelfAssignAdmin = await worker.fetch("http://geohive.local/api/users", {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: coordCookie },
+      body: JSON.stringify({ id: "usr_coord_in", role: "core_admin", chapterCode: "in" }),
+    });
+    assert.equal(stewardSelfAssignAdmin.status, 403);
+
+    const stewardSuspendAdmin = await worker.fetch("http://geohive.local/api/users", {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: coordCookie },
+      body: JSON.stringify({ id: "usr_admin", status: "suspended" }),
+    });
+    assert.equal(stewardSuspendAdmin.status, 403);
+
+    // Even an admin-authored configs-bearing member role is beyond the steward.
+    const powerMember = await worker.fetch("http://geohive.local/api/roles", {
+      method: "PUT",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({
+        slug: "power_member",
+        name: "Power Member",
+        baseRole: "member",
+        capabilities: { configs: true, profile: true },
+      }),
+    });
+    assert.equal(powerMember.status, 201);
+
+    const stewardTakePower = await worker.fetch("http://geohive.local/api/users", {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: coordCookie },
+      body: JSON.stringify({ id: "usr_coord_in", role: "power_member", chapterCode: "in" }),
+    });
+    assert.equal(stewardTakePower.status, 403);
+
+    const cleanupPower = await worker.fetch("http://geohive.local/api/roles?slug=power_member", {
+      method: "DELETE",
+      headers: { cookie: adminCookie },
+    });
+    assert.equal(cleanupPower.status, 200);
+
     // 4. Refuse deleting a role still in use (409), allow deleting unused custom role (200)
     const delInUse = await worker.fetch("http://geohive.local/api/roles?slug=role_steward", {
       method: "DELETE",

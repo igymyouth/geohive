@@ -4,7 +4,10 @@ import { requireFeatureAccess } from "../../../lib/features-server";
 import {
   buildFullRoleCapabilities,
   getEffectiveBaseRole,
+  grantExceedsActor,
+  isCoreAdmin,
   normalizeRoleSlug,
+  roleBaseRank,
 } from "../../../lib/rbac";
 import { writeAuditLog } from "../../../lib/audit";
 import type { BaseUserRole, RbacRoleRecord } from "../../../lib/types";
@@ -76,9 +79,24 @@ export const PUT: APIRoute = async ({ request }) => {
     );
   }
 
-  // Prevent non-core_admin role editors from creating/escalating a role above their own base scope if needed?
-  // Wait: the requirement explicitly specifies all role rows & capabilities in the table are editable by anyone granted 'roles' access.
-  // Keep explicit guard only on accidental self-lockout above!
+  // Anti-escalation ceiling: non-Core-Admin editors (e.g. a delegated role
+  // steward) cannot create or modify roles above their own base role, touch
+  // templates that already sit above them, or grant capabilities they do not
+  // themselves hold — otherwise `roles` access alone would mint a core_admin.
+  if (
+    !isCoreAdmin(user) &&
+    (grantExceedsActor(user, gate.capabilities, baseRole, fullCaps) ||
+      (existing &&
+        roleBaseRank(existing.base_role) > roleBaseRank(getEffectiveBaseRole(user))))
+  ) {
+    return Response.json(
+      {
+        error:
+          "Forbidden: role editors cannot create or modify roles above their own base role or capabilities.",
+      },
+      { status: 403 },
+    );
+  }
   const description = (body.description ?? existing?.description ?? "").trim().slice(0, 300);
 
   await env.DB.prepare(
@@ -136,6 +154,12 @@ export const DELETE: APIRoute = async ({ request, url }) => {
     .first<RbacRoleRecord>();
   if (!existing) {
     return Response.json({ error: "Role not found." }, { status: 404 });
+  }
+  if (grantExceedsActor(user, gate.capabilities, existing.base_role, {})) {
+    return Response.json(
+      { error: "Forbidden: role editors cannot delete roles above their own base role." },
+      { status: 403 },
+    );
   }
   if (existing.is_system === 1) {
     return Response.json(
