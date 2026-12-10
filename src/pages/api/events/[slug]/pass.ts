@@ -34,16 +34,19 @@ export const POST: APIRoute = async ({ params, request }) => {
   }
 
   if (body.action === "cancel" && reg.status !== "cancelled") {
-    const wasConfirmed = reg.status === "confirmed";
-    await env.DB.prepare(
+    const wasSeated = reg.status === "confirmed" || reg.status === "checked_in";
+    const cancelRes = await env.DB.prepare(
       `UPDATE registrations
        SET status = 'cancelled', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-       WHERE id = ?1`,
+       WHERE id = ?1 AND status = ?2`,
     )
-      .bind(reg.id)
+      .bind(reg.id, reg.status)
       .run();
+    if ((cancelRes.meta?.changes ?? 0) === 0) {
+      return Response.json({ ok: true, status: reg.status });
+    }
 
-    if (wasConfirmed) {
+    if (wasSeated) {
       await env.DB.prepare(
         `UPDATE events
          SET registered_count = MAX(0, registered_count - 1),

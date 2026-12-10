@@ -56,6 +56,10 @@ export const POST: APIRoute = async ({ request }) => {
   let quizScore: number | null = null;
   let quizDetail: { score: number; correctCount: number; totalQuestions: number } | null = null;
 
+  if (item.item_type === "quiz" && !Array.isArray(body.answers)) {
+    return Response.json({ error: "answers are required to complete a quiz item." }, { status: 400 });
+  }
+
   if (item.item_type === "quiz" && Array.isArray(body.answers)) {
     quizDetail = gradeTlmQuiz(item.quiz_json, body.answers);
     quizScore = quizDetail.score;

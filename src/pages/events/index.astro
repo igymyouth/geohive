@@ -23,7 +23,8 @@ try {
   const res = await stmt.all<EventRecord>();
   events = res.results ?? [];
 } catch (err) {
-  dbError = err instanceof Error ? err.message : "Database unavailable";
+  console.error(err);
+  dbError = "Database unavailable";
 }
 
 if (!user) {

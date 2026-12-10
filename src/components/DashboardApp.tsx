@@ -276,7 +276,6 @@ export default function DashboardApp({ initialUser }: Props) {
         sentCount?: number;
         failedCount?: number;
         total?: number;
-        lastError?: string;
       };
       if (!res.ok) {
         setBanner({ kind: "err", text: data.error || "Broadcast failed." });
@@ -284,7 +283,7 @@ export default function DashboardApp({ initialUser }: Props) {
       }
       setBanner({
         kind: (data.sentCount ?? 0) > 0 ? "ok" : "err",
-        text: `Broadcast processed: ${data.sentCount ?? 0}/${data.total ?? 0} sent, ${data.failedCount ?? 0} failed.${data.lastError ? ` (${data.lastError})` : ""}`,
+        text: `Broadcast processed: ${data.sentCount ?? 0}/${data.total ?? 0} sent, ${data.failedCount ?? 0} failed.`,
       });
       if ((data.sentCount ?? 0) > 0) {
         setBcSubject("");

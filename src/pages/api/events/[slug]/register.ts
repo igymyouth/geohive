@@ -26,11 +26,11 @@ export const POST: APIRoute = async ({ params, request, url }) => {
     turnstileToken?: string;
   };
 
-  const fullName = (body.fullName || "").trim();
-  const email = (body.email || "").trim().toLowerCase();
-  const countryOrCity = (body.countryOrCity || "").trim().slice(0, 120);
-  const affiliation = (body.affiliation || "").trim().slice(0, 160);
-  const notes = (body.notes || "").trim().slice(0, 600);
+  const fullName = String(body.fullName ?? "").trim();
+  const email = String(body.email ?? "").trim().toLowerCase();
+  const countryOrCity = String(body.countryOrCity ?? "").trim().slice(0, 120);
+  const affiliation = String(body.affiliation ?? "").trim().slice(0, 160);
+  const notes = String(body.notes ?? "").trim().slice(0, 600);
 
   if (fullName.length < 2 || fullName.length > 120) {
     return Response.json({ error: "Please enter your full name (2–120 characters)." }, { status: 400 });
@@ -46,7 +46,7 @@ export const POST: APIRoute = async ({ params, request, url }) => {
   }
 
   const ip = request.headers.get("cf-connecting-ip");
-  const turnstile = await verifyTurnstileToken(env, body.turnstileToken, ip);
+  const turnstile = await verifyTurnstileToken(env, body.turnstileToken, ip, url.hostname);
   if (!turnstile.ok) {
     return Response.json({ error: turnstile.error || "Bot check failed" }, { status: 403 });
   }
@@ -81,6 +81,7 @@ export const POST: APIRoute = async ({ params, request, url }) => {
 
   // Reserve capacity atomically when mode is open
   let regStatus: RegistrationRecord["status"] = "confirmed";
+  let seatReserved = false;
   if (event.registration_mode === "approval") {
     regStatus = "pending";
   } else {
@@ -95,12 +96,28 @@ export const POST: APIRoute = async ({ params, request, url }) => {
 
     if ((capUpdate.meta?.changes ?? 0) === 0) {
       regStatus = "waitlisted";
+    } else {
+      seatReserved = true;
     }
   }
 
+  const releaseSeat = async () => {
+    if (!seatReserved) return;
+    seatReserved = false;
+    await env.DB.prepare(
+      `UPDATE events
+       SET registered_count = MAX(0, registered_count - 1),
+           updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+       WHERE id = ?1`,
+    )
+      .bind(event.id)
+      .run();
+  };
+
   const regId = existing?.id || `reg_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
-  const ticketCode =
-    existing?.ticket_code || `GH-${crypto.randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase()}`;
+  const generateTicketCode = () =>
+    `GH-${crypto.randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase()}`;
+  let ticketCode = existing?.ticket_code || generateTicketCode();
 
   if (existing) {
     await env.DB.prepare(
@@ -113,13 +130,42 @@ export const POST: APIRoute = async ({ params, request, url }) => {
       .bind(fullName, countryOrCity, affiliation, notes, regStatus, regId)
       .run();
   } else {
-    await env.DB.prepare(
-      `INSERT INTO registrations (
-         id, event_id, full_name, email, country_or_city, affiliation, notes, status, ticket_code
-       ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`,
-    )
-      .bind(regId, event.id, fullName, email, countryOrCity, affiliation, notes, regStatus, ticketCode)
-      .run();
+    const insertRegistration = async (code: string) =>
+      env.DB.prepare(
+        `INSERT INTO registrations (
+           id, event_id, full_name, email, country_or_city, affiliation, notes, status, ticket_code
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`,
+      )
+        .bind(regId, event.id, fullName, email, countryOrCity, affiliation, notes, regStatus, code)
+        .run();
+    try {
+      await insertRegistration(ticketCode);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (!msg.toLowerCase().includes("unique")) throw err;
+      if (msg.toLowerCase().includes("ticket_code")) {
+        // 32-bit ticket-code collision: regenerate once.
+        ticketCode = generateTicketCode();
+        try {
+          await insertRegistration(ticketCode);
+        } catch (retryErr) {
+          const retryMsg = retryErr instanceof Error ? retryErr.message : String(retryErr);
+          if (!retryMsg.toLowerCase().includes("unique")) throw retryErr;
+          await releaseSeat();
+          return Response.json(
+            { error: "This email is already registered for this event." },
+            { status: 409 },
+          );
+        }
+      } else {
+        // Concurrent duplicate email won the insert race: give the seat back.
+        await releaseSeat();
+        return Response.json(
+          { error: "This email is already registered for this event." },
+          { status: 409 },
+        );
+      }
+    }
   }
 
   // Generate signed event pass URL if signing secret is present
@@ -199,7 +245,7 @@ export const POST: APIRoute = async ({ params, request, url }) => {
     action: "registration.created",
     targetType: "registration",
     targetId: regId,
-    metadata: { eventSlug: event.slug, status: regStatus, emailSent: emailRes.ok },
+    metadata: { eventSlug: event.slug, status: regStatus, emailSent: emailRes.ok, consentAccepted: true },
   });
 
   // Never return the signed pass URL or ticket code in the HTTP response:

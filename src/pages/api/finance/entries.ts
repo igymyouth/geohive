@@ -7,6 +7,7 @@ import {
   normalizeCurrencyCode,
 } from "../../../lib/finance";
 import { requirePortfolioPermission } from "../../../lib/finance-server";
+import { deleteB2Object, parseB2Config } from "../../../lib/b2";
 import { writeAuditLog } from "../../../lib/audit";
 import type {
   FinanceCadence,
@@ -70,7 +71,7 @@ export const POST: APIRoute = async ({ request }) => {
   }
 
   const amountMinor = Math.floor(Number(body.amountMinor || 0));
-  if (!Number.isFinite(amountMinor) || amountMinor <= 0) {
+  if (!Number.isFinite(amountMinor) || amountMinor <= 0 || amountMinor > 100_000_000_000) {
     return Response.json({ error: "amountMinor must be a positive integer." }, { status: 400 });
   }
 
@@ -81,6 +82,12 @@ export const POST: APIRoute = async ({ request }) => {
       : "none";
   const isRecurring = Boolean(body.isRecurring || entryKind === "recurring_bill") && cadence !== "none";
   const currency = body.currency ? normalizeCurrencyCode(body.currency) : access.portfolio.currency;
+  if (currency !== access.portfolio.currency) {
+    return Response.json({ error: "Entry currency must match the portfolio currency." }, { status: 400 });
+  }
+  if (body.nextDueAt && Number.isNaN(Date.parse(body.nextDueAt))) {
+    return Response.json({ error: "nextDueAt must be a valid date." }, { status: 400 });
+  }
   const eventId = body.eventId?.trim() || null;
 
   if (eventId) {
@@ -208,14 +215,14 @@ export const PATCH: APIRoute = async ({ request }) => {
       ? existing.approved_by || user.id
       : existing.approved_by;
 
-  await env.DB.prepare(
+  const updateRes = await env.DB.prepare(
     `UPDATE finance_entries
      SET status = ?1,
          notes = ?2,
          approved_by = ?3,
          paid_at = ?4,
          updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-     WHERE id = ?5`,
+     WHERE id = ?5 AND status = ?6`,
   )
     .bind(
       nextStatus,
@@ -223,8 +230,15 @@ export const PATCH: APIRoute = async ({ request }) => {
       approvedBy,
       paidAt,
       existing.id,
+      existing.status,
     )
     .run();
+  if ((updateRes.meta?.changes ?? 0) === 0) {
+    return Response.json(
+      { error: "Finance entry was modified concurrently; reload and retry." },
+      { status: 409 },
+    );
+  }
 
   let spawnedNextId: string | null = null;
   if (
@@ -301,8 +315,14 @@ export const DELETE: APIRoute = async ({ request, url }) => {
       { status: 403 },
     );
   }
+  if (existing.status === "paid") {
+    return Response.json({ error: "Paid finance entries cannot be deleted." }, { status: 409 });
+  }
 
   await env.DB.prepare("DELETE FROM finance_entries WHERE id = ?1").bind(entryId).run();
+  if (existing.receipt_object_key && parseB2Config(env)) {
+    await deleteB2Object(env, existing.receipt_object_key).catch(() => null);
+  }
   await writeAuditLog(env, {
     actorId: user.id,
     actorEmail: user.email,

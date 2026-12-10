@@ -65,10 +65,17 @@ export const POST: APIRoute = async ({ request }) => {
     published?: boolean;
   };
 
-  const title = (body.title || "").trim();
-  const slug = normalizeSlug(body.slug || title);
+  const title = String(body.title ?? "").trim();
+  const slug = normalizeSlug(String(body.slug ?? "") || title);
   const chapterCode = normalizeChapterCode(body.chapterCode);
-  const startsAt = (body.startsAt || "").trim();
+  const startsAt = String(body.startsAt ?? "").trim();
+  if (body.timezone !== undefined && String(body.timezone).trim() !== "") {
+    try {
+      new Intl.DateTimeFormat("en-US", { timeZone: String(body.timezone).trim() });
+    } catch {
+      return Response.json({ error: "Invalid timezone." }, { status: 400 });
+    }
+  }
 
   if (title.length < 3 || title.length > 140) {
     return Response.json({ error: "Title must be 3–140 characters." }, { status: 400 });

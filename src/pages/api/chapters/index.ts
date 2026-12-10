@@ -48,7 +48,10 @@ export const GET: APIRoute = async ({ request, url }) => {
       : Promise.resolve({ results: [] as ChapterMemberRecord[] }),
   ]);
 
-  const chapters = (res.results ?? []).map((chapter) => ({
+  const visibleChapters = isCoreAdmin(gate.user)
+    ? (res.results ?? [])
+    : (res.results ?? []).filter((c) => c.published === 1 || c.code === gate.user.chapterCode);
+  const chapters = visibleChapters.map((chapter) => ({
     ...chapter,
     custom_html: sanitizeCustomHtml(chapter.custom_html ?? "", { chapterCode: chapter.code }),
   }));
@@ -209,6 +212,13 @@ export const PATCH: APIRoute = async ({ request }) => {
     .bind(code)
     .first<ChapterRecord>();
   if (!existing) return Response.json({ error: "Chapter not found." }, { status: 404 });
+
+  if (body.name !== undefined) {
+    const patchName = String(body.name).trim();
+    if (patchName.length < 2 || patchName.length > 100) {
+      return Response.json({ error: "Chapter name must be 2–100 characters." }, { status: 400 });
+    }
+  }
 
   let nextLat = existing.lat;
   if (body.lat !== undefined) {

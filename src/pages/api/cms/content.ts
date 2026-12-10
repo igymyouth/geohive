@@ -72,13 +72,24 @@ export const GET: APIRoute = async ({ request }) => {
   const gate = await requireFeatureAccess(env, request, "cms");
   if (!gate.ok) return gate.response;
 
+  const admin = isCoreAdmin(gate.user);
   const [outreachRes, pastRes] = await Promise.all([
-    env.DB.prepare(
-      "SELECT * FROM outreach_items ORDER BY sort_order ASC, created_at DESC LIMIT 200",
-    ).all<OutreachItemRecord>(),
-    env.DB.prepare(
-      "SELECT * FROM past_events ORDER BY sort_order ASC, year_label DESC, created_at DESC LIMIT 100",
-    ).all<PastEventRecord>(),
+    admin
+      ? env.DB.prepare(
+          "SELECT * FROM outreach_items ORDER BY sort_order ASC, created_at DESC LIMIT 200",
+        ).all<OutreachItemRecord>()
+      : env.DB.prepare(
+          "SELECT * FROM outreach_items WHERE chapter_code = ?1 OR chapter_code IS NULL ORDER BY sort_order ASC, created_at DESC LIMIT 200",
+        )
+          .bind(gate.user.chapterCode ?? "")
+          .all<OutreachItemRecord>(),
+    admin
+      ? env.DB.prepare(
+          "SELECT * FROM past_events ORDER BY sort_order ASC, year_label DESC, created_at DESC LIMIT 100",
+        ).all<PastEventRecord>()
+      : env.DB.prepare(
+          "SELECT * FROM past_events WHERE published = 1 ORDER BY sort_order ASC, year_label DESC, created_at DESC LIMIT 100",
+        ).all<PastEventRecord>(),
   ]);
 
   return Response.json(

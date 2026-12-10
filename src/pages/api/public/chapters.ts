@@ -8,6 +8,8 @@ import {
 } from "../../../lib/cms";
 import type { ChapterMemberRecord, ChapterRecord, OutreachItemRecord, PastEventRecord } from "../../../lib/types";
 import { sanitizeCustomHtml } from "../../../lib/html-sanitize";
+import { sanitizePublicUrl } from "../../../lib/members";
+import { sanitizeLinkTargetUrl } from "../../../lib/links";
 
 export const prerender = false;
 
@@ -18,7 +20,7 @@ export const GET: APIRoute = async () => {
       "SELECT code, name, flag, lat, lng, custom_html, updated_at FROM chapters WHERE published = 1 ORDER BY name ASC",
     ).all<ChapterRecord>(),
     env.DB.prepare(
-      "SELECT id, slug, chapter_code, full_name, role_title, institution, photo_url, bio, is_lead FROM chapter_members WHERE published = 1 ORDER BY is_lead DESC, sort_order ASC, full_name ASC",
+      "SELECT id, slug, chapter_code, full_name, role_title, institution, photo_url, bio, is_lead FROM chapter_members WHERE published = 1 ORDER BY is_lead DESC, sort_order ASC, full_name ASC LIMIT 2000",
     ).all<ChapterMemberRecord>(),
     env.DB.prepare(
       `SELECT id, slug, chapter_code, title, summary, date_label, event_url,
@@ -27,7 +29,7 @@ export const GET: APIRoute = async () => {
               sort_order, updated_at
        FROM outreach_items
        WHERE published = 1
-       ORDER BY sort_order ASC, created_at DESC`,
+       ORDER BY sort_order ASC, created_at DESC LIMIT 500`,
     ).all<OutreachItemRecord>(),
     env.DB.prepare(
       `SELECT id, slug, title, subtitle, year_label, dates_label, venue, location,
@@ -35,7 +37,7 @@ export const GET: APIRoute = async () => {
               sort_order, updated_at
        FROM past_events
        WHERE published = 1
-       ORDER BY sort_order ASC, year_label DESC, created_at DESC`,
+       ORDER BY sort_order ASC, year_label DESC, created_at DESC LIMIT 500`,
     ).all<PastEventRecord>(),
   ]);
 
@@ -60,7 +62,7 @@ export const GET: APIRoute = async () => {
         name: m.full_name,
         role: m.role_title,
         institution: m.institution,
-        photoUrl: m.photo_url,
+        photoUrl: sanitizePublicUrl(m.photo_url, true),
         bio: m.bio,
         isLead: m.is_lead === 1,
       })),
@@ -74,7 +76,7 @@ export const GET: APIRoute = async () => {
     title: o.title,
     summary: o.summary,
     date_label: o.date_label,
-    event_url: o.event_url,
+    event_url: sanitizeLinkTargetUrl(o.event_url) || "",
     kicker: o.kicker,
     byline_text: o.byline_text,
     byline_name: o.byline_name,

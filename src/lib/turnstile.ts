@@ -1,11 +1,23 @@
 import type { GeoHiveEnv } from "./types";
 
+const TURNSTILE_TEST_KEY_PREFIX = "1x000000000000000000";
+
 export async function verifyTurnstileToken(
   env: Partial<GeoHiveEnv>,
   token: string | null | undefined,
   remoteIp?: string | null,
+  productionHost?: string | null,
 ): Promise<{ ok: boolean; error?: string }> {
   const secret = env.TURNSTILE_SECRET_KEY?.trim();
+  // Cloudflare always-pass test keys must never reach production: copied
+  // verbatim from .dev.vars.example they would silently disable bot checks.
+  if (
+    productionHost === "geohive.i-gymyouth.org" &&
+    (secret?.startsWith(TURNSTILE_TEST_KEY_PREFIX) ||
+      env.PUBLIC_TURNSTILE_SITE_KEY?.trim().startsWith(TURNSTILE_TEST_KEY_PREFIX))
+  ) {
+    return { ok: false, error: "Human verification is not configured correctly." };
+  }
   if (!secret) {
     // Fail closed: without a configured secret key we cannot verify any
     // token, whether or not a site key is present.

@@ -23,7 +23,8 @@ try {
     .all<EventRecord>();
   upcomingEvents = res.results ?? [];
 } catch (err) {
-  dbError = err instanceof Error ? err.message : "Database unavailable";
+  console.error(err);
+  dbError = "Database unavailable";
 }
 ---
 

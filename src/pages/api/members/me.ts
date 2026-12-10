@@ -119,7 +119,7 @@ export const PUT: APIRoute = async ({ request }) => {
     action: "member_profile.updated",
     targetType: "chapter_member",
     targetId: existing.id,
-    metadata: { slug: nextSlug },
+    metadata: { slug: nextSlug, consentAccepted: true },
   });
 
   const updated = await env.DB.prepare("SELECT * FROM chapter_members WHERE id = ?1")

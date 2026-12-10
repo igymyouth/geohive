@@ -27,18 +27,22 @@ export const POST: APIRoute = async ({ request, url }) => {
     "SELECT firestore_doc_id, notified_at FROM application_triage",
   ).all<{ firestore_doc_id: string; notified_at: string | null }>();
 
-  const seenMap = new Map<string, string | null>();
+  const seenIds = new Set<string>();
   for (const row of seenRes.results ?? []) {
-    seenMap.set(row.firestore_doc_id, row.notified_at);
+    seenIds.add(row.firestore_doc_id);
   }
 
-  const unseen = docs.filter((d) => !seenMap.get(d.id));
+  // Any existing triage row (manually triaged or previously notified) means
+  // admins already know about this application — never re-email it.
+  const unseen = docs.filter((d) => !seenIds.has(d.id));
   if (unseen.length === 0) {
     return Response.json({ ok: true, newCount: 0, emailed: false });
   }
 
   const adminsRes = await env.DB.prepare(
-    "SELECT email, display_name FROM users WHERE role = 'core_admin' AND status = 'active'",
+    `SELECT u.email, u.display_name FROM users u
+     JOIN rbac_roles r ON r.slug = u.role
+     WHERE r.base_role = 'core_admin' AND u.status = 'active'`,
   ).all<{ email: string; display_name: string }>();
   const recipients = (adminsRes.results ?? []).map((a) => a.email);
   if (recipients.length === 0 && env.EMAIL_REPLY_TO) {
@@ -82,7 +86,8 @@ export const POST: APIRoute = async ({ request, url }) => {
 
   // Only mark applications seen when the digest was actually delivered;
   // otherwise they stay unseen and the next cron run retries the digest.
-  for (const d of emailed ? unseen : []) {
+  // Only the detailed first 20 (the ones actually listed) get marked.
+  for (const d of emailed ? unseen.slice(0, 20) : []) {
     await env.DB.prepare(
       `INSERT INTO application_triage (
          firestore_doc_id, applicant_name, applicant_email, location, interest, status, notified_at

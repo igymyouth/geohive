@@ -151,7 +151,7 @@ export const POST: APIRoute = async ({ params, request }) => {
       (body.researchInterests || "").trim().slice(0, 300),
       linksCheck.json,
       body.isLead ? 1 : 0,
-      body.published === false ? 0 : 1,
+      body.published === true ? 1 : 0,
       typeof body.sortOrder === "number" ? Math.floor(body.sortOrder) : 0,
       user.id,
     )

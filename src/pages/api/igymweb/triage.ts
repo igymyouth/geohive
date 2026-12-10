@@ -44,12 +44,22 @@ export const PATCH: APIRoute = async ({ request }) => {
   const docId = (body.firestoreDocId || "").trim();
   if (!docId) return Response.json({ error: "firestoreDocId is required." }, { status: 400 });
 
+  const existingTriage = await env.DB.prepare(
+    "SELECT status FROM application_triage WHERE firestore_doc_id = ?1",
+  )
+    .bind(docId)
+    .first<{ status: ApplicationTriageRecord["status"] }>();
   const status = VALID_STATUSES.has(body.status as ApplicationTriageRecord["status"])
     ? body.status!
-    : body.approveAndAddMember
-      ? "approved"
-      : "reviewed";
+    : (existingTriage?.status ?? (body.approveAndAddMember ? "approved" : "reviewed"));
   const chapterCode = normalizeChapterCode(body.assignedChapterCode);
+
+  if (body.approveAndAddMember && (!chapterCode || !String(body.applicantName ?? "").trim())) {
+    return Response.json(
+      { error: "Approve-and-add requires an assigned chapter and applicant name." },
+      { status: 400 },
+    );
+  }
 
   // Approve-and-add requires an existing chapter (chapter creation is a
   // Core-Admin Member Sheet action, not a triage side effect) and a valid
@@ -105,14 +115,15 @@ export const PATCH: APIRoute = async ({ request }) => {
     const applicantEmail = (body.applicantEmail || "").trim().slice(0, 254);
     // Idempotent approve-and-add: retries/double-clicks reuse the member row
     // instead of inserting duplicates.
-    const existingMember = await env.DB.prepare(
-      `SELECT id FROM chapter_members
-       WHERE chapter_code = ?1 AND lower(contact) = lower(?2) AND lower(full_name) = lower(?3)
-       LIMIT 1`,
-    )
-      .bind(chapterCode, applicantEmail, applicantName)
-      .first<{ id: string }>()
-      .catch(() => null);
+    const existingMember = applicantEmail
+      ? await env.DB.prepare(
+          `SELECT id FROM chapter_members
+           WHERE chapter_code = ?1 AND lower(contact) = lower(?2) AND lower(full_name) = lower(?3)
+           LIMIT 1`,
+        )
+          .bind(chapterCode, applicantEmail, applicantName)
+          .first<{ id: string }>()
+      : null;
 
     if (existingMember) {
       addedMemberId = existingMember.id;

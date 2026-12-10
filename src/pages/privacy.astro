@@ -23,7 +23,7 @@ const user = await getSessionUser(Astro.request, env);
         <code>geohive.i-gymyouth.org</code>.
       </p>
       <p class="mono" style="font-size: 0.85rem; margin: 0.75rem 0 0;">
-        Last updated: December 9, 2026 · Companion site policies:{" "}
+        Last updated: December 11, 2026 · Companion site policies:{" "}
         <a href="https://i-gymyouth.org/privacy" target="_blank" rel="noopener noreferrer">i-gymyouth.org/privacy</a> ·{" "}
         <a href="https://links.i-gymyouth.org/privacy" target="_blank" rel="noopener noreferrer">links.i-gymyouth.org/privacy</a> ·{" "}
         <a href="/terms">Terms of Use</a>
@@ -104,7 +104,9 @@ const user = await getSessionUser(Astro.request, env);
             <strong>GeoLinks, Shortlinks &amp; QR Codes (<code>links.i-gymyouth.org</code>):</strong> Published Linktree
             profiles, curated Link Blog dispatches, and shortlink destinations are stored in GeoHive D1 and exposed via
             read-only public feeds. Shortlink redirects record aggregate daily click counts per slug without storing
-            visitor IP addresses, tracking cookies, or personal identifiers.
+            visitor IP addresses, tracking cookies, or personal identifiers. (IP addresses are processed only
+            transiently, in memory, to rate-limit the click endpoint against abuse, and are sent to Cloudflare
+            Turnstile when verifying event registrations.)
           </li>
         </ul>
 

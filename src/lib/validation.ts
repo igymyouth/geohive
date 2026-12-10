@@ -200,8 +200,16 @@ export function validateKnownConfigPayload(
         return { ok: false, error: `${boolKey} must be a boolean.` };
       }
     }
+    for (const flagKey of Object.keys(obj)) {
+      if (!["eventsApiShimEnabled", "applicationsInboxEnabled", "publicBannerText"].includes(flagKey)) {
+        return { ok: false, error: `Unknown feature flag "${flagKey}".` };
+      }
+    }
     if (obj.publicBannerText !== undefined && typeof obj.publicBannerText !== "string") {
       return { ok: false, error: "publicBannerText must be a string." };
+    }
+    if (typeof obj.publicBannerText === "string" && obj.publicBannerText.length > 500) {
+      return { ok: false, error: "publicBannerText must be 500 characters or fewer." };
     }
   } else if (key === "igymweb.redirects") {
     for (const [from, to] of Object.entries(obj)) {

@@ -20,7 +20,7 @@ export default function MemberProfilePanel({ user, onBanner }: Props) {
   const [orcid, setOrcid] = useState("");
   const [linkedin, setLinkedin] = useState("");
   const [github, setGithub] = useState("");
-  const [publishConsent, setPublishConsent] = useState(true);
+  const [publishConsent, setPublishConsent] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const loadProfile = useCallback(async () => {

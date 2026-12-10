@@ -33,8 +33,16 @@ export const POST: APIRoute = async ({ params, request, url }) => {
     audience?: "confirmed" | "all_active" | "waitlisted";
   };
 
-  const subject = (body.subject || "").trim();
-  const messageMd = (body.messageMd || "").trim();
+  const subject = String(body.subject ?? "").trim();
+  const messageMd = String(body.messageMd ?? "").trim();
+  if (
+    body.audience !== undefined &&
+    body.audience !== "confirmed" &&
+    body.audience !== "all_active" &&
+    body.audience !== "waitlisted"
+  ) {
+    return Response.json({ error: "Invalid audience." }, { status: 400 });
+  }
   if (subject.length < 3 || subject.length > 160) {
     return Response.json({ error: "Subject must be 3–160 characters." }, { status: 400 });
   }

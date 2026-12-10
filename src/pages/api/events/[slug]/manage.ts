@@ -110,6 +110,20 @@ export const PATCH: APIRoute = async ({ params, request }) => {
       }
       nextCapacity = Math.floor(parsedCapacity);
     }
+    if (nextCapacity !== null && nextCapacity < event.registered_count) {
+      return Response.json(
+        { error: "Capacity cannot be below the current registered count." },
+        { status: 400 },
+      );
+    }
+  }
+
+  if (body.timezone !== undefined && String(body.timezone).trim() !== "") {
+    try {
+      new Intl.DateTimeFormat("en-US", { timeZone: String(body.timezone).trim() });
+    } catch {
+      return Response.json({ error: "Invalid timezone." }, { status: 400 });
+    }
   }
 
   const validTypes = new Set(["flagship", "workshop", "outreach", "webinar", "fieldtrip"]);

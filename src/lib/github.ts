@@ -57,6 +57,10 @@ async function dispatchToGitHub(
   if (job.target_branch !== (env.GITHUB_DEFAULT_BRANCH || "master")) {
     return { ok: false, error: `Refusing to dispatch non-default branch "${job.target_branch}".` };
   }
+  const expectedRepo = `${env.GITHUB_OWNER || "igymyouth"}/${env.GITHUB_REPO || "igymweb"}`;
+  if (job.target_repo !== expectedRepo) {
+    return { ok: false, error: `Refusing to dispatch unexpected target repo "${job.target_repo}".` };
+  }
   const token = env.GITHUB_TOKEN?.trim();
   if (!token) {
     return { ok: false, error: "GITHUB_TOKEN is not configured" };
@@ -145,16 +149,31 @@ export async function triggerAttestedDeploy(
     )
     .run();
 
-  const pubState = await env.DB.prepare("SELECT * FROM publish_state WHERE target_repo = ?1")
+  // Atomic lock claim: ensure the row exists, then claim it only if idle or
+  // expired in a single conditional UPDATE (check-then-insert raced into
+  // double dispatch under concurrency).
+  const lockUntil = new Date(Date.now() + LOCK_DURATION_MS).toISOString();
+  const nowIso = new Date().toISOString();
+  await env.DB.prepare(
+    `INSERT INTO publish_state (target_repo, status, dirty, active_job_id, lock_until)
+     VALUES (?1, 'idle', 0, NULL, NULL)
+     ON CONFLICT(target_repo) DO NOTHING`,
+  )
     .bind(targetRepo)
-    .first<PublishStateRecord>();
+    .run();
+  const claim = await env.DB.prepare(
+    `UPDATE publish_state
+     SET status = 'building', dirty = 0, active_job_id = ?2, lock_until = ?3,
+         updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+     WHERE target_repo = ?1 AND (status = 'idle' OR lock_until IS NULL OR lock_until <= ?4)`,
+  )
+    .bind(targetRepo, jobId, lockUntil, nowIso)
+    .run();
 
-  const lockActive =
-    pubState?.status === "building" &&
-    pubState.lock_until &&
-    Date.parse(pubState.lock_until) > Date.now();
-
-  if (lockActive) {
+  if ((claim.meta?.changes ?? 0) === 0) {
+    const pubState = await env.DB.prepare("SELECT * FROM publish_state WHERE target_repo = ?1")
+      .bind(targetRepo)
+      .first<PublishStateRecord>();
     await env.DB.prepare(
       `UPDATE publish_state
        SET dirty = 1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
@@ -169,7 +188,7 @@ export async function triggerAttestedDeploy(
       action: "deploy.coalesced_dirty",
       targetType: "deploy_job",
       targetId: jobId,
-      metadata: { targetRepo, activeJobId: pubState.active_job_id },
+      metadata: { targetRepo, activeJobId: pubState?.active_job_id ?? null },
     });
 
     const queuedJob = await env.DB.prepare("SELECT * FROM deploy_jobs WHERE id = ?1")
@@ -179,23 +198,9 @@ export async function triggerAttestedDeploy(
       job: queuedJob!,
       dispatched: false,
       coalesced: true,
-      note: `Active build (${pubState.active_job_id}) is running; queued and marked dirty for 1 automatic follow-up build.`,
+      note: `Active build (${pubState?.active_job_id ?? "unknown"}) is running; queued and marked dirty for 1 automatic follow-up build.`,
     };
   }
-
-  const lockUntil = new Date(Date.now() + LOCK_DURATION_MS).toISOString();
-  await env.DB.prepare(
-    `INSERT INTO publish_state (target_repo, status, dirty, active_job_id, lock_until)
-     VALUES (?1, 'building', 0, ?2, ?3)
-     ON CONFLICT(target_repo) DO UPDATE SET
-       status = 'building',
-       dirty = 0,
-       active_job_id = excluded.active_job_id,
-       lock_until = excluded.lock_until,
-       updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
-  )
-    .bind(targetRepo, jobId, lockUntil)
-    .run();
 
   const createdJob = await env.DB.prepare("SELECT * FROM deploy_jobs WHERE id = ?1")
     .bind(jobId)

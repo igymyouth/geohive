@@ -30,7 +30,7 @@ export const GET: APIRoute = async ({ request }) => {
 
   const jobs = (jobsRes.results ?? []).map((job) => {
     if (admin) return job;
-    const { payload_json: _payload, initiated_by_email: _email, ...safeJob } = job;
+    const { payload_json: _payload, initiated_by_email: _email, error_message: _err, ...safeJob } = job;
     return safeJob;
   });
 

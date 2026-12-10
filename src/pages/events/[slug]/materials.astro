@@ -69,8 +69,8 @@ if (event) {
     )
       .bind(event.id)
       .all<TlmCollectionRecord>(),
-    env.DB.prepare("SELECT * FROM tlm_grants").all<TlmGrantRecord>(),
-    env.DB.prepare("SELECT * FROM tlm_items ORDER BY sort_order ASC, created_at ASC").all<TlmItemRecord>(),
+    env.DB.prepare("SELECT * FROM tlm_grants LIMIT 2000").all<TlmGrantRecord>(),
+    env.DB.prepare("SELECT * FROM tlm_items ORDER BY sort_order ASC, created_at ASC LIMIT 5000").all<TlmItemRecord>(),
   ]);
 
   const grants = grantsRes.results ?? [];

@@ -66,7 +66,7 @@ export const POST: APIRoute = async ({ request }) => {
     body.budgetMinor !== undefined &&
     body.budgetMinor !== null &&
     String(body.budgetMinor).trim() !== "" &&
-    !Number.isFinite(Number(body.budgetMinor))
+    (!Number.isFinite(Number(body.budgetMinor)) || Number(body.budgetMinor) > 100_000_000_000 || Number(body.budgetMinor) < 0)
   ) {
     return Response.json({ error: "budgetMinor must be a finite number." }, { status: 400 });
   }
@@ -216,6 +216,21 @@ export const PATCH: APIRoute = async ({ request }) => {
   if (body.action === "remove_grant") {
     const targetUserId = (body.userId || "").trim();
     if (!targetUserId) return Response.json({ error: "userId is required." }, { status: 400 });
+    const targetGrant = await env.DB.prepare(
+      "SELECT permission FROM finance_portfolio_grants WHERE portfolio_id = ?1 AND user_id = ?2",
+    )
+      .bind(portfolioId, targetUserId)
+      .first<{ permission: string }>();
+    if (targetGrant?.permission === "manager") {
+      const managerCount = await env.DB.prepare(
+        "SELECT COUNT(*) AS cnt FROM finance_portfolio_grants WHERE portfolio_id = ?1 AND permission = 'manager'",
+      )
+        .bind(portfolioId)
+        .first<{ cnt: number }>();
+      if ((managerCount?.cnt ?? 0) <= 1) {
+        return Response.json({ error: "Cannot remove the last portfolio manager." }, { status: 400 });
+      }
+    }
     await env.DB.prepare(
       "DELETE FROM finance_portfolio_grants WHERE portfolio_id = ?1 AND user_id = ?2",
     )
@@ -293,11 +308,34 @@ export const PATCH: APIRoute = async ({ request }) => {
   if (nextParent === portfolioId) {
     return Response.json({ error: "Portfolio cannot be its own parent." }, { status: 400 });
   }
+  if (nextParent) {
+    const parentExists = await env.DB.prepare("SELECT id FROM finance_portfolios WHERE id = ?1")
+      .bind(nextParent)
+      .first<{ id: string }>();
+    if (!parentExists) return Response.json({ error: "Parent portfolio not found." }, { status: 400 });
+    // Cycle guard: walk the new parent's ancestry; meeting this portfolio
+    // would close a loop.
+    let cursor: string | null = nextParent;
+    for (let depth = 0; cursor && depth < 20; depth++) {
+      if (cursor === portfolioId) {
+        return Response.json({ error: "Portfolio parent would create a cycle." }, { status: 400 });
+      }
+      const row: { parent_portfolio_id: string | null } | null = await env.DB.prepare(
+        "SELECT parent_portfolio_id FROM finance_portfolios WHERE id = ?1",
+      )
+        .bind(cursor)
+        .first<{ parent_portfolio_id: string | null }>();
+      cursor = row?.parent_portfolio_id ?? null;
+    }
+  }
+  if (body.currency !== undefined && normalizeCurrencyCode(body.currency) !== existing.currency) {
+    return Response.json({ error: "Portfolio currency cannot be changed after creation." }, { status: 400 });
+  }
   if (
     body.budgetMinor !== undefined &&
     body.budgetMinor !== null &&
     String(body.budgetMinor).trim() !== "" &&
-    !Number.isFinite(Number(body.budgetMinor))
+    (!Number.isFinite(Number(body.budgetMinor)) || Number(body.budgetMinor) > 100_000_000_000 || Number(body.budgetMinor) < 0)
   ) {
     return Response.json({ error: "budgetMinor must be a finite number." }, { status: 400 });
   }

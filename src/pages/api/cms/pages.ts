@@ -14,7 +14,11 @@ export const GET: APIRoute = async ({ request }) => {
   const gate = await requireFeatureAccess(env, request, "cms");
   if (!gate.ok) return gate.response;
 
-  const res = await env.DB.prepare("SELECT * FROM cms_pages ORDER BY slug ASC").all<CmsPageRecord>();
+  // Drafts are Core-Admin-only (PUT already requires it); other cms holders
+  // see published pages only.
+  const res = isCoreAdmin(gate.user)
+    ? await env.DB.prepare("SELECT * FROM cms_pages ORDER BY slug ASC").all<CmsPageRecord>()
+    : await env.DB.prepare("SELECT * FROM cms_pages WHERE published = 1 ORDER BY slug ASC").all<CmsPageRecord>();
   return Response.json({ pages: res.results ?? [] }, { headers: { "cache-control": "no-store" } });
 };
 

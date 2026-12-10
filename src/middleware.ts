@@ -52,7 +52,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
       } catch {
         originHost = "";
       }
-      if (!originHost || (originHost !== url.host && !isLocalhostHost(originHost))) {
+      if (!originHost || (originHost !== url.host && !(isLocalhostHost(originHost) && isLocalhostHost(url.host)))) {
         const headers = applySecurityHeaders(new Headers({ "cache-control": "no-store" }));
         const isApi = url.pathname.startsWith("/api/");
         return isApi

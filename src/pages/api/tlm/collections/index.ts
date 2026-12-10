@@ -208,7 +208,7 @@ export const PATCH: APIRoute = async ({ request }) => {
     if (!resourceUrlRes.ok) {
       return Response.json({ error: resourceUrlRes.error }, { status: 400 });
     }
-    let quizJson = "[]";
+    let quizJson = existingItem?.quiz_json ?? "[]";
     if (it.quizJson) {
       try {
         quizJson = JSON.stringify(JSON.parse(it.quizJson));
@@ -216,7 +216,12 @@ export const PATCH: APIRoute = async ({ request }) => {
         return Response.json({ error: "quizJson must be valid JSON array." }, { status: 400 });
       }
     }
-    const releaseAt = it.releaseAt ? String(it.releaseAt).trim() : null;
+    const releaseAt =
+      it.releaseAt !== undefined
+        ? it.releaseAt
+          ? String(it.releaseAt).trim()
+          : null
+        : (existingItem?.release_at ?? null);
     if (releaseAt && Number.isNaN(Date.parse(releaseAt))) {
       return Response.json({ error: "releaseAt must be a valid date." }, { status: 400 });
     }
@@ -242,7 +247,7 @@ export const PATCH: APIRoute = async ({ request }) => {
         col.id,
         title,
         it.itemType || "markdown",
-        (it.contentMd || "").slice(0, 30000),
+        String(it.contentMd !== undefined ? it.contentMd : (existingItem?.content_md ?? "")).slice(0, 30000),
         resourceUrlRes.value,
         quizJson,
         releaseAt,
@@ -365,6 +370,29 @@ export const PATCH: APIRoute = async ({ request }) => {
       metadata: { collectionId: col.id },
     });
     return Response.json({ ok: true });
+  }
+
+  const KNOWN_PATCH_ACTIONS = new Set([
+    "update_collection",
+    "upsert_item",
+    "delete_item",
+    "add_grant",
+    "delete_grant",
+  ]);
+  if (body.action !== undefined && !KNOWN_PATCH_ACTIONS.has(body.action)) {
+    return Response.json({ error: `Unknown TLM action "${body.action}".` }, { status: 400 });
+  }
+  if (body.action === "upsert_item" && !body.item) {
+    return Response.json({ error: "upsert_item requires an item payload." }, { status: 400 });
+  }
+  if (body.action === "delete_item" && !body.itemId) {
+    return Response.json({ error: "delete_item requires itemId." }, { status: 400 });
+  }
+  if (body.action === "add_grant" && !body.grant) {
+    return Response.json({ error: "add_grant requires a grant payload." }, { status: 400 });
+  }
+  if (body.action === "delete_grant" && !body.grantId) {
+    return Response.json({ error: "delete_grant requires grantId." }, { status: 400 });
   }
 
   const validVisibilities = new Set(["public", "members", "chapter", "event_participants", "private"]);

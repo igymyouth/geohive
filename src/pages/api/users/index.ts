@@ -20,10 +20,18 @@ export const GET: APIRoute = async ({ request }) => {
   const gate = await requireFeatureAccess(env, request, "roles");
   if (!gate.ok) return gate.response;
 
-  const res = await env.DB.prepare(
-    `SELECT id, email, display_name, role, chapter_code, status, feature_overrides_json, created_at, updated_at
-     FROM users ORDER BY role ASC, email ASC LIMIT 500`,
-  ).all<Omit<DbUser, "firebase_uid" | "auth_providers">>();
+  // Non-admin role editors only see their own chapter's roster (emails are PII).
+  const res = isCoreAdmin(gate.user)
+    ? await env.DB.prepare(
+        `SELECT id, email, display_name, role, chapter_code, status, feature_overrides_json, created_at, updated_at
+         FROM users ORDER BY role ASC, email ASC LIMIT 500`,
+      ).all<Omit<DbUser, "firebase_uid" | "auth_providers">>()
+    : await env.DB.prepare(
+        `SELECT id, email, display_name, role, chapter_code, status, feature_overrides_json, created_at, updated_at
+         FROM users WHERE chapter_code = ?1 ORDER BY role ASC, email ASC LIMIT 500`,
+      )
+        .bind(gate.user.chapterCode ?? "")
+        .all<Omit<DbUser, "firebase_uid" | "auth_providers">>();
 
   return Response.json({ users: res.results ?? [] }, { headers: { "cache-control": "no-store" } });
 };
@@ -73,6 +81,18 @@ export const POST: APIRoute = async ({ request }) => {
 
   // Chapter tenancy: non-Core-Admin editors may only create users in their
   // own chapter (rank/capability ceiling is enforced separately below).
+  // Coordinator-base assignments always require the actor's own chapter —
+  // including when the actor has no chapter scope at all.
+  if (
+    !isCoreAdmin(user) &&
+    roleRow.base_role === "chapter_coordinator" &&
+    chapterCode !== user.chapterCode
+  ) {
+    return Response.json(
+      { error: "Forbidden: coordinators can only be created for your own chapter." },
+      { status: 403 },
+    );
+  }
   if (!isCoreAdmin(user) && chapterCode && user.chapterCode && chapterCode !== user.chapterCode) {
     return Response.json(
       { error: "Forbidden: role editors can only create users in their own chapter." },
@@ -197,6 +217,17 @@ export const PATCH: APIRoute = async ({ request }) => {
   if (!isCoreAdmin(user) && nextChapter && user.chapterCode && nextChapter !== user.chapterCode) {
     return Response.json(
       { error: "Forbidden: role editors can only manage users in their own chapter." },
+      { status: 403 },
+    );
+  }
+  if (
+    !isCoreAdmin(user) &&
+    body.role !== undefined &&
+    nextRoleRow?.base_role === "chapter_coordinator" &&
+    nextChapter !== user.chapterCode
+  ) {
+    return Response.json(
+      { error: "Forbidden: coordinators can only be assigned to your own chapter." },
       { status: 403 },
     );
   }

@@ -703,6 +703,7 @@ describe("GeoHive Built Worker + D1 Integration", () => {
         fullName: "India Lead",
         contact: "coord-in@i-gymyouth.org",
         roleTitle: "Chapter Coordinator",
+        published: true,
       }),
     });
     assert.equal(linkedMemberCreate.status, 201);

@@ -15,7 +15,13 @@ function consumeToken(ip: string): boolean {
   const now = Date.now();
   let bucket = buckets.get(ip);
   if (!bucket) {
-    if (buckets.size >= 10000) buckets.clear();
+    // Evict oldest buckets past the cap instead of clearing everything
+    // (a 10k-source flood must not reset throttling for everyone).
+    while (buckets.size >= 10000) {
+      const oldest = buckets.keys().next().value;
+      if (oldest === undefined) break;
+      buckets.delete(oldest);
+    }
     bucket = { tokens: BUCKET_CAPACITY, updatedAt: now };
     buckets.set(ip, bucket);
   }
@@ -29,12 +35,8 @@ function consumeToken(ip: string): boolean {
 
 export const POST: APIRoute = async ({ request }) => {
   const env = await getRuntimeEnv();
-  const body = (await request.json().catch(() => ({}))) as { slug?: string };
-  const check = normalizeShortSlug(body.slug);
-  if (!check.ok || !check.slug) {
-    return Response.json({ ok: false }, { status: 400, headers: { "cache-control": "no-store" } });
-  }
 
+  // Rate-limit first so invalid-slug floods are throttled too.
   const ip = request.headers.get("cf-connecting-ip")?.trim();
   if (ip && !consumeToken(ip)) {
     return Response.json(
@@ -43,12 +45,18 @@ export const POST: APIRoute = async ({ request }) => {
     );
   }
 
+  const body = (await request.json().catch(() => ({}))) as { slug?: string };
+  const check = normalizeShortSlug(body.slug);
+  if (!check.ok || !check.slug) {
+    return Response.json({ ok: false }, { status: 400, headers: { "cache-control": "no-store" } });
+  }
+
   const dayUtc = new Date().toISOString().slice(0, 10);
 
   const res = await env.DB.prepare(
     `UPDATE links
      SET click_count = click_count + 1
-     WHERE LOWER(short_slug) = LOWER(?1)
+     WHERE short_slug = ?1
        AND published = 1
        AND (expires_at IS NULL OR expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`,
   )

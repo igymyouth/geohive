@@ -2,6 +2,7 @@ import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../lib/cf-env";
 import { requireFeatureAccess } from "../../../lib/features-server";
 import { requirePortfolioPermission } from "../../../lib/finance-server";
+import { hasPortfolioPermission } from "../../../lib/finance";
 import {
   deleteB2Object,
   getB2Object,
@@ -37,6 +38,24 @@ export const PUT: APIRoute = async ({ request, url }) => {
 
   const access = await requirePortfolioPermission(env, gate.user, entry.portfolio_id, "submitter");
   if (!access.ok) return access.response;
+
+  // Evidence integrity: replacing a receipt on an approved/paid entry is a
+  // manager-only action, and otherwise only the submitter may attach one.
+  // (Replacement deletes the previous B2 object, so this gate matters.)
+  const isManager = hasPortfolioPermission(access.permission, "manager");
+  const isSubmitter = entry.submitted_by === gate.user.id;
+  if ((entry.status === "approved" || entry.status === "paid") && !isManager) {
+    return Response.json(
+      { error: "Only portfolio managers can replace receipts on approved or paid entries." },
+      { status: 403 },
+    );
+  }
+  if (!isSubmitter && !isManager) {
+    return Response.json(
+      { error: "Forbidden: only the submitter or a portfolio manager can attach a receipt." },
+      { status: 403 },
+    );
+  }
 
   const contentType = (request.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
   if (!isAllowedMediaMime(contentType, "public")) {
@@ -92,7 +111,7 @@ export const PUT: APIRoute = async ({ request, url }) => {
     action: "finance.receipt_uploaded",
     targetType: "finance_entry",
     targetId: entry.id,
-    metadata: { objectKey, filename: safeName, bytes: buf.byteLength },
+    metadata: { objectKey, filename: safeName, bytes: buf.byteLength, replacedObjectKey: replacedObjectKey ?? null },
   });
 
   return Response.json({ ok: true, objectKey, filename: safeName }, { status: 201 });

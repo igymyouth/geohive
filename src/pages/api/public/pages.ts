@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../lib/cf-env";
 import { normalizeSlug } from "../../../lib/validation";
+import { sanitizePublicUrl } from "../../../lib/members";
 import type { CmsPageRecord } from "../../../lib/types";
 
 export const prerender = false;
@@ -23,7 +24,10 @@ export const GET: APIRoute = async ({ url }) => {
       .bind(clean)
       .first<CmsPageRecord>();
     if (!page) return Response.json({ error: "Page not found." }, { status: 404, headers: { "cache-control": "no-store" } });
-    return Response.json({ page }, { headers });
+    return Response.json(
+      { page: { ...page, hero_image_url: sanitizePublicUrl(page.hero_image_url, true) } },
+      { headers },
+    );
   }
 
   const res = await env.DB.prepare(
@@ -33,7 +37,10 @@ export const GET: APIRoute = async ({ url }) => {
 
   return Response.json(
     {
-      pages: res.results ?? [],
+      pages: (res.results ?? []).map((p) => ({
+        ...p,
+        hero_image_url: sanitizePublicUrl(p.hero_image_url, true),
+      })),
       generatedAt: new Date().toISOString(),
     },
     { headers },

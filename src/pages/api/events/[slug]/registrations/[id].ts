@@ -55,6 +55,23 @@ export const PATCH: APIRoute = async ({ params, request, url }) => {
     const wasSeated = occupiesSeat(reg.status);
     const willBeSeated = occupiesSeat(body.status);
 
+    // Conditional status update first: concurrent triage/cancel on the same
+    // registration cannot double-adjust the seat counter.
+    const statusRes = await env.DB.prepare(
+      `UPDATE registrations
+       SET status = ?1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+       WHERE id = ?2 AND status = ?3`,
+    )
+      .bind(body.status, reg.id, reg.status)
+      .run();
+    if ((statusRes.meta?.changes ?? 0) === 0) {
+      return Response.json(
+        { error: "Registration was modified concurrently; reload and retry." },
+        { status: 409 },
+      );
+    }
+    nextStatus = body.status;
+
     if (!wasSeated && willBeSeated) {
       // Atomic capacity guard: the increment only lands when a seat is
       // actually free, so concurrent triage cannot overbook the event.
@@ -67,6 +84,13 @@ export const PATCH: APIRoute = async ({ params, request, url }) => {
         .bind(event.id)
         .run();
       if ((inc.meta?.changes ?? 0) === 0) {
+        await env.DB.prepare(
+          `UPDATE registrations
+           SET status = ?1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+           WHERE id = ?2 AND status = ?3`,
+        )
+          .bind(reg.status, reg.id, body.status)
+          .run();
         return Response.json({ error: "Event is at capacity." }, { status: 409 });
       }
     } else if (wasSeated && !willBeSeated) {
@@ -79,15 +103,6 @@ export const PATCH: APIRoute = async ({ params, request, url }) => {
         .bind(event.id)
         .run();
     }
-
-    await env.DB.prepare(
-      `UPDATE registrations
-       SET status = ?1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-       WHERE id = ?2`,
-    )
-      .bind(body.status, reg.id)
-      .run();
-    nextStatus = body.status;
 
     await writeAuditLog(env, {
       actorId: user.id,
