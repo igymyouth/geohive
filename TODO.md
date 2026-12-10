@@ -7,7 +7,7 @@
 ---
 
 ## Current State, Known Gaps & Recommended Next Steps (2026-12-10)
-- **Current State:** GeoHive (`origin/main` @ `8d542f9`, `migrations/0001`–`0014`, `32/32` tests passing, style lint enforced in CI) is deployed on `https://geohive.i-gymyouth.org` with Milestones 1–4, 5 (CMS prep), 6 (tests/hardening), and 7 (GeoLinks + QR Studio), plus togglable `registration_required`, mobile UI alignment, and a complete external-registration flow.
+- **Current State:** GeoHive (`origin/main` @ `8d542f9`, external-URL feature commit `c9bd18f`, `migrations/0001`-`0014`, `32/32` tests passing, style lint enforced in CI) is deployed on `https://geohive.i-gymyouth.org` with Milestones 1–4, 5 (CMS prep), 6 (tests/hardening), and 7 (GeoLinks + QR Studio), plus togglable `registration_required`, mobile UI alignment, and a complete external-registration flow.
 - **Known Gaps / Half-Finished Work:**
   - Signed SSR draft preview (`PREVIEW_SIGNING_SECRET`) and Cloudflare Zone Cache Purge hook are not implemented yet.
   - `igymweb` still has 4 prerendered pages (`/`, `/youth-leaders`, `/about`, `/i-gym-committee`) that need to become SSR-native (`../igymweb/TODO.md`).
