@@ -1034,4 +1034,108 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     const reEnabledJson = await reEnableExisting.json();
     assert.equal(reEnabledJson.event.registration_required, 1);
   });
+
+  it("triages approval registrations with atomic seat counts, enforces coordinator event boundaries, and deletes events", async () => {
+    const adminCookie = createSignedSessionCookie("usr_admin", "admin@i-gymyouth.org");
+    const coordCookie = createSignedSessionCookie("usr_coord_in", "coord-in@i-gymyouth.org");
+
+    // 1. Create an approval-mode global event
+    const createRes = await worker.fetch("http://geohive.local/api/events", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({
+        title: "Approval Triage Workshop",
+        slug: "approval-triage-workshop",
+        startsAt: "2027-03-10T10:00:00.000Z",
+        registrationMode: "approval",
+        capacity: 5,
+        published: true,
+      }),
+    });
+    assert.equal(createRes.status, 201);
+
+    // 2. Chapter coordinator cannot manage or delete a global event (403)
+    const coordPatch = await worker.fetch("http://geohive.local/api/events/approval-triage-workshop/manage", {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: coordCookie },
+      body: JSON.stringify({ title: "Hijacked" }),
+    });
+    assert.equal(coordPatch.status, 403);
+
+    const coordDel = await worker.fetch("http://geohive.local/api/events/approval-triage-workshop/manage", {
+      method: "DELETE",
+      headers: { cookie: coordCookie },
+    });
+    assert.equal(coordDel.status, 403);
+
+    // 3. Register publicly -> pending status, 0 seats occupied initially
+    const regRes = await worker.fetch("http://geohive.local/api/events/approval-triage-workshop/register", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        fullName: "Triage Applicant",
+        email: "applicant@example.org",
+        consentAccepted: true,
+      }),
+    });
+    assert.equal(regRes.status, 201);
+    const regJson = await regRes.json();
+    assert.equal(regJson.registration.status, "pending");
+
+    const manageGet = await worker.fetch("http://geohive.local/api/events/approval-triage-workshop/manage", {
+      headers: { cookie: adminCookie },
+    });
+    assert.equal(manageGet.status, 200);
+    const manageData = await manageGet.json();
+    assert.equal(manageData.event.registered_count, 0);
+    assert.equal(manageData.registrations.length, 1);
+    const regId = manageData.registrations[0].id;
+
+    // 4. Approve (pending -> confirmed) increments registered_count to 1
+    const confirmRes = await worker.fetch(
+      `http://geohive.local/api/events/approval-triage-workshop/registrations/${encodeURIComponent(regId)}`,
+      {
+        method: "PATCH",
+        headers: { "content-type": "application/json", cookie: adminCookie },
+        body: JSON.stringify({ status: "confirmed" }),
+      },
+    );
+    assert.equal(confirmRes.status, 200);
+
+    const afterConfirm = await (
+      await worker.fetch("http://geohive.local/api/events/approval-triage-workshop/manage", {
+        headers: { cookie: adminCookie },
+      })
+    ).json();
+    assert.equal(afterConfirm.event.registered_count, 1);
+
+    // 5. Cancel (confirmed -> cancelled) decrements registered_count back to 0
+    const cancelRes = await worker.fetch(
+      `http://geohive.local/api/events/approval-triage-workshop/registrations/${encodeURIComponent(regId)}`,
+      {
+        method: "PATCH",
+        headers: { "content-type": "application/json", cookie: adminCookie },
+        body: JSON.stringify({ status: "cancelled" }),
+      },
+    );
+    assert.equal(cancelRes.status, 200);
+
+    const afterCancel = await (
+      await worker.fetch("http://geohive.local/api/events/approval-triage-workshop/manage", {
+        headers: { cookie: adminCookie },
+      })
+    ).json();
+    assert.equal(afterCancel.event.registered_count, 0);
+
+    // 6. Admin can delete the event and subsequent lookup returns 404
+    const delRes = await worker.fetch("http://geohive.local/api/events/approval-triage-workshop/manage", {
+      method: "DELETE",
+      headers: { cookie: adminCookie },
+    });
+    assert.equal(delRes.status, 200);
+    const afterDel = await worker.fetch("http://geohive.local/api/events/approval-triage-workshop/manage", {
+      headers: { cookie: adminCookie },
+    });
+    assert.equal(afterDel.status, 404);
+  });
 });
