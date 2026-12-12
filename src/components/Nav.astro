@@ -324,30 +324,4 @@ const current = Astro.url.pathname.replace(/\/$/, "") || "/";
   }
 </style>
 
-<script>
-  const navHeader = document.querySelector<HTMLElement>(".site-nav");
-  const navToggle = navHeader?.querySelector<HTMLButtonElement>(".nav-toggle");
-
-  const setMenuOpen = (open: boolean) => {
-    if (!navHeader || !navToggle) return;
-    navHeader.classList.toggle("is-menu-open", open);
-    navToggle.setAttribute("aria-expanded", String(open));
-  };
-
-  navToggle?.addEventListener("click", () => {
-    const open = !navHeader?.classList.contains("is-menu-open");
-    setMenuOpen(open);
-  });
-
-  navHeader?.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && navHeader.classList.contains("is-menu-open")) {
-      setMenuOpen(false);
-      navToggle?.focus();
-    }
-  });
-
-  document.addEventListener("click", (e) => {
-    const target = e.target as HTMLElement;
-    if (!target.closest(".site-nav")) setMenuOpen(false);
-  });
-</script>
+<script src="/scripts/site-nav.js" defer></script>

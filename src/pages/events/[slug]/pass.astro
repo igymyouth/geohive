@@ -112,37 +112,4 @@ if (!token || !env.TICKET_SIGNING_SECRET) {
   </section>
 </Layout>
 
-<script>
-  const btn = document.getElementById("cancel-reg-btn") as HTMLButtonElement | null;
-  const feedback = document.getElementById("cancel-feedback");
-  const statusTag = document.getElementById("pass-status-tag");
-
-  btn?.addEventListener("click", async () => {
-    const slug = btn.dataset.slug;
-    const token = btn.dataset.token;
-    if (!slug || !token) return;
-    btn.disabled = true;
-    try {
-      const res = await fetch(`/api/events/${encodeURIComponent(slug)}/pass`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ token, action: "cancel" }),
-      });
-      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
-      if (!res.ok || !data.ok) {
-        if (feedback) feedback.textContent = data.error || "Unable to cancel.";
-        btn.disabled = false;
-        return;
-      }
-      if (statusTag) {
-        statusTag.textContent = "cancelled";
-        statusTag.className = "tag tag--err";
-      }
-      if (feedback) feedback.textContent = "Your registration has been cancelled.";
-      btn.remove();
-    } catch {
-      if (feedback) feedback.textContent = "Network error.";
-      btn.disabled = false;
-    }
-  });
-</script>
+<script src="/scripts/pass-cancel.js" defer></script>
