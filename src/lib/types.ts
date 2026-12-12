@@ -165,6 +165,21 @@ export interface ChapterMemberRecord {
   updated_at: string;
 }
 
+export interface ChapterGeoMapRecord {
+  chapter_code: string;
+  title: string;
+  summary: string;
+  center_lat: number | null;
+  center_lng: number | null;
+  zoom: number | null;
+  attribution: string;
+  geojson_text: string;
+  published: number;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface CmsPageRecord {
   id: string;
   slug: string;

@@ -6,7 +6,14 @@ import {
   type OutreachImage,
   type OutreachStep,
 } from "../../../lib/cms";
-import type { ChapterMemberRecord, ChapterRecord, OutreachItemRecord, PastEventRecord } from "../../../lib/types";
+import { buildPublicGeoMapSummary } from "../../../lib/geo-maps";
+import type {
+  ChapterGeoMapRecord,
+  ChapterMemberRecord,
+  ChapterRecord,
+  OutreachItemRecord,
+  PastEventRecord,
+} from "../../../lib/types";
 import { sanitizeCustomHtml } from "../../../lib/html-sanitize";
 import { sanitizePublicUrl } from "../../../lib/members";
 import { sanitizeLinkTargetUrl } from "../../../lib/links";
@@ -15,7 +22,7 @@ export const prerender = false;
 
 export const GET: APIRoute = async () => {
   const env = await getRuntimeEnv();
-  const [chaptersRes, membersRes, outreachRes, pastRes] = await Promise.all([
+  const [chaptersRes, membersRes, outreachRes, pastRes, geoMapsRes] = await Promise.all([
     env.DB.prepare(
       "SELECT code, name, flag, lat, lng, custom_html, updated_at FROM chapters WHERE published = 1 ORDER BY name ASC",
     ).all<ChapterRecord>(),
@@ -39,7 +46,18 @@ export const GET: APIRoute = async () => {
        WHERE published = 1
        ORDER BY sort_order ASC, year_label DESC, created_at DESC LIMIT 500`,
     ).all<PastEventRecord>(),
+    env.DB.prepare(
+      "SELECT * FROM chapter_geo_maps WHERE published = 1 LIMIT 500",
+    ).all<ChapterGeoMapRecord>(),
   ]);
+
+  // Geo maps: lightweight summaries only in the directory feed (geometry is
+  // served per chapter by /api/public/chapters/<code>/geo-map). Stored rows
+  // are re-validated/sanitized at read, like custom_html above.
+  const geoMapByChapter = new Map<string, ReturnType<typeof buildPublicGeoMapSummary>>();
+  for (const row of geoMapsRes.results ?? []) {
+    geoMapByChapter.set(row.chapter_code, buildPublicGeoMapSummary(row));
+  }
 
   const membersByChapter = new Map<string, ChapterMemberRecord[]>();
   for (const m of membersRes.results ?? []) {
@@ -55,6 +73,7 @@ export const GET: APIRoute = async () => {
       // Defense in depth: rows written before write-time sanitization are
       // cleaned again before they reach any public consumer.
       custom_html: sanitizeCustomHtml(c.custom_html ?? "", { chapterCode: c.code }),
+      geo_map: geoMapByChapter.get(c.code) ?? null,
       members: members.length,
       memberList: members.map((m) => ({
         id: m.id,

@@ -70,10 +70,11 @@ describe("GeoHive Core Libraries", () => {
   let turnstileLib;
   let dashboardEventsLib;
   let cmsEventsLib;
+  let geoMapsLib;
 
   before(async () => {
     fs.mkdirSync(TMP_TEST_OUT, { recursive: true });
-    [rbac, tickets, emailLib, validation, firestore, firebaseJwt, icsLib, tlmLib, githubLib, b2Lib, membersLib, financeLib, eventsEmailLib, cmsLib, linksLib, qrLib, htmlSanitize, sessionLib, cfPurgeLib, previewLib, dashboardTabsLib, chaptersCsvLib, turnstileLib, dashboardEventsLib, cmsEventsLib] = await Promise.all([
+    [rbac, tickets, emailLib, validation, firestore, firebaseJwt, icsLib, tlmLib, githubLib, b2Lib, membersLib, financeLib, eventsEmailLib, cmsLib, linksLib, qrLib, htmlSanitize, sessionLib, cfPurgeLib, previewLib, dashboardTabsLib, chaptersCsvLib, turnstileLib, dashboardEventsLib, cmsEventsLib, geoMapsLib] = await Promise.all([
       loadTsModule("src/lib/rbac.ts"),
       loadTsModule("src/lib/tickets.ts"),
       loadTsModule("src/lib/email.ts"),
@@ -99,6 +100,7 @@ describe("GeoHive Core Libraries", () => {
       loadTsModule("src/lib/turnstile.ts"),
       loadTsModule("src/lib/dashboard-events.ts"),
       loadTsModule("src/lib/cms-events.ts"),
+      loadTsModule("src/lib/geo-maps.ts"),
     ]);
   });
 
@@ -605,7 +607,7 @@ describe("GeoHive Core Libraries", () => {
     };
     assert.deepEqual(
       dashboardTabsLib.visibleTabsForUser(admin, allCaps).map(([k]) => k),
-      ["events", "chapters", "links", "tlm", "media", "expenses", "deploys", "igymweb", "configs", "users", "profile"],
+      ["events", "chapters", "geomaps", "links", "tlm", "media", "expenses", "deploys", "igymweb", "configs", "users", "profile"],
     );
     assert.deepEqual(
       dashboardTabsLib.visibleTabsForUser(member, { profile: true }).map(([k]) => k),
@@ -778,6 +780,75 @@ describe("GeoHive Core Libraries", () => {
     assert.equal(pPayload.kind, "past_event");
     assert.equal(pPayload.slug, "igym-2026");
     assert.deepEqual(pPayload.aims, ["Aim one"]);
+  });
+
+  it("validates and sanitizes chapter geo maps (extracted logic)", () => {
+    const valid = geoMapsLib.validateChapterGeoJson(JSON.stringify({
+      type: "FeatureCollection",
+      features: [
+        {
+          type: "Feature",
+          geometry: { type: "Point", coordinates: [-116.4889, 51.3958] },
+          properties: {
+            name: "Burgess Shale", kind: "Fossil site", prov: "British Columbia",
+            period: "Cambrian", age: "about 505 million years",
+            why: "Soft-bodied fossils preserved in black shale.",
+            visiting: "Guided hikes only.", designations: "UNESCO World Heritage",
+            pinnedAt: "Field, Yoho NP", link: "https://example.org/burgess",
+            photo: "/api/media/public/burgess.jpg", evil: "<script>alert(1)</script>",
+          },
+        },
+        {
+          type: "Feature",
+          geometry: { type: "Polygon", coordinates: [[[78.9, 21.0], [79.3, 21.0], [79.3, 21.3], [78.9, 21.3], [78.9, 21.0]]] },
+          properties: { title: "Study area", linkUrl: "javascript:alert(1)" },
+        },
+      ],
+    }));
+    assert.equal(valid.ok, true);
+    assert.equal(valid.value.featureCount, 2);
+    assert.deepEqual(valid.value.sites, [
+      { name: "Burgess Shale", lat: 51.3958, lng: -116.4889, category: "Fossil site", region: "British Columbia" },
+    ]);
+    const [f1, f2] = valid.value.geojson.features;
+    assert.equal(f1.properties.category, "Fossil site");
+    assert.equal(f1.properties.region, "British Columbia");
+    assert.equal(f1.properties.ageText, "about 505 million years");
+    assert.equal(f1.properties.designations, "UNESCO World Heritage");
+    assert.equal(f1.properties.imageUrl, "/api/media/public/burgess.jpg");
+    assert.equal("evil" in f1.properties, false);
+    assert.equal(f2.properties.name, "Study area");
+    assert.equal(f2.properties.linkUrl, "");
+    // Single Feature wraps into a collection; bad inputs fail closed.
+    const single = geoMapsLib.validateChapterGeoJson(JSON.stringify({
+      type: "Feature", geometry: { type: "Point", coordinates: [0, 0] }, properties: {},
+    }));
+    assert.equal(single.ok, true);
+    assert.equal(single.value.featureCount, 1);
+    assert.equal(geoMapsLib.validateChapterGeoJson("not json").ok, false);
+    assert.equal(geoMapsLib.validateChapterGeoJson(JSON.stringify({ type: "FeatureCollection", features: [] })).ok, false);
+    assert.equal(
+      geoMapsLib.validateChapterGeoJson(JSON.stringify({
+        type: "FeatureCollection",
+        features: [{ type: "Feature", geometry: { type: "Point", coordinates: [200, 95] }, properties: {} }],
+      })).ok,
+      false,
+    );
+    assert.equal(
+      geoMapsLib.validateChapterGeoJson(JSON.stringify({
+        type: "FeatureCollection",
+        features: [{ type: "Feature", geometry: { type: "Circle", coordinates: [0, 0] }, properties: {} }],
+      })).ok,
+      false,
+    );
+    assert.equal(geoMapsLib.parseStoredChapterGeoJson(""), null);
+    const summary = geoMapsLib.buildPublicGeoMapSummary({
+      chapter_code: "ca", title: "Geological Sites", summary: "", center_lat: null, center_lng: null,
+      zoom: null, attribution: "", geojson_text: JSON.stringify(valid.value.geojson),
+      published: 1, updated_by: null, created_at: "", updated_at: "2026-12-12T00:00:00.000Z",
+    });
+    assert.equal(summary.feature_count, 2);
+    assert.equal(summary.sites[0].name, "Burgess Shale");
   });
 
   it("blocks Turnstile test keys in production, allows them elsewhere", async () => {

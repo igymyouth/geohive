@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { signOutGeoHive } from "../lib/firebase-client";
 import EventsPanel from "./EventsPanel";
 import ChaptersPanel from "./ChaptersPanel";
+import GeoMapsPanel from "./GeoMapsPanel";
 import TlmManagerPanel from "./TlmManagerPanel";
 import ApplicationsBridgePanel from "./ApplicationsBridgePanel";
 import MediaLibraryPanel from "./MediaLibraryPanel";
@@ -150,6 +151,10 @@ export default function DashboardApp({ initialUser }: Props) {
 
       {tab === "chapters" && caps.cms && (
         <ChaptersPanel user={currentUser} onBanner={setBanner} />
+      )}
+
+      {tab === "geomaps" && caps.cms && (
+        <GeoMapsPanel user={currentUser} onBanner={setBanner} />
       )}
 
       {tab === "links" && caps.links && (

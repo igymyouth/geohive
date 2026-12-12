@@ -8,6 +8,7 @@ import type { FeatureMap, SessionUser } from "./types";
 export type DashboardTabKey =
   | "events"
   | "chapters"
+  | "geomaps"
   | "links"
   | "tlm"
   | "media"
@@ -34,6 +35,7 @@ export function visibleTabsForUser(
   return [
     ...(caps.events ? ([["events", "Events & Registration"]] as Array<[DashboardTabKey, string]>) : []),
     ...(caps.cms ? ([["chapters", "Members Sheet & CMS"]] as Array<[DashboardTabKey, string]>) : []),
+    ...(caps.cms ? ([["geomaps", "Geo Maps"]] as Array<[DashboardTabKey, string]>) : []),
     ...(caps.links ? ([["links", "GeoLinks & QR"]] as Array<[DashboardTabKey, string]>) : []),
     ...(caps.tlm && manageAny ? ([["tlm", "TLM / LMS"]] as Array<[DashboardTabKey, string]>) : []),
     ...(caps.media ? ([["media", "Media & B2"]] as Array<[DashboardTabKey, string]>) : []),

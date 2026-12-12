@@ -1112,6 +1112,97 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     assert.ok(!caFeed.memberList.some((m) => m.name === "Bulk Draft Person"));
   });
 
+  it("manages chapter geo maps with RBAC, validation, and public summaries", async () => {
+    const adminCookie = createSignedSessionCookie("usr_admin", "admin@i-gymyouth.org");
+    const coordCookie = createSignedSessionCookie("usr_coord_in", "coord-in@i-gymyouth.org");
+    const geojson = {
+      type: "FeatureCollection",
+      features: [
+        {
+          type: "Feature",
+          geometry: { type: "Point", coordinates: [79.0882, 21.1458] },
+          properties: { name: "Nagpur Site", category: "Fossil site", region: "Maharashtra", description: "Test locality" },
+        },
+      ],
+    };
+
+    // Unauthenticated writes are rejected; the India coordinator cannot edit Canada.
+    const unauth = await worker.fetch("http://geohive.local/api/chapters/in/geo-map", {
+      method: "PUT", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ title: "Nope", geojsonText: JSON.stringify(geojson) }),
+    });
+    assert.equal(unauth.status, 401);
+    const otherChapter = await worker.fetch("http://geohive.local/api/chapters/ca/geo-map", {
+      method: "PUT", headers: { "content-type": "application/json", cookie: coordCookie },
+      body: JSON.stringify({ title: "Canada", geojsonText: JSON.stringify(geojson), published: true }),
+    });
+    assert.equal(otherChapter.status, 403);
+
+    // Published maps require valid geometry; invalid GeoJSON fails closed.
+    const publishedEmpty = await worker.fetch("http://geohive.local/api/chapters/in/geo-map", {
+      method: "PUT", headers: { "content-type": "application/json", cookie: coordCookie },
+      body: JSON.stringify({ title: "India Sites", geojsonText: "", published: true }),
+    });
+    assert.equal(publishedEmpty.status, 400);
+    const invalid = await worker.fetch("http://geohive.local/api/chapters/in/geo-map", {
+      method: "PUT", headers: { "content-type": "application/json", cookie: coordCookie },
+      body: JSON.stringify({ title: "India Sites", geojsonText: '{"type":"FeatureCollection","features":[{"type":"Feature","geometry":{"type":"Point","coordinates":[999,0]},"properties":{}}]}', published: true }),
+    });
+    assert.equal(invalid.status, 400);
+
+    // Coordinator publishes their own chapter map.
+    const saved = await worker.fetch("http://geohive.local/api/chapters/in/geo-map", {
+      method: "PUT", headers: { "content-type": "application/json", cookie: coordCookie },
+      body: JSON.stringify({ title: "India Geo Sites", summary: "Test map", geojsonText: JSON.stringify(geojson), published: true }),
+    });
+    assert.equal(saved.status, 200);
+    const savedJson = await saved.json();
+    assert.equal(savedJson.geoMap.title, "India Geo Sites");
+    assert.equal(savedJson.geoMap.published, true);
+
+    // Directory feed carries the lightweight summary; geometry via dedicated endpoints.
+    const feedRes = await worker.fetch("http://geohive.local/api/public/chapters");
+    const feed = await feedRes.json();
+    const inFeed = feed.chapters.find((c) => c.code === "in");
+    assert.equal(inFeed.geo_map.title, "India Geo Sites");
+    assert.equal(inFeed.geo_map.feature_count, 1);
+    assert.equal(inFeed.geo_map.sites[0].name, "Nagpur Site");
+    const caFeed = feed.chapters.find((c) => c.code === "ca");
+    assert.equal(caFeed.geo_map, null);
+
+    const perChapter = await worker.fetch("http://geohive.local/api/public/chapters/in/geo-map");
+    assert.equal(perChapter.status, 200);
+    const perChapterJson = await perChapter.json();
+    assert.equal(perChapterJson.geojson.type, "FeatureCollection");
+    assert.equal(perChapterJson.geojson.features[0].properties.name, "Nagpur Site");
+    const missing = await worker.fetch("http://geohive.local/api/public/chapters/ca/geo-map");
+    assert.equal(missing.status, 404);
+
+    const global = await worker.fetch("http://geohive.local/api/public/geo-map");
+    assert.equal(global.status, 200);
+    const globalJson = await global.json();
+    assert.equal(globalJson.chapters.length, 1);
+    assert.equal(globalJson.chapters[0].code, "in");
+    assert.equal(globalJson.geojson.features[0].properties.chapterCode, "in");
+    assert.equal(globalJson.geojson.features[0].properties.chapterName, "India");
+
+    // Drafts stay out of the public surface; delete removes the map entirely.
+    const draft = await worker.fetch("http://geohive.local/api/chapters/in/geo-map", {
+      method: "PUT", headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({ title: "India Geo Sites", geojsonText: JSON.stringify(geojson), published: false }),
+    });
+    assert.equal(draft.status, 200);
+    const draftPublic = await worker.fetch("http://geohive.local/api/public/chapters/in/geo-map");
+    assert.equal(draftPublic.status, 404);
+    const removed = await worker.fetch("http://geohive.local/api/chapters/in/geo-map", {
+      method: "DELETE", headers: { cookie: adminCookie },
+    });
+    assert.equal(removed.status, 200);
+    const afterDelete = await worker.fetch("http://geohive.local/api/public/geo-map");
+    const afterJson = await afterDelete.json();
+    assert.equal(afterJson.chapters.length, 0);
+  });
+
   it("supports custom RBAC roles, modifying built-in roles, and scoped role-table edit access", async () => {
     const adminCookie = createSignedSessionCookie("usr_admin", "admin@i-gymyouth.org");
     const coordCookie = createSignedSessionCookie("usr_coord_in", "coord-in@i-gymyouth.org");

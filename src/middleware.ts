@@ -195,6 +195,11 @@ async function queueMutationPurges(
     queueCachePurge(env, "igymweb", urls, waitUntil);
     return;
   }
+  const geoMapMatch = path.match(/^\/api\/chapters\/([a-zA-Z]{2})\/geo-map\/?$/);
+  if (geoMapMatch) {
+    queueCachePurge(env, "igymweb", igymwebChapterPurgeUrls(geoMapMatch[1]), waitUntil);
+    return;
+  }
   if (path.startsWith("/api/cms/pages")) {
     const slug = strField(body.page, "slug") || context.url.searchParams.get("slug") || "";
     if (slug) queueCachePurge(env, "igymweb", igymwebPagePurgeUrls(slug), waitUntil);
