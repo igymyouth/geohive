@@ -73,6 +73,7 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
 
   // Bulk CSV/TSV Import
   const [bulkText, setBulkText] = useState("");
+  const [bulkPublished, setBulkPublished] = useState(true);
   const [importingBulk, setImportingBulk] = useState(false);
 
   const loadChaptersAndMembers = useCallback(async () => {
@@ -275,6 +276,7 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
             contact: cols[3] || "",
             institution: cols[4] || "",
             isLead: /^(1|true|yes|lead)$/i.test(cols[5] || ""),
+            published: bulkPublished,
           }),
         });
         if (res.ok) {
@@ -862,6 +864,14 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
                   placeholder={"in, Aarav Sharma, Chapter Lead, aarav@example.org, IISER Pune, true\nca, Maya Lin, Youth Leader, maya@example.org, UBC, false"}
                 />
               </div>
+              <label style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", margin: "0 0.75rem 0 0" }}>
+                <input
+                  type="checkbox"
+                  checked={bulkPublished}
+                  onChange={(e) => setBulkPublished(e.target.checked)}
+                />
+                Published
+              </label>
               <button type="submit" disabled={importingBulk || !bulkText.trim()} className="btn btn-ghost btn-sm">
                 {importingBulk ? "Importing..." : "Import Pasted Rows"}
               </button>
