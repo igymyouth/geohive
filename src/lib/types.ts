@@ -461,6 +461,10 @@ export interface GeoHiveEnv {
   KEEPALIVE_TOKEN?: string;
   NOTIFY_TOKEN?: string;
   CHAPTER_IMPORT_TOKEN?: string;
+  PREVIEW_SIGNING_SECRET?: string;
+  CF_PURGE_API_TOKEN?: string;
+  CF_ZONE_ID_IGYMWEB?: string;
+  CF_ZONE_ID_GEOLINKS?: string;
   FIREBASE_AUTH_PROJECT_ID?: string;
   FIREBASE_SERVICE_ACCOUNT?: string;
   BOOTSTRAP_ADMIN_EMAILS?: string;

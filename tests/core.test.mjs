@@ -62,10 +62,11 @@ describe("GeoHive Core Libraries", () => {
   let qrLib;
   let htmlSanitize;
   let sessionLib;
+  let cfPurgeLib;
 
   before(async () => {
     fs.mkdirSync(TMP_TEST_OUT, { recursive: true });
-    [rbac, tickets, emailLib, validation, firestore, firebaseJwt, icsLib, tlmLib, githubLib, b2Lib, membersLib, financeLib, eventsEmailLib, cmsLib, linksLib, qrLib, htmlSanitize, sessionLib] = await Promise.all([
+    [rbac, tickets, emailLib, validation, firestore, firebaseJwt, icsLib, tlmLib, githubLib, b2Lib, membersLib, financeLib, eventsEmailLib, cmsLib, linksLib, qrLib, htmlSanitize, sessionLib, cfPurgeLib] = await Promise.all([
       loadTsModule("src/lib/rbac.ts"),
       loadTsModule("src/lib/tickets.ts"),
       loadTsModule("src/lib/email.ts"),
@@ -84,6 +85,7 @@ describe("GeoHive Core Libraries", () => {
       loadTsModule("src/lib/qr.ts"),
       loadTsModule("src/lib/html-sanitize.ts"),
       loadTsModule("src/lib/session.ts"),
+      loadTsModule("src/lib/cf-purge.ts"),
     ]);
   });
 
@@ -511,6 +513,43 @@ describe("GeoHive Core Libraries", () => {
       await githubLib.verifyRunnerSecret(reqOk, { DEPLOY_CALLBACK_SECRET: "runner-secret-123456" }, "KEEPALIVE_TOKEN"),
       false,
     );
+  });
+
+  it("debounces, dedupes, and chunks cache purges, and no-ops without config", async () => {
+    const calls = [];
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async (url, init) => {
+      calls.push({ url: String(url), body: JSON.parse(init.body) });
+      return new Response(JSON.stringify({ success: true }), { status: 200 });
+    };
+    try {
+      const env = { CF_PURGE_API_TOKEN: "purge-token-test", CF_ZONE_ID_IGYMWEB: "zone-igym" };
+      cfPurgeLib.queueCachePurge(env, "igymweb", cfPurgeLib.igymwebChapterPurgeUrls("ca"));
+      cfPurgeLib.queueCachePurge(env, "igymweb", cfPurgeLib.igymwebChapterPurgeUrls("ca"));
+      await cfPurgeLib.flushCachePurgeNow(env);
+      assert.equal(calls.length, 1);
+      assert.match(calls[0].url, /zones\/zone-igym\/purge_cache/);
+      assert.ok(calls[0].body.urls.includes("https://i-gymyouth.org/ca"));
+      assert.ok(calls[0].body.urls.includes("https://i-gymyouth.org/youth-leaders/"));
+
+      calls.length = 0;
+      const many = Array.from({ length: 150 }, (_, i) => `https://i-gymyouth.org/p/${i}`);
+      cfPurgeLib.queueCachePurge(env, "igymweb", many);
+      await cfPurgeLib.flushCachePurgeNow(env);
+      assert.deepEqual(calls.map((c) => c.body.urls.length), [100, 50]);
+
+      calls.length = 0;
+      cfPurgeLib.queueCachePurge({}, "igymweb", ["https://i-gymyouth.org/"]);
+      await cfPurgeLib.flushCachePurgeNow({});
+      assert.equal(calls.length, 0);
+
+      const gl = cfPurgeLib.geolinksPurgeUrls({ handle: "ca", shortSlug: "join", blogSlug: "hello" });
+      assert.ok(gl.includes("https://links.i-gymyouth.org/c/ca"));
+      assert.ok(gl.includes("https://links.i-gymyouth.org/qr/join.svg"));
+      assert.ok(gl.includes("https://links.i-gymyouth.org/blog/hello/"));
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 
   it("signs Backblaze B2 S3 SigV4 requests, presigned URLs, and safe object keys", async () => {
