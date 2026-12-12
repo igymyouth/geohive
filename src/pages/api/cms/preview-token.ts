@@ -4,6 +4,7 @@ import { requireFeatureAccess } from "../../../lib/features-server";
 import { createPreviewToken, PREVIEW_TTL_SECONDS } from "../../../lib/preview";
 import { normalizeSlug } from "../../../lib/validation";
 import { writeAuditLog } from "../../../lib/audit";
+import { isCoreAdmin } from "../../../lib/rbac";
 
 export const prerender = false;
 
@@ -14,6 +15,11 @@ export const POST: APIRoute = async ({ request }) => {
   const env = await getRuntimeEnv();
   const gate = await requireFeatureAccess(env, request, "cms");
   if (!gate.ok) return gate.response;
+  // Drafts are Core-Admin-only (cms/pages GET hides them from other cms
+  // holders); minting must not widen that boundary.
+  if (!isCoreAdmin(gate.user)) {
+    return Response.json({ error: "Forbidden: Core Admin required." }, { status: 403 });
+  }
 
   const body = (await request.json().catch(() => ({}))) as { slug?: string };
   const slug = normalizeSlug(String(body.slug ?? ""));

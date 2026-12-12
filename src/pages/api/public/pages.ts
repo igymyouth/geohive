@@ -21,11 +21,10 @@ export const GET: APIRoute = async ({ request, url }) => {
     // Draft preview: a valid HMAC preview token for this slug (forwarded by
     // igymweb's middleware-verified preview mode) unlocks the unpublished
     // row; the response is private and never edge-cacheable.
-    const previewToken =
-      request.headers.get("x-geohive-preview")?.trim() || url.searchParams.get("preview")?.trim() || "";
+    const previewToken = request.headers.get("x-geohive-preview")?.trim() || "";
     const previewClaims = previewToken ? await verifyPreviewToken(env, previewToken, clean) : null;
     const page = await env.DB.prepare(
-      `SELECT slug, title, eyebrow, summary, body_md, hero_image_url, seo_title, seo_description, sections_json, updated_at
+      `SELECT slug, title, eyebrow, summary, body_md, hero_image_url, seo_title, seo_description, sections_json, published, updated_at
        FROM cms_pages WHERE slug = ?1${previewClaims ? "" : " AND published = 1"}`,
     )
       .bind(clean)
@@ -35,7 +34,7 @@ export const GET: APIRoute = async ({ request, url }) => {
       return Response.json(
         {
           page: { ...page, hero_image_url: sanitizePublicUrl(page.hero_image_url, true) },
-          draft: true,
+          draft: page.published === 0,
         },
         { headers: { "cache-control": "private, no-store" } },
       );

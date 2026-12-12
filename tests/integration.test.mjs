@@ -704,6 +704,13 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     });
     assert.equal(mintUnauth.status, 401);
 
+    const mintAsCoord = await worker.fetch("http://geohive.local/api/cms/preview-token", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: coordCookie },
+      body: JSON.stringify({ slug: "preview-probe" }),
+    });
+    assert.equal(mintAsCoord.status, 403);
+
     const mint = await worker.fetch("http://geohive.local/api/cms/preview-token", {
       method: "POST",
       headers: { "content-type": "application/json", cookie: adminCookie },
