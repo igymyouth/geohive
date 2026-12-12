@@ -220,18 +220,40 @@ async function queueMutationPurges(
     return;
   }
   if (path === "/api/configs") {
-    // Config edits can change the igymweb banner/redirects on SSR pages.
-    queueCachePurge(
-      env,
-      "igymweb",
-      [
-        ...igymwebDirectoryPurgeUrls(),
-        ...igymwebPagePurgeUrls("about"),
-        ...igymwebPagePurgeUrls("i-gym-committee"),
-        ...igymwebEventsPurgeUrls(),
-      ],
-      waitUntil,
-    );
+    // Config edits can change the igymweb banner/redirects on every SSR
+    // Layout page, so enumerate the public detail surfaces from D1 (only
+    // when purge is configured; bounded by published-row limits).
+    const urls = [
+      ...igymwebDirectoryPurgeUrls(),
+      ...igymwebPagePurgeUrls("about"),
+      ...igymwebPagePurgeUrls("i-gym-committee"),
+      ...igymwebEventsPurgeUrls(),
+    ];
+    if (env.CF_PURGE_API_TOKEN?.trim()) {
+      try {
+        const codes = await env.DB.prepare(
+          "SELECT code FROM chapters WHERE published = 1 LIMIT 200",
+        ).all<{ code: string }>();
+        for (const row of codes.results ?? []) urls.push(...igymwebChapterPurgeUrls(row.code));
+        const members = await env.DB.prepare(
+          "SELECT slug FROM chapter_members WHERE published = 1 AND slug IS NOT NULL LIMIT 500",
+        ).all<{ slug: string }>();
+        for (const row of members.results ?? []) {
+          if (row.slug) urls.push(`https://i-gymyouth.org/members/${row.slug}`);
+        }
+        const pasts = await env.DB.prepare(
+          "SELECT slug FROM past_events WHERE published = 1 LIMIT 200",
+        ).all<{ slug: string }>();
+        for (const row of pasts.results ?? []) urls.push(...igymwebEventsPurgeUrls(row.slug));
+        const pages = await env.DB.prepare(
+          "SELECT slug FROM cms_pages WHERE published = 1 LIMIT 100",
+        ).all<{ slug: string }>();
+        for (const row of pages.results ?? []) urls.push(...igymwebPagePurgeUrls(row.slug));
+      } catch {
+        // Enumeration is best-effort; base URLs above still purge.
+      }
+    }
+    queueCachePurge(env, "igymweb", urls, waitUntil);
     return;
   }
   if (path.startsWith("/api/links")) {
