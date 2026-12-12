@@ -12,6 +12,7 @@
 - **Never:** add dependencies without asking, rewrite working code for style, delete/skip tests, commit secrets, run `db:migrate:remote` / `secrets:push` / deploy without approval.
 
 ## Mandatory End-of-Turn Documentation & Commit Rule
+**Documentation sync is mandatory — every turn, no exceptions (root `AGENTS.md` §4.5).** A turn that leaves `TODO.md`/`README.md`/`../PROJECT_CONTEXT.md`/`../EXPANSION_CONTEXT.md` current-state stale (SHAs, ahead/push counts, test counts, deployed state) is incomplete; fix it in the same turn and commit with the code. Only exception: a purely read-only Q&A turn with no changes and no new verified state.
 Before finishing **any** turn in `geohive`:
 1. **Update Tracking & Context Docs:**
    - Update `TODO.md` (`geohive/TODO.md`) for any completed, added, or revised tasks.
