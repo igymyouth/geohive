@@ -26,6 +26,11 @@
   - *Touches:* `geohive/src/components/DashboardApp.tsx` (tab shell), `geohive/src/components/*.tsx` (all panels), `geohive/src/styles/global.css`, `geohive/src/layouts/Layout.astro` / `Nav.astro` / `Footer.astro` if shared chrome changes, `geohive/src/pages/login.astro` if the sign-in screen is included, `geohive/tests/core.test.mjs` (UI string-scan assertions may need updating), `geohive/README.md` if screenshots/structure descriptions change.
   - *Verify:* lint/check/typecheck/build + tests green; before/after screenshots of every tab at desktop + mobile widths reviewed by the operator.
 
+## Recently Completed (2026-12-12 second batch — SSR migration, previews, purge, security hardening; pushed/deployed 2026-12-12)
+- [x] **igymweb Phases 1–4 + geohive features (see `../EXPANSION_CONTEXT.md` §14):** service bindings both public workers; signed HMAC draft previews (mint Core-Admin-only, middleware cache-bypass, draft-aware public feed, `/p/[slug]`, panel Preview button); debounced Zone cache purge on all public mutations (zone ids configured; `CF_PURGE_API_TOKEN` operator provisioning pending — purge no-ops until set); home/about/youth-leaders/committee SSR conversion; igym-2025/2026 seeded to `past_events` + static pages retired; outreach stories seeded + `outreach-local.ts` retired; committee seeded to `cms_pages`; banner surfacing; Firestore build fallback retired; 1-click Shortlink+QR shortcuts in CMS/TLM panels.
+- [x] **Security batch:** session revocation on logout (migration `0016_session_revocations`), bearer/session UID pinning (no silent rebind), jti-nonce session tokens, Secure-cookie rule (https + localhost), sanitizer mirror-hash pins (both suites), `esbuild` declared devDependency, CI permissions/timeouts/concurrency, finance currency guard, Firestore pagination cap, batched chapter sync, links SQL pushdown, stored media Content-Type verification. Suites: geohive 43, igymweb 10, geolinks 17.
+- [x] **Legal batch:** retention schedules + member-republication disclosure (igymweb), deploy-job PII + applications-sync + revocation disclosure (geohive), geolinks Terms page + referrer/analytics corrections.
+
 ## Recently Completed (2026-12-12 remediation batch — pushed/deployed 2026-12-12)
 - [x] **Scoped runner tokens + keepalive recipient lock + hermetic tests (`69794fb`):** `verifyRunnerSecret` takes a scope (`DEPLOY_CALLBACK_SECRET` deploy callback/job, `KEEPALIVE_TOKEN` email keepalive, `NOTIFY_TOKEN` applications digest, `CHAPTER_IMPORT_TOKEN` Firestore import); legacy fallback removed 2026-12-12 (`f0c31a5`) after provisioning. Keepalive no longer accepts a caller-supplied `to` (fixed ops inbox). Integration harness blanks `GITHUB_TOKEN`/`FIREBASE_SERVICE_ACCOUNT` — a local `.dev.vars` token previously leaked into the test worker and fired a real igymweb dispatch (audit `../AUDIT_2026-12-12.md`). Fresh scoped values are staged in local `.dev.vars`/`.secrets.prod.json` (gitignored). **Rollout completed 2026-12-12:** GitHub secrets set (geohive `GEOHIVE_CRON_TOKEN`/`GEOHIVE_NOTIFY_TOKEN`, igymweb `GEOHIVE_DEPLOY_TOKEN`), `npm run secrets:push` (19 secrets), pushed/deployed (CI `48928868929`), legacy fallback removed (`f0c31a5`). Also seeded prod shortlink `/s/join` -> `https://i-gymyouth.org/get-involved` (`lnk_6fa41f84542544`, published); resolve + `/s/join` 302 + QR 200 verified live.
 - [x] **Bulk member import publish parity (`9b8c9d9`):** see Milestone 3 item below. Tests: lint/check/typecheck/build + `40/40`.
@@ -172,7 +177,7 @@
 - [x] Retired `sheet-sync-deploy.yml` in `igymweb` and revoked the external Google Sheets (`GYM members 2026 Updated list`) Apps Script sync PAT in favor of GeoHive `Member Sheet` + `geohive-deploy.yml`.
 - [ ] **Post-Cutover `igymweb` SSR-Native & GeoHive-Native Tidy-Up (Tracked in [../igymweb/TODO.md](../igymweb/TODO.md)):**
   - *Touches:* `igymweb/src/middleware.ts`, `igymweb/src/lib/geohive.ts`, `igymweb/src/pages/{index,about,youth-leaders,i-gym-committee}.astro`, `igymweb/src/pages/events/past/*`, `igymweb/src/data/outreach-local.ts`, `geohive/src/pages/api/cms/*`
-  - [ ] Convert remaining GeoHive-backed prerendered pages (`/`, `/youth-leaders` with prebuilt SVG outlines, `/about`, `/i-gym-committee`) to `prerender = false`, migrate `igym-2025`/`igym-2026` + `outreach-local.ts` into GeoHive D1/B2, reorder `igymweb/src/middleware.ts` `caches.default` before config fetch, and add debounced Cloudflare Zone Cache Purge from GeoHive so CMS edits no longer depend on CI rebuilds.
+  - [x] Done 2026-12-12: all four pages SSR (outlines via runtime ASSETS loading), igym-2025/2026 + outreach seeded into D1, middleware cache-first ordering (2026-12-11), debounced Zone Cache Purge implemented (token provisioning pending operator step).
 
 ---
 
@@ -181,9 +186,9 @@
 - [x] Added Wrangler/Workerd + local D1 HTTP integration tests ([tests/integration.test.mjs](tests/integration.test.mjs)) verifying `/api/health`, security headers/CSP, JSON & ICS feeds, atomic capacity + duplicate rejection + waitlist overflow + pass cancellation, and `401`/`302` auth enforcement.
 - [x] Expanded Workerd + local D1 integration tests ([tests/integration.test.mjs](tests/integration.test.mjs)) to cover authenticated `403` coordinator role boundaries, `400` config schema validation, `409` optimistic lock conflicts, and TLM quiz auto-grading.
 - [x] Added Astro/Vite CI artifact caching & doc `paths-ignore` in [ci-deploy.yml](.github/workflows/ci-deploy.yml) and `docs/igymweb-geohive-deploy.yml` (retired 2026-12-11) so image/Vite caches persist across CI runs.
-- [ ] **Signed SSR Draft Preview Mode (Primary CMS Preview Path — Replaces Heavy WASM for Content):**
+- [x] **Signed SSR Draft Preview Mode — done 2026-12-12:**
   - *Touches:* `geohive/src/lib/preview.ts`, `geohive/src/pages/api/cms/*`, `geohive/src/components/NormalPagesCmsPanel.tsx`, `igymweb/src/middleware.ts`, `igymweb/src/lib/geohive.ts`
-  - [ ] Mint short-lived HMAC-signed preview tokens in GeoHive (`PREVIEW_SIGNING_SECRET`) so editors can preview unpublished D1/CMS drafts directly on `igymweb`'s SSR Worker (`Cache-Control: private, no-store`, invalid tokens ignored so rate limits are protected), paired with client-side React typing previews (`0` SSR calls).
+  - [x] HMAC preview tokens minted via `POST /api/cms/preview-token` (Core-Admin only), verified at igymweb middleware (invalid tokens never bypass cache), draft feed on `GET /api/public/pages` with `x-geohive-preview` header; Normal Pages panel has a Preview button. Client-side typing previews remain future work.
 - [ ] **WASM Live Preview Stack (Optional Code/Theme Studio Only):**
   - *Touches:* `igymweb/astro.config.mjs`, `geohive/src/components/DashboardApp.tsx`, `geohive/src/pages/api/deploy/*`
   - [ ] Add `ASTRO_PREVIEW_MODE=1` support in `igymweb` (`vite.build.cssMinify: false` to bypass native-only `lightningcss`, `passthroughImageService()` to skip `sharp` WASM).
@@ -216,6 +221,6 @@
 - [x] **Legal Sync & Tests:**
   - [x] Updated [src/pages/privacy.astro](src/pages/privacy.astro) and [src/pages/terms.astro](src/pages/terms.astro) for GeoLinks link publishing, shortlink redirects, and aggregate click counters.
   - [x] Expanded [tests/core.test.mjs](tests/core.test.mjs) and [tests/integration.test.mjs](tests/integration.test.mjs) for shortlink slug validation, reserved slug rejection, open-redirect URL blocking, QR SVG generation, coordinator chapter scoping, and `/api/public/links*` feeds.
-- [ ] **Optional Post-Deploy GeoLinks Polish:**
+- [x] **Optional Post-Deploy GeoLinks Polish — done 2026-12-12 (purge + shortcuts):**
   - *Touches:* `geohive/src/pages/api/links/*`, `geohive/src/components/LinksPanel.tsx`, `geohive/src/components/DashboardApp.tsx`, `geohive/src/components/CmsEventsPanel.tsx`
-  - [ ] Add debounced Cloudflare Zone Cache Purge for `links.i-gymyouth.org` and `/api/public/links*` on link edits, plus 1-click **"Create Shortlink & QR"** shortcuts inside Events/Outreach/TLM panels.
+  - [x] Debounced purge wired for links mutations (middleware) and 1-click Shortlink+QR buttons in CMS Events (outreach/past rows) and TLM items (`ShortlinkQrButton`).
