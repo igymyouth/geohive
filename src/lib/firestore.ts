@@ -121,8 +121,14 @@ export async function fetchFirestoreCollection(
   const token = await getAccessToken(sa);
   const docs: Array<{ id: string; data: Record<string, unknown> }> = [];
   let pageToken = "";
+  let pages = 0;
+  const MAX_PAGES = 50; // 50 x 300 = 15,000 docs hard cap (runaway-loop guard)
 
   do {
+    pages += 1;
+    if (pages > MAX_PAGES) {
+      throw new Error(`Firestore collection "${collectionName}" exceeds ${MAX_PAGES} pages; refusing unbounded fetch`);
+    }
     const url = new URL(
       `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(sa.project_id)}/databases/(default)/documents/${encodeURIComponent(collectionName)}`,
     );

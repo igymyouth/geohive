@@ -57,6 +57,9 @@ export async function syncChaptersFromFirestore(params: {
   let membersCreated = 0;
   let membersUpdated = 0;
   let usersCorrelated = 0;
+  // Writes are planned against the pre-sync snapshot, then applied in one
+  // D1 batch sequence at the end (no partial-import half-states on failure).
+  const statements: D1PreparedStatement[] = [];
 
   for (const doc of docs) {
     const data = doc.data || {};
@@ -66,27 +69,28 @@ export async function syncChaptersFromFirestore(params: {
     const name = typeof data.name === "string" ? data.name.trim() : doc.id;
     if (!code || !name) continue;
 
-    await params.db
-      .prepare(
-        `INSERT INTO chapters (code, name, flag, lat, lng, published, updated_by)
-         VALUES (?1, ?2, ?3, ?4, ?5, 1, ?6)
-         ON CONFLICT(code) DO UPDATE SET
-           name = excluded.name,
-           flag = excluded.flag,
-           lat = excluded.lat,
-           lng = excluded.lng,
-           updated_by = excluded.updated_by,
-           updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
-      )
-      .bind(
-        code,
-        name,
-        typeof data.flag === "string" ? data.flag : "",
-        typeof data.lat === "number" ? data.lat : null,
-        typeof data.lng === "number" ? data.lng : null,
-        params.actorUserId ?? null,
-      )
-      .run();
+    statements.push(
+      params.db
+        .prepare(
+          `INSERT INTO chapters (code, name, flag, lat, lng, published, updated_by)
+           VALUES (?1, ?2, ?3, ?4, ?5, 1, ?6)
+           ON CONFLICT(code) DO UPDATE SET
+             name = excluded.name,
+             flag = excluded.flag,
+             lat = excluded.lat,
+             lng = excluded.lng,
+             updated_by = excluded.updated_by,
+             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
+        )
+        .bind(
+          code,
+          name,
+          typeof data.flag === "string" ? data.flag : "",
+          typeof data.lat === "number" ? data.lat : null,
+          typeof data.lng === "number" ? data.lng : null,
+          params.actorUserId ?? null,
+        ),
+    );
     chaptersImported += 1;
 
     const rawMembers = Array.isArray(data.memberList) ? data.memberList : [];
@@ -116,18 +120,19 @@ export async function syncChaptersFromFirestore(params: {
 
         if (!existing.user_id && correlatedUserId) usersCorrelated += 1;
 
-        await params.db
-          .prepare(
-            `UPDATE chapter_members
-             SET sort_order = ?1,
-                 slug = ?2,
-                 user_id = COALESCE(user_id, ?3),
-                 bio = CASE WHEN bio = '' AND ?4 != '' THEN ?4 ELSE bio END,
-                 updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-             WHERE id = ?5`,
-          )
-          .bind(i, nextSlug, correlatedUserId, bioFromSheet, existing.id)
-          .run();
+        statements.push(
+          params.db
+            .prepare(
+              `UPDATE chapter_members
+               SET sort_order = ?1,
+                   slug = ?2,
+                   user_id = COALESCE(user_id, ?3),
+                   bio = CASE WHEN bio = '' AND ?4 != '' THEN ?4 ELSE bio END,
+                   updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+               WHERE id = ?5`,
+            )
+            .bind(i, nextSlug, correlatedUserId, bioFromSheet, existing.id),
+        );
         membersUpdated += 1;
       } else {
         const slug = buildUniqueMemberSlug(code, fullName, takenSlugs);
@@ -138,23 +143,24 @@ export async function syncChaptersFromFirestore(params: {
         });
         if (correlatedUserId) usersCorrelated += 1;
 
-        await params.db
-          .prepare(
-            `INSERT INTO chapter_members (
-               id, chapter_code, full_name, role_title, bio, slug, user_id, sort_order, published, updated_by
-             ) VALUES (?1, ?2, ?3, 'Youth Leader', ?4, ?5, ?6, ?7, 1, ?8)`,
-          )
-          .bind(
-            mid,
-            code,
-            fullName,
-            bioFromSheet,
-            slug,
-            correlatedUserId,
-            i,
-            params.actorUserId ?? null,
-          )
-          .run();
+        statements.push(
+          params.db
+            .prepare(
+              `INSERT INTO chapter_members (
+                 id, chapter_code, full_name, role_title, bio, slug, user_id, sort_order, published, updated_by
+               ) VALUES (?1, ?2, ?3, 'Youth Leader', ?4, ?5, ?6, ?7, 1, ?8)`,
+            )
+            .bind(
+              mid,
+              code,
+              fullName,
+              bioFromSheet,
+              slug,
+              correlatedUserId,
+              i,
+              params.actorUserId ?? null,
+            ),
+        );
 
         byChapterAndName.set(lookupKey, {
           id: mid,
@@ -167,6 +173,10 @@ export async function syncChaptersFromFirestore(params: {
         membersCreated += 1;
       }
     }
+  }
+
+  for (let i = 0; i < statements.length; i += 250) {
+    await params.db.batch(statements.slice(i, i + 250));
   }
 
   return { chaptersImported, membersCreated, membersUpdated, usersCorrelated };

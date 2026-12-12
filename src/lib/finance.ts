@@ -84,6 +84,10 @@ export function computePortfolioRollups(
   for (const e of entries) {
     const bucket = direct.get(e.portfolio_id);
     if (!bucket) continue;
+    // Entries carry their own currency: never mix a foreign-currency entry
+    // into a portfolio's minor-unit totals.
+    const owner = byId.get(e.portfolio_id);
+    if (owner && normalizeCurrencyCode(e.currency) !== normalizeCurrencyCode(owner.currency)) continue;
     if (e.status === "rejected" || e.status === "cancelled") continue;
 
     if (isInflowEntryKind(e.entry_kind)) {

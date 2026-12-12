@@ -17,16 +17,32 @@ export const GET: APIRoute = async ({ url }) => {
   const tagFilter = (url.searchParams.get("tag") || "").trim().toLowerCase();
   const qFilter = (url.searchParams.get("q") || "").trim().toLowerCase();
 
+  // Push profile/kind filters into SQL (bound params, static fragments
+  // only) so filtered feeds are not crowded out by the LIMIT 300 window;
+  // tag/q remain JS-side filters over the returned rows.
+  const linkClauses = [
+    "published = 1",
+    "(expires_at IS NULL OR expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
+  ];
+  const linkBinds: string[] = [];
+  if (profileHandle && profileHandle !== "global") {
+    linkClauses.push("(LOWER(profile_handle) = ?1 OR LOWER(COALESCE(chapter_code, '')) = ?2)");
+    linkBinds.push(profileHandle, profileHandle);
+  }
+  if (kindFilter) {
+    linkClauses.push(`LOWER(kind) = ?${linkBinds.length + 1}`);
+    linkBinds.push(kindFilter);
+  }
+  const linksQuery = env.DB.prepare(
+    `SELECT * FROM links
+     WHERE ${linkClauses.join(" AND ")}
+     ORDER BY is_pinned DESC, sort_order ASC, published_at DESC
+     LIMIT 300`,
+  );
   const [profilesRes, linksRes] = await Promise.all([
     env.DB.prepare("SELECT * FROM link_profiles WHERE published = 1 ORDER BY handle ASC LIMIT 100")
       .all<LinkProfileRecord>(),
-    env.DB.prepare(
-      `SELECT * FROM links
-       WHERE published = 1
-         AND (expires_at IS NULL OR expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-       ORDER BY is_pinned DESC, sort_order ASC, published_at DESC
-       LIMIT 300`,
-    ).all<GeoLinkRecord>(),
+    (linkBinds.length ? linksQuery.bind(...linkBinds) : linksQuery).all<GeoLinkRecord>(),
   ]);
 
   const profiles = (profilesRes.results ?? []).map((p) => ({

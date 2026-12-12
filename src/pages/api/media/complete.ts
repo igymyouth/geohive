@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../lib/cf-env";
 import { requireFeatureAccess } from "../../../lib/features-server";
-import { getB2Object, isSafeObjectKey, parseB2Config } from "../../../lib/b2";
+import { getB2Object, isAllowedMediaMime, isSafeObjectKey, parseB2Config } from "../../../lib/b2";
 import { canManageEvent } from "../../../lib/rbac";
 import {
   MAX_PRESIGNED_UPLOAD_BYTES,
@@ -86,6 +86,17 @@ export const POST: APIRoute = async ({ request }) => {
     );
   }
 
+  // Verify the actual stored Content-Type against the caller-declared one:
+  // an allowed upstream type wins; a disallowed/mismatched type is rejected.
+  const upstreamType = (upstream.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  let effectiveContentType = check.contentType;
+  if (upstreamType) {
+    if (!isAllowedMediaMime(upstreamType, check.visibility)) {
+      return Response.json({ error: "Stored object Content-Type is not allowed." }, { status: 400 });
+    }
+    effectiveContentType = upstreamType;
+  }
+
   // Prefer the upstream total from Content-Range ("bytes 0-0/<total>") over
   // caller-asserted bytes when B2 reports it.
   let recordedBytes = typeof body.bytes === "number" ? body.bytes : 0;
@@ -99,7 +110,7 @@ export const POST: APIRoute = async ({ request }) => {
   const asset = await recordMediaAsset(env, user, {
     objectKey,
     filename: check.filename,
-    contentType: check.contentType,
+    contentType: effectiveContentType,
     bytes: recordedBytes,
     visibility: check.visibility,
     chapterCode: check.chapterCode,
