@@ -2,6 +2,7 @@ import { useState } from "react";
 import { parseJsonArraySafe, type CmsFact, type OutreachImage, type OutreachImageLayout, type OutreachStep } from "../lib/cms";
 import { isCoreAdmin as checkCoreAdmin } from "../lib/rbac";
 import type { ChapterRecord, OutreachItemRecord, PastEventRecord, SessionUser } from "../lib/types";
+import ShortlinkQrButton from "./ShortlinkQrButton";
 
 interface Props {
   user: SessionUser;
@@ -272,6 +273,12 @@ export default function CmsEventsPanel({
                             Delete
                           </button>
                         )}
+                        <ShortlinkQrButton
+                          title={o.title}
+                          url={`https://i-gymyouth.org/events/outreach#${encodeURIComponent(o.slug || o.id)}`}
+                          chapterCode={o.chapter_code}
+                          onBanner={onBanner}
+                        />
                       </div>
                     </td>
                   </tr>
@@ -306,6 +313,13 @@ export default function CmsEventsPanel({
                         </button>
                       </div>
                     )}
+                    <div style={{ marginTop: "0.3rem" }}>
+                      <ShortlinkQrButton
+                        title={p.title}
+                        url={`https://i-gymyouth.org/events/past/${encodeURIComponent(p.slug)}`}
+                        onBanner={onBanner}
+                      />
+                    </div>
                   </td>
                 </tr>
               ))}

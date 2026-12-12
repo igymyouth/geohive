@@ -8,6 +8,7 @@ import type {
   TlmGrantRecord,
   TlmItemRecord,
 } from "../lib/types";
+import ShortlinkQrButton from "./ShortlinkQrButton";
 
 interface Props {
   user: SessionUser;
@@ -215,6 +216,14 @@ export default function TlmManagerPanel({ user, events, onBanner }: Props) {
                 {items.map((it) => (
                   <li key={it.id} style={{ marginBottom: "0.35rem" }}>
                     <strong>{it.title}</strong> <span className="tag">{it.item_type}</span>{" "}
+                    {it.resource_url && (
+                      <ShortlinkQrButton
+                        title={it.title}
+                        url={it.resource_url}
+                        chapterCode={activeCol.chapter_code}
+                        onBanner={onBanner}
+                      />
+                    )}{" "}
                     <button
                       type="button"
                       className="btn btn-ghost btn-sm"
