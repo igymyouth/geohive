@@ -45,6 +45,21 @@ function isLocalhostHost(host: string): boolean {
   return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1";
 }
 
+/** Cheap pre-check so non-purge mutations (auth, hit pings, registrations)
+ * pay zero purge overhead — no body clone, no env lookup, no prefetch. */
+function isPurgeCandidatePath(path: string): boolean {
+  return (
+    path === "/api/chapters" ||
+    path === "/api/configs" ||
+    path === "/api/events" ||
+    path.startsWith("/api/links") ||
+    path.startsWith("/api/cms/pages") ||
+    path.startsWith("/api/cms/content") ||
+    /^\/api\/chapters\/[a-zA-Z]{2}\/members\/?$/.test(path) ||
+    /^\/api\/events\/[^/]+\/manage\/?$/.test(path)
+  );
+}
+
 function strField(obj: unknown, key: string): string {
   if (!obj || typeof obj !== "object") return "";
   const v = (obj as Record<string, unknown>)[key];
@@ -319,7 +334,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
       requestHint = null;
     }
   }
-  const prefetch = isMutation
+  const purgeCandidate = isMutation && isPurgeCandidatePath(url.pathname);
+  const prefetch = purgeCandidate
     ? await prefetchPurgeHints(url, method, requestHint)
     : EMPTY_PREFETCH;
 
@@ -334,7 +350,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     throw new Error("Internal server error");
   }
 
-  if (isMutation && url.pathname.startsWith("/api/") && response.status >= 200 && response.status < 300) {
+  if (purgeCandidate && response.status >= 200 && response.status < 300) {
     try {
       const responseBody: unknown = await response
         .clone()
