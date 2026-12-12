@@ -2,6 +2,7 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "geohive",
   "main": "@astrojs/cloudflare/entrypoints/server",
+  "routes": [{ "pattern": "geohive.i-gymyouth.org", "custom_domain": true }],
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
   "assets": {

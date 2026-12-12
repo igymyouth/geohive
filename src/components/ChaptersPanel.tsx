@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import CmsEventsPanel from "./CmsEventsPanel";
 import NormalPagesCmsPanel from "./NormalPagesCmsPanel";
-import { chapterFlagUrl, escapeCsvCell } from "../lib/members";
+import { chapterFlagUrl } from "../lib/members";
+import { buildMembersCsv, parseBulkMemberLine } from "../lib/chapters-csv";
 import { isCoreAdmin as checkCoreAdmin } from "../lib/rbac";
 import type {
   ChapterMemberRecord,
@@ -200,41 +201,7 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
   };
 
   const handleExportCsv = () => {
-    const headers = [
-      "id",
-      "country",
-      "chapter_code",
-      "full_name",
-      "role_title",
-      "institution",
-      "contact",
-      "slug",
-      "user_id",
-      "is_lead",
-      "published",
-      "sort_order",
-      "bio",
-    ];
-    const rows = filteredMembers.map((m) =>
-      [
-        m.id,
-        countryNameByCode.get(m.chapter_code.toLowerCase()) || m.chapter_code.toUpperCase(),
-        m.chapter_code,
-        m.full_name,
-        m.role_title,
-        m.institution,
-        m.contact,
-        m.slug || "",
-        m.user_id || "",
-        m.is_lead,
-        m.published,
-        m.sort_order,
-        m.bio,
-      ]
-        .map(escapeCsvCell)
-        .join(","),
-    );
-    const csv = [headers.join(","), ...rows].join("\r\n");
+    const csv = buildMembersCsv(filteredMembers, countryNameByCode);
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -257,25 +224,21 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
     let firstErr = "";
     try {
       for (const line of lines) {
-        const cols = line.includes("\t")
-          ? line.split("\t").map((s) => s.trim())
-          : line.split(",").map((s) => s.trim());
-        const targetCode = (cols[0] || memChapter || user.chapterCode || "").toLowerCase();
-        const fullName = cols[1] || "";
-        if (!targetCode || fullName.length < 2) {
+        const parsed = parseBulkMemberLine(line, memChapter || user.chapterCode || "");
+        if (!parsed) {
           failed += 1;
           if (!firstErr) firstErr = `Invalid row: "${line}"`;
           continue;
         }
-        const res = await fetch(`/api/chapters/${encodeURIComponent(targetCode)}/members`, {
+        const res = await fetch(`/api/chapters/${encodeURIComponent(parsed.chapterCode)}/members`, {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
-            fullName,
-            roleTitle: cols[2] || "Youth Leader",
-            contact: cols[3] || "",
-            institution: cols[4] || "",
-            isLead: /^(1|true|yes|lead)$/i.test(cols[5] || ""),
+            fullName: parsed.fullName,
+            roleTitle: parsed.roleTitle,
+            contact: parsed.contact,
+            institution: parsed.institution,
+            isLead: parsed.isLead,
             published: bulkPublished,
           }),
         });

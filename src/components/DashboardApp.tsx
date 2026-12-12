@@ -9,7 +9,12 @@ import MemberProfilePanel from "./MemberProfilePanel";
 import FinancePanel from "./FinancePanel";
 import RbacRolesPanel from "./RbacRolesPanel";
 import LinksPanel from "./LinksPanel";
-import { getEffectiveBaseRole, isCoreAdmin as checkCoreAdmin, resolveUserCapabilities } from "../lib/rbac";
+import { isCoreAdmin as checkCoreAdmin, resolveUserCapabilities } from "../lib/rbac";
+import {
+  canManageAnyEvent as resolveCanManageAnyEvent,
+  visibleTabsForUser,
+  type DashboardTabKey,
+} from "../lib/dashboard-tabs";
 import type {
   CmsConfigRecord,
   DeployJobRecord,
@@ -23,36 +28,17 @@ interface Props {
   initialUser: SessionUser;
 }
 
-type TabKey = "events" | "chapters" | "links" | "tlm" | "media" | "expenses" | "profile" | "configs" | "deploys" | "users" | "igymweb";
-
 export default function DashboardApp({ initialUser }: Props) {
   const [currentUser, setCurrentUser] = useState<SessionUser>(initialUser);
   const [liveCaps, setLiveCaps] = useState<FeatureMap>(
     () => initialUser.capabilities ?? resolveUserCapabilities(initialUser),
   );
   const isCoreAdmin = checkCoreAdmin(currentUser);
-  const effectiveBase = getEffectiveBaseRole(currentUser);
-  const canManageAnyEvent =
-    isCoreAdmin ||
-    effectiveBase === "chapter_coordinator" ||
-    Boolean(liveCaps.events || liveCaps.cms || liveCaps.media);
   const caps = liveCaps;
+  const canManageAnyEvent = resolveCanManageAnyEvent(currentUser, caps);
+  const visibleTabs = visibleTabsForUser(currentUser, caps);
 
-  const visibleTabs: Array<[TabKey, string]> = [
-    ...(caps.events ? ([["events", "Events & Registration"]] as Array<[TabKey, string]>) : []),
-    ...(caps.cms ? ([["chapters", "Members Sheet & CMS"]] as Array<[TabKey, string]>) : []),
-    ...(caps.links ? ([["links", "GeoLinks & QR"]] as Array<[TabKey, string]>) : []),
-    ...(caps.tlm && canManageAnyEvent ? ([["tlm", "TLM / LMS"]] as Array<[TabKey, string]>) : []),
-    ...(caps.media ? ([["media", "Media & B2"]] as Array<[TabKey, string]>) : []),
-    ...(caps.expenses ? ([["expenses", "Expenses & Budgets"]] as Array<[TabKey, string]>) : []),
-    ...(caps.deploys ? ([["deploys", "Deploys"]] as Array<[TabKey, string]>) : []),
-    ...(caps.applications ? ([["igymweb", "Applications & Audit"]] as Array<[TabKey, string]>) : []),
-    ...(caps.configs ? ([["configs", "Config & Flags"]] as Array<[TabKey, string]>) : []),
-    ...(caps.roles ? ([["users", "RBAC & Roles"]] as Array<[TabKey, string]>) : []),
-    ...(caps.profile ? ([["profile", "My Personal Page"]] as Array<[TabKey, string]>) : []),
-  ];
-
-  const [tab, setTab] = useState<TabKey>(visibleTabs[0]?.[0] || "profile");
+  const [tab, setTab] = useState<DashboardTabKey>(visibleTabs[0]?.[0] || "profile");
   const [banner, setBanner] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
 
   // Events state

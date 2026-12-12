@@ -65,10 +65,12 @@ describe("GeoHive Core Libraries", () => {
   let sessionLib;
   let cfPurgeLib;
   let previewLib;
+  let dashboardTabsLib;
+  let chaptersCsvLib;
 
   before(async () => {
     fs.mkdirSync(TMP_TEST_OUT, { recursive: true });
-    [rbac, tickets, emailLib, validation, firestore, firebaseJwt, icsLib, tlmLib, githubLib, b2Lib, membersLib, financeLib, eventsEmailLib, cmsLib, linksLib, qrLib, htmlSanitize, sessionLib, cfPurgeLib, previewLib] = await Promise.all([
+    [rbac, tickets, emailLib, validation, firestore, firebaseJwt, icsLib, tlmLib, githubLib, b2Lib, membersLib, financeLib, eventsEmailLib, cmsLib, linksLib, qrLib, htmlSanitize, sessionLib, cfPurgeLib, previewLib, dashboardTabsLib, chaptersCsvLib] = await Promise.all([
       loadTsModule("src/lib/rbac.ts"),
       loadTsModule("src/lib/tickets.ts"),
       loadTsModule("src/lib/email.ts"),
@@ -89,6 +91,8 @@ describe("GeoHive Core Libraries", () => {
       loadTsModule("src/lib/session.ts"),
       loadTsModule("src/lib/cf-purge.ts"),
       loadTsModule("src/lib/preview.ts"),
+      loadTsModule("src/lib/dashboard-tabs.ts"),
+      loadTsModule("src/lib/chapters-csv.ts"),
     ]);
   });
 
@@ -583,6 +587,72 @@ describe("GeoHive Core Libraries", () => {
     const raw = fs.readFileSync(path.join(ROOT, "src/lib/html-sanitize.ts"), "utf8").replace(/\r\n/g, "\n");
     const hash = createHash("sha256").update(raw).digest("hex");
     assert.equal(hash, "d94792a95ea57213ada01152eb763ea3b094925bba0b88544cd69d7a7118f535");
+  });
+
+  it("derives dashboard tabs from capabilities (extracted logic)", () => {
+    const admin = { id: "1", email: "a@x.org", displayName: "A", role: "core_admin", chapterCode: null, status: "active" };
+    const member = { id: "2", email: "m@x.org", displayName: "M", role: "member", chapterCode: "in", status: "active" };
+    const coord = { id: "3", email: "c@x.org", displayName: "C", role: "chapter_coordinator", chapterCode: "in", status: "active" };
+    const allCaps = {
+      events: true, cms: true, links: true, tlm: true, media: true, expenses: true,
+      profile: true, configs: true, deploys: true, applications: true, roles: true,
+    };
+    assert.deepEqual(
+      dashboardTabsLib.visibleTabsForUser(admin, allCaps).map(([k]) => k),
+      ["events", "chapters", "links", "tlm", "media", "expenses", "deploys", "igymweb", "configs", "users", "profile"],
+    );
+    assert.deepEqual(
+      dashboardTabsLib.visibleTabsForUser(member, { profile: true }).map(([k]) => k),
+      ["profile"],
+    );
+    // TLM tab requires manage-any-event: a plain member with only the tlm
+    // flag sees no TLM tab; a coordinator does.
+    assert.deepEqual(
+      dashboardTabsLib.visibleTabsForUser(member, { tlm: true, profile: true }).map(([k]) => k),
+      ["profile"],
+    );
+    assert.deepEqual(
+      dashboardTabsLib.visibleTabsForUser(coord, { tlm: true, profile: true }).map(([k]) => k),
+      ["tlm", "profile"],
+    );
+    assert.equal(dashboardTabsLib.canManageAnyEvent(member, {}), false);
+    assert.equal(dashboardTabsLib.canManageAnyEvent(member, { cms: true }), true);
+  });
+
+  it("parses bulk member lines and builds the members CSV (extracted logic)", () => {
+    assert.deepEqual(chaptersCsvLib.parseBulkMemberLine("in, Aarav Sharma, Chapter Lead, a@x.org, IISER, true", ""), {
+      chapterCode: "in",
+      fullName: "Aarav Sharma",
+      roleTitle: "Chapter Lead",
+      contact: "a@x.org",
+      institution: "IISER",
+      isLead: true,
+    });
+    assert.deepEqual(chaptersCsvLib.parseBulkMemberLine("ca\tMaya Lin", "in"), {
+      chapterCode: "ca",
+      fullName: "Maya Lin",
+      roleTitle: "Youth Leader",
+      contact: "",
+      institution: "",
+      isLead: false,
+    });
+    assert.equal(chaptersCsvLib.parseBulkMemberLine(", X", ""), null);
+    assert.equal(chaptersCsvLib.parseBulkMemberLine("in, A", ""), null);
+
+    const csv = chaptersCsvLib.buildMembersCsv(
+      [
+        {
+          id: "m1", chapter_code: "in", full_name: "Aarav, S", role_title: "Youth Leader",
+          institution: "IISER", contact: "a@x.org", slug: "in-aarav", user_id: null,
+          is_lead: 1, published: 1, sort_order: 0, bio: "Line\nbreak",
+        },
+      ],
+      new Map([["in", "India"]]),
+    );
+    const [header, ...rows] = csv.split("\r\n");
+    assert.equal(header, "id,country,chapter_code,full_name,role_title,institution,contact,slug,user_id,is_lead,published,sort_order,bio");
+    assert.equal(rows.length, 1);
+    assert.match(rows[0], /^m1,India,in,"Aarav, S",Youth Leader,IISER,a@x\.org,in-aarav,,1,1,0,/);
   });
 
   it("signs Backblaze B2 S3 SigV4 requests, presigned URLs, and safe object keys", async () => {
