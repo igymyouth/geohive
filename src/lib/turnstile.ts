@@ -6,7 +6,6 @@ export async function verifyTurnstileToken(
   env: Partial<GeoHiveEnv>,
   token: string | null | undefined,
   remoteIp?: string | null,
-  productionHost?: string | null,
 ): Promise<{ ok: boolean; error?: string }> {
   const secret = env.TURNSTILE_SECRET_KEY?.trim();
   // Cloudflare always-pass test keys must never reach production: copied
@@ -14,7 +13,7 @@ export async function verifyTurnstileToken(
   // Production detection uses the ENVIRONMENT secret (set only in prod via
   // secrets:push). Hostname checks are unreliable here: custom-domain
   // routing rewrites local test/dev hosts to the production hostname.
-  const isProduction = env.ENVIRONMENT?.trim() === "production";
+  const isProduction = env.ENVIRONMENT?.trim().toLowerCase() === "production";
   if (
     isProduction &&
     (secret?.startsWith(TURNSTILE_TEST_KEY_PREFIX) ||

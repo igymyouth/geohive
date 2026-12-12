@@ -46,7 +46,7 @@ export const POST: APIRoute = async ({ params, request, url }) => {
   }
 
   const ip = request.headers.get("cf-connecting-ip");
-  const turnstile = await verifyTurnstileToken(env, body.turnstileToken, ip, url.hostname);
+  const turnstile = await verifyTurnstileToken(env, body.turnstileToken, ip);
   if (!turnstile.ok) {
     return Response.json({ error: turnstile.error || "Bot check failed" }, { status: 403 });
   }

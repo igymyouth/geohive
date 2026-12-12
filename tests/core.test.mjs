@@ -67,10 +67,11 @@ describe("GeoHive Core Libraries", () => {
   let previewLib;
   let dashboardTabsLib;
   let chaptersCsvLib;
+  let turnstileLib;
 
   before(async () => {
     fs.mkdirSync(TMP_TEST_OUT, { recursive: true });
-    [rbac, tickets, emailLib, validation, firestore, firebaseJwt, icsLib, tlmLib, githubLib, b2Lib, membersLib, financeLib, eventsEmailLib, cmsLib, linksLib, qrLib, htmlSanitize, sessionLib, cfPurgeLib, previewLib, dashboardTabsLib, chaptersCsvLib] = await Promise.all([
+    [rbac, tickets, emailLib, validation, firestore, firebaseJwt, icsLib, tlmLib, githubLib, b2Lib, membersLib, financeLib, eventsEmailLib, cmsLib, linksLib, qrLib, htmlSanitize, sessionLib, cfPurgeLib, previewLib, dashboardTabsLib, chaptersCsvLib, turnstileLib] = await Promise.all([
       loadTsModule("src/lib/rbac.ts"),
       loadTsModule("src/lib/tickets.ts"),
       loadTsModule("src/lib/email.ts"),
@@ -93,6 +94,7 @@ describe("GeoHive Core Libraries", () => {
       loadTsModule("src/lib/preview.ts"),
       loadTsModule("src/lib/dashboard-tabs.ts"),
       loadTsModule("src/lib/chapters-csv.ts"),
+      loadTsModule("src/lib/turnstile.ts"),
     ]);
   });
 
@@ -653,6 +655,41 @@ describe("GeoHive Core Libraries", () => {
     assert.equal(header, "id,country,chapter_code,full_name,role_title,institution,contact,slug,user_id,is_lead,published,sort_order,bio");
     assert.equal(rows.length, 1);
     assert.match(rows[0], /^m1,India,in,"Aarav, S",Youth Leader,IISER,a@x\.org,in-aarav,,1,1,0,/);
+  });
+
+  it("blocks Turnstile test keys in production, allows them elsewhere", async () => {
+    const testSecret = "1x0000000000000000000000000000000AA";
+    let fetchCalled = false;
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async () => {
+      fetchCalled = true;
+      return new Response(JSON.stringify({ success: true }), { status: 200 });
+    };
+    try {
+      const prod = await turnstileLib.verifyTurnstileToken(
+        { ENVIRONMENT: "production", TURNSTILE_SECRET_KEY: testSecret },
+        "any-token",
+      );
+      assert.equal(prod.ok, false);
+      assert.match(prod.error || "", /not configured correctly/);
+      assert.equal(fetchCalled, false);
+
+      const prodCase = await turnstileLib.verifyTurnstileToken(
+        { ENVIRONMENT: "Production", TURNSTILE_SECRET_KEY: testSecret },
+        "any-token",
+      );
+      assert.equal(prodCase.ok, false);
+      assert.equal(fetchCalled, false);
+
+      const dev = await turnstileLib.verifyTurnstileToken(
+        { TURNSTILE_SECRET_KEY: testSecret },
+        "any-token",
+      );
+      assert.equal(dev.ok, true);
+      assert.equal(fetchCalled, true);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 
   it("signs Backblaze B2 S3 SigV4 requests, presigned URLs, and safe object keys", async () => {
