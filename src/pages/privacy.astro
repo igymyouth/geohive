@@ -23,7 +23,7 @@ const user = await getSessionUser(Astro.request, env);
         <code>geohive.i-gymyouth.org</code>.
       </p>
       <p class="mono" style="font-size: 0.85rem; margin: 0.75rem 0 0;">
-        Last updated: December 11, 2026 · Companion site policies:{" "}
+        Last updated: December 12, 2026 · Companion site policies:{" "}
         <a href="https://i-gymyouth.org/privacy" target="_blank" rel="noopener noreferrer">i-gymyouth.org/privacy</a> ·{" "}
         <a href="https://links.i-gymyouth.org/privacy" target="_blank" rel="noopener noreferrer">links.i-gymyouth.org/privacy</a> ·{" "}
         <a href="/terms">Terms of Use</a>
@@ -59,7 +59,9 @@ const user = await getSessionUser(Astro.request, env);
             email/password powered by Google Firebase Authentication (project <code>igym-geohive</code>). Verified
             identity tokens are exchanged for a strictly necessary, HMAC-signed, <code>HttpOnly</code>,{" "}
             <code>SameSite=Lax</code> session cookie (<code>geohive_session</code>) stored in your browser, carrying the{" "}
-            <code>Secure</code> attribute when the site is served over HTTPS. The session cookie expires after 12 hours.
+            <code>Secure</code> attribute whenever the site is served over HTTPS (and on localhost development
+            hosts). The session cookie expires after 12 hours; logging out additionally revokes the token
+            server-side.
             Signed event pass links (<code>/events/[slug]/pass?t=...</code>) are valid for 180 days from issuance unless
             the registration is cancelled. We do not use advertising, behavioral, or cross-site tracking cookies.
           </li>
@@ -131,8 +133,17 @@ const user = await getSessionUser(Astro.request, env);
 
         <h2>5. Data Retention &amp; Your Rights</h2>
         <p>
-          Event registrations, TLM progress records, and organizational finance/audit logs are retained only as long as
-          needed to operate chapters, honor pass access, and maintain non-profit governance records. Depending on
+          Retention periods: session cookies expire after 12 hours (revoked-token hashes are pruned at expiry);
+          signed event pass links remain valid for 180 days unless the registration is cancelled; shortlink hit
+          rate-limiting addresses are processed only transiently in memory (hours at most) and are not stored.
+          Event registrations, TLM progress records, application-triage records, deploy-job history (which records
+          the initiating operator's name and email, also sent as GitHub Actions dispatch inputs), and organizational
+          finance/audit logs (whose metadata may include actor/registrant names and emails for accountability) are
+          retained only as long as needed to operate chapters, honor pass access, and maintain non-profit governance
+          records, and are reviewed periodically for deletion when no longer needed. Get Involved applications
+          originate in the igymweb site's Firestore drop-box; GeoHive triage tooling reads them to track handling
+          status, and copies name/contact details into a chapter member record only when an application is approved
+          and added. Depending on
           applicable law (including GDPR, UK GDPR, India DPDP, PIPEDA, and US state privacy laws), you may request
           access to, correction of, restriction of, or deletion of your personal data—or withdraw consent—at any time by
           emailing <a href="mailto:igymyouth@gmail.com">igymyouth@gmail.com</a> or{" "}
