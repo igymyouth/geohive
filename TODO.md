@@ -176,9 +176,9 @@
   - Not every country has geo maps yet and full GeoHive-backed chapter geo maps are not built yet; once interactive country geological site atlases/maps become GeoHive-backed `igymweb` pages across chapters, add a standalone **Chapter Geo Maps** panel & schema in GeoHive Dashboard.
 - [x] Generated edge `301` redirects in `igymweb` (`src/middleware.ts`) from GeoHive's `igymweb.redirects` config (`GET /api/public/config`) and allowed `https://geohive.i-gymyouth.org` in CSP (`connect-src` and `img-src`).
 - [x] Retired `sheet-sync-deploy.yml` in `igymweb` and revoked the external Google Sheets (`GYM members 2026 Updated list`) Apps Script sync PAT in favor of GeoHive `Member Sheet` + `geohive-deploy.yml`.
-- [ ] **Post-Cutover `igymweb` SSR-Native & GeoHive-Native Tidy-Up (Tracked in [../igymweb/TODO.md](../igymweb/TODO.md)):**
+- [x] **Post-Cutover `igymweb` SSR-Native & GeoHive-Native Tidy-Up — completed 2026-12-12 (tracked in [../igymweb/TODO.md](../igymweb/TODO.md), Phases 1–5 done):**
   - *Touches:* `igymweb/src/middleware.ts`, `igymweb/src/lib/geohive.ts`, `igymweb/src/pages/{index,about,youth-leaders,i-gym-committee}.astro`, `igymweb/src/pages/events/past/*`, `igymweb/src/data/outreach-local.ts`, `geohive/src/pages/api/cms/*`
-  - [x] Done 2026-12-12: all four pages SSR (outlines via runtime ASSETS loading), igym-2025/2026 + outreach seeded into D1, middleware cache-first ordering (2026-12-11), debounced Zone Cache Purge implemented (token provisioning pending operator step).
+  - [x] Done 2026-12-12: all four pages SSR (outlines via runtime ASSETS loading), igym-2025/2026 + outreach seeded into D1, middleware cache-first ordering (2026-12-11), debounced Zone Cache Purge implemented and **live-verified** (operator created the purge token 2026-12-12; `secrets:push` applied — `files` payload key fix `cf-purge.ts` after live 400s proved `urls` wrong; purge -> MISS -> HIT verified same-connection).
 
 ---
 
