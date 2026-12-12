@@ -3,6 +3,7 @@ import { getRuntimeEnv } from "./lib/cf-env";
 import {
   geolinksPurgeUrls,
   igymwebChapterPurgeUrls,
+  igymwebDirectoryPurgeUrls,
   igymwebEventsPurgeUrls,
   igymwebPagePurgeUrls,
   purgeWaitUntil,
@@ -50,6 +51,97 @@ function strField(obj: unknown, key: string): string {
   return typeof v === "string" ? v : "";
 }
 
+interface PurgePrefetch {
+  linkRow: { profile_handle?: string; short_slug?: string; slug?: string } | null;
+  eventChapter: string;
+  memberSlug: string;
+  contentSlug: string;
+  contentChapter: string;
+}
+
+const EMPTY_PREFETCH: PurgePrefetch = {
+  linkRow: null,
+  eventChapter: "",
+  memberSlug: "",
+  contentSlug: "",
+  contentChapter: "",
+};
+
+/**
+ * Capture old-identity values (slugs/handles/chapters) BEFORE a mutation so
+ * renames/deletes can purge both old and new URLs. Only runs when purge is
+ * configured. All best-effort: failures yield an empty prefetch.
+ */
+async function prefetchPurgeHints(
+  url: URL,
+  method: string,
+  requestHint: Record<string, unknown> | null,
+): Promise<PurgePrefetch> {
+  const out: PurgePrefetch = { ...EMPTY_PREFETCH };
+  try {
+    const env = await getRuntimeEnv();
+    if (!env?.CF_PURGE_API_TOKEN?.trim() || !env.DB) return out;
+    const path = url.pathname;
+
+    const linkPrefetch = async (id: string) => {
+      if (!id) return;
+      out.linkRow = await env.DB.prepare(
+        "SELECT profile_handle, short_slug, slug FROM links WHERE id = ?1",
+      )
+        .bind(id)
+        .first<PurgePrefetch["linkRow"]>();
+    };
+    if (path === "/api/links" && method === "DELETE") {
+      await linkPrefetch(url.searchParams.get("id") || "");
+    } else if (path === "/api/links" && method === "PATCH") {
+      await linkPrefetch(strField(requestHint, "id") || url.searchParams.get("id") || "");
+    }
+
+    const manageMatch = path.match(/^\/api\/events\/([^/]+)\/manage\/?$/);
+    if (manageMatch && (method === "PATCH" || method === "DELETE")) {
+      const row = await env.DB.prepare("SELECT chapter_code FROM events WHERE slug = ?1")
+        .bind(decodeURIComponent(manageMatch[1]))
+        .first<{ chapter_code?: string }>();
+      out.eventChapter = row?.chapter_code ?? "";
+    }
+
+    const memberMatch = path.match(/^\/api\/chapters\/([a-zA-Z]{2})\/members\/?$/);
+    if (memberMatch && method === "DELETE") {
+      const memberId = url.searchParams.get("id") || "";
+      if (memberId) {
+        const row = await env.DB.prepare(
+          "SELECT slug FROM chapter_members WHERE id = ?1 AND chapter_code = ?2",
+        )
+          .bind(memberId, memberMatch[1].toLowerCase())
+          .first<{ slug?: string }>();
+        out.memberSlug = row?.slug ?? "";
+      }
+    }
+
+    if (method === "DELETE" && path.startsWith("/api/cms/content")) {
+      const id = url.searchParams.get("id")?.trim() || "";
+      if (id) {
+        const table = url.searchParams.get("kind") === "past_event" ? "past_events" : "outreach_items";
+        try {
+          const row = await env.DB.prepare(`SELECT slug, chapter_code FROM ${table} WHERE id = ?1`)
+            .bind(id)
+            .first<{ slug?: string; chapter_code?: string }>();
+          out.contentSlug = row?.slug ?? "";
+          out.contentChapter = row?.chapter_code ?? "";
+        } catch {
+          const row = await env.DB.prepare(`SELECT slug FROM ${table} WHERE id = ?1`)
+            .bind(id)
+            .first<{ slug?: string }>();
+          out.contentSlug = row?.slug ?? "";
+        }
+      }
+    }
+  } catch {
+    // Prefetch is best-effort; empty hints degrade to new-value-only purges.
+  }
+  return out;
+}
+
 /**
  * Queue debounced Zone cache purges for successful public-site mutations.
  * Centralized here so every CMS/events/links/chapters write path is covered
@@ -59,7 +151,7 @@ function strField(obj: unknown, key: string): string {
 async function queueMutationPurges(
   context: { url: URL; locals: unknown },
   requestHint: Record<string, unknown> | null,
-  deletedLink: { profile_handle?: string; short_slug?: string; slug?: string } | null,
+  prefetch: PurgePrefetch,
   responseBody: unknown,
 ): Promise<void> {
   const env = await getRuntimeEnv();
@@ -67,14 +159,21 @@ async function queueMutationPurges(
   const path = context.url.pathname;
   const body = (responseBody ?? {}) as Record<string, unknown>;
 
-  const memberMatch = path.match(/^\/api\/chapters\/([a-zA-Z]{2})\/members\/?$/);
+  if (path === "/api/chapters" && context.url.searchParams.get("action") === "import_firestore") {
+    queueCachePurge(env, "igymweb", igymwebDirectoryPurgeUrls(), waitUntil);
+    return;
+  }
   if (path === "/api/chapters") {
     const code = strField(body.chapter, "code");
     if (code) queueCachePurge(env, "igymweb", igymwebChapterPurgeUrls(code), waitUntil);
     return;
   }
+  const memberMatch = path.match(/^\/api\/chapters\/([a-zA-Z]{2})\/members\/?$/);
   if (memberMatch) {
-    queueCachePurge(env, "igymweb", igymwebChapterPurgeUrls(memberMatch[1]), waitUntil);
+    const urls = igymwebChapterPurgeUrls(memberMatch[1]);
+    const memberSlug = strField(body.member, "slug") || prefetch.memberSlug;
+    if (memberSlug) urls.push(`https://i-gymyouth.org/members/${memberSlug}`);
+    queueCachePurge(env, "igymweb", urls, waitUntil);
     return;
   }
   if (path.startsWith("/api/cms/pages")) {
@@ -83,11 +182,22 @@ async function queueMutationPurges(
     return;
   }
   if (path.startsWith("/api/cms/content")) {
-    const slug = strField(requestHint, "slug") || strField(body, "slug") || context.url.searchParams.get("slug") || "";
-    if (slug) {
-      queueCachePurge(env, "igymweb", igymwebEventsPurgeUrls(slug), waitUntil);
-      queueCachePurge(env, "igymweb", igymwebPagePurgeUrls(slug), waitUntil);
-    }
+    const slug =
+      strField(requestHint, "slug") ||
+      strField(body.pastEvent, "slug") ||
+      strField(body.outreachItem, "slug") ||
+      strField(body, "slug") ||
+      prefetch.contentSlug ||
+      context.url.searchParams.get("slug") ||
+      "";
+    const chapter =
+      strField(requestHint, "chapterCode") ||
+      strField(body.pastEvent, "chapter_code") ||
+      strField(body.outreachItem, "chapter_code") ||
+      prefetch.contentChapter ||
+      undefined;
+    queueCachePurge(env, "igymweb", igymwebEventsPurgeUrls(slug || undefined, chapter || undefined), waitUntil);
+    if (slug) queueCachePurge(env, "igymweb", igymwebPagePurgeUrls(slug), waitUntil);
     return;
   }
   if (path === "/api/events") {
@@ -101,40 +211,31 @@ async function queueMutationPurges(
   }
   const manageMatch = path.match(/^\/api\/events\/([^/]+)\/manage\/?$/);
   if (manageMatch) {
-    queueCachePurge(
-      env,
-      "igymweb",
-      igymwebEventsPurgeUrls(decodeURIComponent(manageMatch[1]), strField(body.event, "chapter_code") || undefined),
-      waitUntil,
-    );
+    const slug = decodeURIComponent(manageMatch[1]);
+    const newChapter = strField(body.event, "chapter_code");
+    queueCachePurge(env, "igymweb", igymwebEventsPurgeUrls(slug, newChapter || undefined), waitUntil);
+    if (prefetch.eventChapter && prefetch.eventChapter !== newChapter) {
+      queueCachePurge(env, "igymweb", igymwebChapterPurgeUrls(prefetch.eventChapter), waitUntil);
+    }
     return;
   }
   if (path.startsWith("/api/links")) {
-    if (deletedLink) {
-      queueCachePurge(
-        env,
-        "geolinks",
-        geolinksPurgeUrls({
-          handle: deletedLink.profile_handle || null,
-          shortSlug: deletedLink.short_slug || null,
-          blogSlug: deletedLink.slug || null,
-        }),
-        waitUntil,
-      );
-      return;
+    const urls = new Set<string>();
+    if (prefetch.linkRow) {
+      for (const u of geolinksPurgeUrls({
+        handle: prefetch.linkRow.profile_handle || null,
+        shortSlug: prefetch.linkRow.short_slug || null,
+        blogSlug: prefetch.linkRow.slug || null,
+      })) urls.add(u);
     }
     const link = (body.link ?? {}) as Record<string, unknown>;
     const profile = (body.profile ?? {}) as Record<string, unknown>;
-    queueCachePurge(
-      env,
-      "geolinks",
-      geolinksPurgeUrls({
-        handle: strField(link, "profile_handle") || strField(profile, "handle") || null,
-        shortSlug: strField(link, "short_slug") || null,
-        blogSlug: strField(link, "slug") || null,
-      }),
-      waitUntil,
-    );
+    for (const u of geolinksPurgeUrls({
+      handle: strField(link, "profile_handle") || strField(profile, "handle") || null,
+      shortSlug: strField(link, "short_slug") || null,
+      blogSlug: strField(link, "slug") || null,
+    })) urls.add(u);
+    queueCachePurge(env, "geolinks", [...urls], waitUntil);
   }
 }
 
@@ -166,32 +267,24 @@ export const onRequest = defineMiddleware(async (context, next) => {
   }
 
   // Cache-purge hints must be captured before the handler consumes the
-  // request (CMS content slug/type) or deletes the row (links DELETE).
+  // request (CMS content slug/type, links PATCH id) or deletes/renames
+  // the row (links, events, members, CMS content identities).
   const isMutation = !["GET", "HEAD", "OPTIONS"].includes(method);
   let requestHint: Record<string, unknown> | null = null;
-  let deletedLink: { profile_handle?: string; short_slug?: string; slug?: string } | null = null;
-  if (isMutation && url.pathname.startsWith("/api/cms/content")) {
+  if (
+    isMutation &&
+    (url.pathname.startsWith("/api/cms/content") ||
+      (url.pathname === "/api/links" && (method === "PATCH" || method === "POST")))
+  ) {
     try {
       requestHint = (await request.clone().json()) as Record<string, unknown>;
     } catch {
       requestHint = null;
     }
   }
-  if (isMutation && method === "DELETE" && url.pathname === "/api/links") {
-    try {
-      const linkId = url.searchParams.get("id") || "";
-      const env = await getRuntimeEnv();
-      if (linkId && env?.DB) {
-        deletedLink = await env.DB.prepare(
-          "SELECT profile_handle, short_slug, slug FROM links WHERE id = ?1",
-        )
-          .bind(linkId)
-          .first<{ profile_handle?: string; short_slug?: string; slug?: string }>();
-      }
-    } catch {
-      deletedLink = null;
-    }
-  }
+  const prefetch = isMutation
+    ? await prefetchPurgeHints(url, method, requestHint)
+    : EMPTY_PREFETCH;
 
   let response: Response;
   try {
@@ -210,7 +303,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
         .clone()
         .json()
         .catch(() => null);
-      await queueMutationPurges(context, requestHint, deletedLink, responseBody);
+      await queueMutationPurges(context, requestHint, prefetch, responseBody);
     } catch {
       // Purge queueing is best-effort and must never affect the response.
     }

@@ -60,9 +60,16 @@ export function queueCachePurge(
 
   if (!pendingFlush) {
     pendingFlush = (async () => {
-      await new Promise((resolve) => setTimeout(resolve, DEBOUNCE_MS));
-      await flushCachePurgeNow(env);
-      pendingFlush = null;
+      try {
+        // Loop: URLs queued while a flush is in flight must not be stranded
+        // waiting for a future mutation.
+        do {
+          await new Promise((resolve) => setTimeout(resolve, DEBOUNCE_MS));
+          await flushCachePurgeNow(env);
+        } while (pending.size > 0);
+      } finally {
+        pendingFlush = null;
+      }
     })();
   }
   waitUntil?.(pendingFlush);
@@ -80,14 +87,20 @@ export async function flushCachePurgeNow(env: Partial<GeoHiveEnv>): Promise<void
     for (let i = 0; i < urlList.length; i += MAX_URLS_PER_CALL) {
       const chunk = urlList.slice(i, i + MAX_URLS_PER_CALL);
       try {
-        await fetch(`https://api.cloudflare.com/client/v4/zones/${encodeURIComponent(zoneId)}/purge_cache`, {
-          method: "POST",
-          headers: {
-            authorization: `Bearer ${token}`,
-            "content-type": "application/json",
+        const res = await fetch(
+          `https://api.cloudflare.com/client/v4/zones/${encodeURIComponent(zoneId)}/purge_cache`,
+          {
+            method: "POST",
+            headers: {
+              authorization: `Bearer ${token}`,
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({ urls: chunk }),
           },
-          body: JSON.stringify({ urls: chunk }),
-        });
+        );
+        if (!res.ok) {
+          console.warn(`[cf-purge] ${zone} purge rejected: HTTP ${res.status}`);
+        }
       } catch {
         // Best-effort: a missed purge only delays edge freshness until TTL.
       }
@@ -114,6 +127,13 @@ export function igymwebChapterPurgeUrls(chapterCode: string): string[] {
     ...withVariants(IGYMWEB_ORIGIN, `/${code}`),
     ...withVariants(IGYMWEB_ORIGIN, "/youth-leaders"),
     ...withVariants(IGYMWEB_ORIGIN, "/"),
+  ];
+}
+
+export function igymwebDirectoryPurgeUrls(): string[] {
+  return [
+    ...withVariants(IGYMWEB_ORIGIN, "/"),
+    ...withVariants(IGYMWEB_ORIGIN, "/youth-leaders"),
   ];
 }
 
