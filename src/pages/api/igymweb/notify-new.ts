@@ -12,7 +12,7 @@ export const prerender = false;
 
 export const POST: APIRoute = async ({ request, url }) => {
   const env = await getRuntimeEnv();
-  const isRunner = await verifyRunnerSecret(request, env);
+  const isRunner = await verifyRunnerSecret(request, env, "NOTIFY_TOKEN");
   const user = isRunner ? null : await getSessionUser(request, env);
   if (!isRunner && !user) return Response.json({ error: "Unauthorized" }, { status: 401 });
   if (!isRunner && !canReadApplications(user)) return Response.json({ error: "Forbidden" }, { status: 403 });

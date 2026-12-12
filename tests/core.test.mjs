@@ -495,6 +495,23 @@ describe("GeoHive Core Libraries", () => {
     });
     assert.equal(await githubLib.verifyRunnerSecret(reqOk, { DEPLOY_CALLBACK_SECRET: "runner-secret-123456" }), true);
     assert.equal(await githubLib.verifyRunnerSecret(reqBad, { DEPLOY_CALLBACK_SECRET: "runner-secret-123456" }), false);
+
+    // Scoped tokens: a scope matches only its own token once configured;
+    // the legacy shared secret remains a fallback only while the scoped
+    // secret is unset (staged rotation).
+    const reqScoped = new Request("https://geohive.i-gymyouth.org/api/email/keepalive", {
+      headers: { authorization: "Bearer keepalive-secret-9999" },
+    });
+    const scopedEnv = {
+      DEPLOY_CALLBACK_SECRET: "runner-secret-123456",
+      KEEPALIVE_TOKEN: "keepalive-secret-9999",
+    };
+    assert.equal(await githubLib.verifyRunnerSecret(reqScoped, scopedEnv, "KEEPALIVE_TOKEN"), true);
+    assert.equal(await githubLib.verifyRunnerSecret(reqOk, scopedEnv, "KEEPALIVE_TOKEN"), false);
+    assert.equal(
+      await githubLib.verifyRunnerSecret(reqOk, { DEPLOY_CALLBACK_SECRET: "runner-secret-123456" }, "KEEPALIVE_TOKEN"),
+      true,
+    );
   });
 
   it("signs Backblaze B2 S3 SigV4 requests, presigned URLs, and safe object keys", async () => {

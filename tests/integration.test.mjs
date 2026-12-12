@@ -92,6 +92,10 @@ describe("GeoHive Built Worker + D1 Integration", () => {
       bindings: {
         TICKET_SIGNING_SECRET: { type: "secret_text", value: TEST_TICKET_SECRET },
         DEPLOY_CALLBACK_SECRET: { type: "secret_text", value: "integration-runner-secret-32-chars" },
+        KEEPALIVE_TOKEN: { type: "secret_text", value: "integration-runner-secret-32-chars" },
+        NOTIFY_TOKEN: { type: "secret_text", value: "integration-runner-secret-32-chars" },
+        CHAPTER_IMPORT_TOKEN: { type: "secret_text", value: "integration-runner-secret-32-chars" },
+        FIREBASE_SERVICE_ACCOUNT: { type: "secret_text", value: "" },
         BOOTSTRAP_ADMIN_EMAILS: { type: "secret_text", value: "admin@i-gymyouth.org" },
         TURNSTILE_SECRET_KEY: { type: "secret_text", value: "1x0000000000000000000000000000000AA" },
         PUBLIC_TURNSTILE_SITE_KEY: { type: "secret_text", value: "1x00000000000000000000AA" },
@@ -104,6 +108,10 @@ describe("GeoHive Built Worker + D1 Integration", () => {
         B2_BUCKET: { type: "secret_text", value: "" },
         B2_KEY_ID: { type: "secret_text", value: "" },
         B2_APP_KEY: { type: "secret_text", value: "" },
+        // Never let a local .dev.vars GITHUB_TOKEN leak into the test worker:
+        // the deploy-dispatch test must stay hermetic (a real token makes it
+        // fire an actual igymweb workflow_dispatch on master).
+        GITHUB_TOKEN: { type: "secret_text", value: "" },
       },
       dev: {
         persist: persistDir,
@@ -997,6 +1005,27 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     assert.ok(caAfter);
     assert.match(caAfter.custom_html, /Showcase kept/);
     assert.doesNotMatch(caAfter.custom_html, /alert\(|<script|onerror|javascript:|evil\.example/i);
+
+    // Member publish parity: the dashboard bulk-import path sends
+    // published:true (checkbox defaults on) and must be publicly visible,
+    // while an omitted flag stays a draft (server default stays fail-closed).
+    const pubMemberRes = await worker.fetch("http://geohive.local/api/chapters/ca/members", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({ fullName: "Bulk Published Person", roleTitle: "Youth Leader", published: true }),
+    });
+    assert.equal(pubMemberRes.status, 201);
+    const draftMemberRes = await worker.fetch("http://geohive.local/api/chapters/ca/members", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({ fullName: "Bulk Draft Person", roleTitle: "Youth Leader" }),
+    });
+    assert.equal(draftMemberRes.status, 201);
+    const pubFeedRes = await worker.fetch("http://geohive.local/api/public/chapters");
+    const pubFeedJson = await pubFeedRes.json();
+    const caFeed = pubFeedJson.chapters.find((c) => c.code === "ca");
+    assert.ok(caFeed.memberList.some((m) => m.name === "Bulk Published Person"));
+    assert.ok(!caFeed.memberList.some((m) => m.name === "Bulk Draft Person"));
   });
 
   it("supports custom RBAC roles, modifying built-in roles, and scoped role-table edit access", async () => {

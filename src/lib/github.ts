@@ -20,8 +20,22 @@ export interface PublishStateRecord {
 
 const LOCK_DURATION_MS = 15 * 60 * 1000;
 
-export async function verifyRunnerSecret(request: Request, env: Partial<GeoHiveEnv>): Promise<boolean> {
-  const configured = env.DEPLOY_CALLBACK_SECRET?.trim();
+export type RunnerSecretScope =
+  | "DEPLOY_CALLBACK_SECRET"
+  | "KEEPALIVE_TOKEN"
+  | "NOTIFY_TOKEN"
+  | "CHAPTER_IMPORT_TOKEN";
+
+export async function verifyRunnerSecret(
+  request: Request,
+  env: Partial<GeoHiveEnv>,
+  scope: RunnerSecretScope = "DEPLOY_CALLBACK_SECRET",
+): Promise<boolean> {
+  // Staged rotation: each machine caller uses its own scoped token; the
+  // legacy shared DEPLOY_CALLBACK_SECRET is accepted only as a fallback
+  // until production scoped secrets are provisioned everywhere, then the
+  // fallback must be removed.
+  const configured = env[scope]?.trim() || env.DEPLOY_CALLBACK_SECRET?.trim();
   if (!configured) return false;
 
   const auth = request.headers.get("authorization");

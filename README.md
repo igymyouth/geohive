@@ -41,9 +41,9 @@ Centralized operations hub, RBAC control centre, configuration & CMS manager, Ba
    ```bash
    npm run secrets:push
    ```
-   Included secrets (16 total): `BOOTSTRAP_ADMIN_EMAILS`, `TICKET_SIGNING_SECRET`, `PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`, `GITHUB_TOKEN`, `DEPLOY_CALLBACK_SECRET`, `FIREBASE_SERVICE_ACCOUNT`, `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN`, `BREVO_API_KEY`, `RESEND_API_KEY`, `B2_ENDPOINT`, `B2_BUCKET`, `B2_KEY_ID`, `B2_APP_KEY`.
+   Included secrets (19 total): `BOOTSTRAP_ADMIN_EMAILS`, `TICKET_SIGNING_SECRET`, `PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`, `GITHUB_TOKEN`, `DEPLOY_CALLBACK_SECRET`, `KEEPALIVE_TOKEN`, `NOTIFY_TOKEN`, `CHAPTER_IMPORT_TOKEN`, `FIREBASE_SERVICE_ACCOUNT`, `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN`, `BREVO_API_KEY`, `RESEND_API_KEY`, `B2_ENDPOINT`, `B2_BUCKET`, `B2_KEY_ID`, `B2_APP_KEY`. Machine callers use scoped tokens (`KEEPALIVE_TOKEN` ← GitHub `GEOHIVE_CRON_TOKEN`, `NOTIFY_TOKEN` ← GitHub `GEOHIVE_NOTIFY_TOKEN`, `DEPLOY_CALLBACK_SECRET` ← igymweb GitHub `GEOHIVE_DEPLOY_TOKEN`); the legacy shared-secret fallback in `verifyRunnerSecret` is staged-rotation only and must be removed once all scoped values are provisioned.
 3. Import/sync student chapters & members from Firestore `Chapters`:
-   - In Dashboard → **Chapters & CMS** → **Import from igymweb Firestore**, or `POST /api/chapters?action=import_firestore` (Core Admin or `DEPLOY_CALLBACK_SECRET` bearer token).
+   - In Dashboard → **Chapters & CMS** → **Import from igymweb Firestore**, or `POST /api/chapters?action=import_firestore` (Core Admin or `CHAPTER_IMPORT_TOKEN` bearer token).
 
 ### Gmail API Refresh Token Note
 1. In Google Cloud Console (`igym-geohive`) -> **Google Auth Platform -> Audience**, set Publishing Status to **In production** *before* authorizing `igymyouth@gmail.com` for the `https://www.googleapis.com/auth/gmail.send` scope (do **not** submit for formal CASA verification). This prevents 7-day refresh token expiration.

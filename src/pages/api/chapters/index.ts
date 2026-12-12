@@ -68,7 +68,9 @@ export const GET: APIRoute = async ({ request, url }) => {
 export const POST: APIRoute = async ({ request, url }) => {
   const env = await getRuntimeEnv();
   const isImportAction = url.searchParams.get("action") === "import_firestore";
-  const isRunner = isImportAction ? await verifyRunnerSecret(request, env) : false;
+  const isRunner = isImportAction
+    ? await verifyRunnerSecret(request, env, "CHAPTER_IMPORT_TOKEN")
+    : false;
   const user = isRunner ? null : await getSessionUser(request, env);
 
   if (!isRunner && !user) return Response.json({ error: "Unauthorized" }, { status: 401 });

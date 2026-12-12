@@ -458,6 +458,9 @@ export interface GeoHiveEnv {
   GITHUB_DEFAULT_BRANCH?: string;
   GITHUB_TOKEN?: string;
   DEPLOY_CALLBACK_SECRET?: string;
+  KEEPALIVE_TOKEN?: string;
+  NOTIFY_TOKEN?: string;
+  CHAPTER_IMPORT_TOKEN?: string;
   FIREBASE_AUTH_PROJECT_ID?: string;
   FIREBASE_SERVICE_ACCOUNT?: string;
   BOOTSTRAP_ADMIN_EMAILS?: string;

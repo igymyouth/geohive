@@ -8,7 +8,7 @@ const VALID_STATUSES = new Set(["running", "succeeded", "failed"]);
 
 export const POST: APIRoute = async ({ request }) => {
   const env = await getRuntimeEnv();
-  const isRunner = await verifyRunnerSecret(request, env);
+  const isRunner = await verifyRunnerSecret(request, env, "DEPLOY_CALLBACK_SECRET");
   if (!isRunner) {
     return Response.json({ error: "Unauthorized runner callback." }, { status: 401 });
   }

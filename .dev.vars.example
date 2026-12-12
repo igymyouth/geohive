@@ -34,6 +34,9 @@ GITHUB_REPO=igymweb
 GITHUB_DEFAULT_BRANCH=master
 GITHUB_TOKEN=
 DEPLOY_CALLBACK_SECRET=dev-runner-callback-secret-change-me
+KEEPALIVE_TOKEN=dev-keepalive-token-change-me
+NOTIFY_TOKEN=dev-notify-token-change-me
+CHAPTER_IMPORT_TOKEN=dev-chapter-import-token-change-me
 
 # Optional GCP Service Account JSON (for reading igymweb Firestore Chapters & Applications)
 FIREBASE_SERVICE_ACCOUNT=

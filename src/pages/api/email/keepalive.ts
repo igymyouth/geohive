@@ -8,23 +8,22 @@ import {
   sendProviderKeepalives,
   type EmailProviderName,
 } from "../../../lib/email";
-import { isValidEmail } from "../../../lib/validation";
 import { writeAuditLog } from "../../../lib/audit";
 
 export const prerender = false;
 
 export const POST: APIRoute = async ({ request }) => {
   const env = await getRuntimeEnv();
-  const isRunner = await verifyRunnerSecret(request, env);
+  const isRunner = await verifyRunnerSecret(request, env, "KEEPALIVE_TOKEN");
   const user = isRunner ? null : await getSessionUser(request, env);
   if (!isRunner && !user) return Response.json({ error: "Unauthorized" }, { status: 401 });
   if (!isRunner && !isCoreAdmin(user)) return Response.json({ error: "Forbidden" }, { status: 403 });
 
-  let rawBody: { providers?: unknown; to?: unknown } = {};
+  let rawBody: { providers?: unknown } = {};
   const rawText = await request.text();
   if (rawText.trim()) {
     try {
-      rawBody = JSON.parse(rawText) as { providers?: unknown; to?: unknown };
+      rawBody = JSON.parse(rawText) as { providers?: unknown };
     } catch {
       return Response.json({ error: "Invalid JSON body" }, { status: 400 });
     }
@@ -49,16 +48,10 @@ export const POST: APIRoute = async ({ request }) => {
     providers = cleaned;
   }
 
-  let to: string | undefined;
-  if (rawBody.to !== undefined) {
-    const candidate = String(rawBody.to).trim();
-    if (!isValidEmail(candidate)) {
-      return Response.json({ error: "Invalid recipient email" }, { status: 400 });
-    }
-    to = candidate;
-  }
-
-  const summary = await sendProviderKeepalives(env, { providers, to });
+  // Recipient is intentionally not caller-controlled: keepalives always go
+  // to the configured ops inbox, so a leaked keepalive token cannot be used
+  // to mail arbitrary addresses from the trusted sender.
+  const summary = await sendProviderKeepalives(env, { providers });
   const ok = summary.configuredCount > 0 && summary.failedCount === 0;
 
   await writeAuditLog(env, {

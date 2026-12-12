@@ -9,7 +9,7 @@ export const prerender = false;
 
 export const GET: APIRoute = async ({ request, url }) => {
   const env = await getRuntimeEnv();
-  const isRunner = await verifyRunnerSecret(request, env);
+  const isRunner = await verifyRunnerSecret(request, env, "DEPLOY_CALLBACK_SECRET");
 
   if (!isRunner) {
     const user = await getSessionUser(request, env);
