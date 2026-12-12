@@ -31,11 +31,10 @@ export async function verifyRunnerSecret(
   env: Partial<GeoHiveEnv>,
   scope: RunnerSecretScope = "DEPLOY_CALLBACK_SECRET",
 ): Promise<boolean> {
-  // Staged rotation: each machine caller uses its own scoped token; the
-  // legacy shared DEPLOY_CALLBACK_SECRET is accepted only as a fallback
-  // until production scoped secrets are provisioned everywhere, then the
-  // fallback must be removed.
-  const configured = env[scope]?.trim() || env.DEPLOY_CALLBACK_SECRET?.trim();
+  // Each machine caller uses only its own scoped token. (The legacy shared
+  // DEPLOY_CALLBACK_SECRET fallback used during the staged rotation was
+  // removed 2026-12-12 after scoped values were provisioned in prod.)
+  const configured = env[scope]?.trim();
   if (!configured) return false;
 
   const auth = request.headers.get("authorization");

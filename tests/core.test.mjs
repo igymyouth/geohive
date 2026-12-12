@@ -496,9 +496,8 @@ describe("GeoHive Core Libraries", () => {
     assert.equal(await githubLib.verifyRunnerSecret(reqOk, { DEPLOY_CALLBACK_SECRET: "runner-secret-123456" }), true);
     assert.equal(await githubLib.verifyRunnerSecret(reqBad, { DEPLOY_CALLBACK_SECRET: "runner-secret-123456" }), false);
 
-    // Scoped tokens: a scope matches only its own token once configured;
-    // the legacy shared secret remains a fallback only while the scoped
-    // secret is unset (staged rotation).
+    // Scoped tokens: a scope matches only its own token. The legacy shared
+    // fallback was removed after prod provisioning (2026-12-12).
     const reqScoped = new Request("https://geohive.i-gymyouth.org/api/email/keepalive", {
       headers: { authorization: "Bearer keepalive-secret-9999" },
     });
@@ -510,7 +509,7 @@ describe("GeoHive Core Libraries", () => {
     assert.equal(await githubLib.verifyRunnerSecret(reqOk, scopedEnv, "KEEPALIVE_TOKEN"), false);
     assert.equal(
       await githubLib.verifyRunnerSecret(reqOk, { DEPLOY_CALLBACK_SECRET: "runner-secret-123456" }, "KEEPALIVE_TOKEN"),
-      true,
+      false,
     );
   });
 
