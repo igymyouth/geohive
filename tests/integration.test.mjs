@@ -14,7 +14,10 @@ const WRANGLER_BIN = path.join(ROOT, "node_modules", "wrangler", "bin", "wrangle
 const TEST_TICKET_SECRET = "integration-test-secret-32-chars-min";
 
 function createSignedSessionCookie(uid, email) {
-  const payload = { uid, email, exp: Math.floor(Date.now() / 1000) + 3600 };
+  // jti mirrors prod login tokens: without it, cookies minted within the
+  // same wall-clock second are byte-identical and a revoked test token
+  // would poison later re-mints in the same run.
+  const payload = { uid, email, exp: Math.floor(Date.now() / 1000) + 3600, jti: crypto.randomUUID() };
   const body = Buffer.from(JSON.stringify(payload), "utf8")
     .toString("base64")
     .replace(/\+/g, "-")
