@@ -10,6 +10,7 @@ interface SessionCookieClaims {
   uid: string;
   email: string;
   exp: number;
+  jti?: string;
 }
 
 async function hydrateSessionUser(db: D1Database, row: DbUser): Promise<SessionUser> {
@@ -72,9 +73,15 @@ export async function revokeSessionCookie(env: GeoHiveEnv, request: Request): Pr
   try {
     const raw = parseCookies(request.headers.get("cookie"))[SESSION_COOKIE_NAME];
     if (!raw) return;
+    // Verify before inserting: only a genuinely valid, unexpired session
+    // token may create a revocation row (no unauthenticated write flood).
+    const secret = env.TICKET_SIGNING_SECRET?.trim();
+    if (!secret) return;
+    const claims = await verifySignedPayload<SessionCookieClaims>(raw, secret);
+    if (!claims || typeof claims.exp !== "number" || claims.exp < Math.floor(Date.now() / 1000)) return;
     const tokenHash = await sha256Hex(raw);
     const nowIso = new Date().toISOString();
-    const expiresAt = new Date(Date.now() + SESSION_TTL_SECONDS * 1000).toISOString();
+    const expiresAt = new Date(claims.exp * 1000).toISOString();
     await env.DB.prepare(
       "INSERT OR IGNORE INTO session_revocations (token_hash, expires_at) VALUES (?1, ?2)",
     )
@@ -102,10 +109,11 @@ async function isSessionRevoked(env: GeoHiveEnv, rawCookie: string): Promise<boo
   }
 }
 
-/** Secure cookies everywhere except plain-http non-localhost dev hosts. */
+/** Secure cookies everywhere (https always; http only on localhost dev
+ * hosts, where browsers treat the origin as trustworthy). */
 export function isSecureRequestUrl(url: URL): boolean {
   if (url.protocol === "https:") return true;
-  const host = url.hostname.toLowerCase();
+  const host = url.hostname.toLowerCase().replace(/^\[/, "").replace(/\]$/, "");
   return host === "localhost" || host === "127.0.0.1" || host === "::1";
 }
 
@@ -154,6 +162,12 @@ export async function authenticateWithFirebaseToken(
     throw new Error("Your GeoHive account is suspended.");
   }
 
+  // UID pin (same rule as the Bearer path): once bound, a different Firebase
+  // UID for this roster email must not authenticate or silently rebind.
+  if (existing.firebase_uid && existing.firebase_uid !== claims.uid) {
+    throw new Error("Your sign-in identity does not match the account on file.");
+  }
+
   // Bind firebase_uid and activate invited accounts on first verified login
   const providers = (() => {
     try {
@@ -175,7 +189,7 @@ export async function authenticateWithFirebaseToken(
            display_name = COALESCE(NULLIF(display_name, ''), ?2),
            auth_providers = ?3,
            updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-       WHERE id = ?4`,
+       WHERE id = ?4 AND (firebase_uid IS NULL OR firebase_uid = ?1)`,
     )
       .bind(claims.uid, claims.name, JSON.stringify(providers), existing.id)
       .run();
@@ -198,6 +212,9 @@ export async function authenticateWithFirebaseToken(
       uid: existing.id,
       email: existing.email,
       exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS,
+      // Unique per login so logout->re-login (even within the same second)
+      // never reissues an identical, already-revoked token.
+      jti: crypto.randomUUID(),
     },
     secret,
   );
