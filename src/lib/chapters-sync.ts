@@ -57,8 +57,10 @@ export async function syncChaptersFromFirestore(params: {
   let membersCreated = 0;
   let membersUpdated = 0;
   let usersCorrelated = 0;
-  // Writes are planned against the pre-sync snapshot, then applied in one
-  // D1 batch sequence at the end (no partial-import half-states on failure).
+  // Writes are planned against the pre-sync snapshot, then applied via
+  // D1 batch at the end in 250-statement chunks (atomic per chunk; a failure
+  // in a later chunk leaves earlier chunks committed — re-running the import
+  // is idempotent and converges).
   const statements: D1PreparedStatement[] = [];
 
   for (const doc of docs) {

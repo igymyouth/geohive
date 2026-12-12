@@ -201,6 +201,11 @@ export async function authenticateWithFirebaseToken(
   if (!existing) {
     throw new Error("Unable to load user profile after login.");
   }
+  // Re-assert the pin after the conditional bind: if a concurrent first
+  // login with a different UID won the race, this login must not proceed.
+  if (existing.firebase_uid && existing.firebase_uid !== claims.uid) {
+    throw new Error("Your sign-in identity does not match the account on file.");
+  }
 
   const secret = env.TICKET_SIGNING_SECRET?.trim();
   if (!secret) {
