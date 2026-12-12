@@ -6,12 +6,21 @@ on:
     paths-ignore:
       - "TODO.md"
       - "README.md"
+      - "AGENTS.md"
       - "docs/**"
   pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-deploy-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   verify_and_deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     env:
       HAS_CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
     steps:

@@ -5,9 +5,13 @@ on:
     - cron: "0 */6 * * *"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   check_applications:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     env:
       HAS_TOKEN: ${{ secrets.GEOHIVE_NOTIFY_TOKEN != '' }}
     steps:

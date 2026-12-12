@@ -4,6 +4,7 @@ import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
+import { createHash } from "node:crypto";
 
 const ROOT = process.cwd();
 const TMP_TEST_OUT = path.join(ROOT, ".astro", "test-bundles");
@@ -576,6 +577,12 @@ describe("GeoHive Core Libraries", () => {
     assert.equal(await previewLib.verifyPreviewToken({ PREVIEW_SIGNING_SECRET: "short" }, token, "about"), null);
     assert.equal(await previewLib.createPreviewToken({ PREVIEW_SIGNING_SECRET: "short" }, "about"), null);
     assert.equal(await previewLib.createPreviewToken({}, "about"), null);
+  });
+
+  it("pins the html-sanitize mirror hash (must match igymweb's copy)", () => {
+    const raw = fs.readFileSync(path.join(ROOT, "src/lib/html-sanitize.ts"), "utf8").replace(/\r\n/g, "\n");
+    const hash = createHash("sha256").update(raw).digest("hex");
+    assert.equal(hash, "d94792a95ea57213ada01152eb763ea3b094925bba0b88544cd69d7a7118f535");
   });
 
   it("signs Backblaze B2 S3 SigV4 requests, presigned URLs, and safe object keys", async () => {

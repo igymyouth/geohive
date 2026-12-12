@@ -6,9 +6,13 @@ on:
     - cron: "0 4 1,15 * *"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   keepalive:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     env:
       HAS_TOKEN: ${{ secrets.GEOHIVE_CRON_TOKEN != '' }}
     steps:
