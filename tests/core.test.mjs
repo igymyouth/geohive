@@ -787,15 +787,21 @@ describe("GeoHive Core Libraries", () => {
       type: "FeatureCollection",
       features: [
         {
+          id: "burgess-shale",
           type: "Feature",
           geometry: { type: "Point", coordinates: [-116.4889, 51.3958] },
           properties: {
             name: "Burgess Shale", kind: "Fossil site", prov: "British Columbia",
-            period: "Cambrian", age: "about 505 million years",
+            period: "Cambrian", age: "about 505 million years", ageMa: 505, sub: "Shale locality",
             why: "Soft-bodied fossils preserved in black shale.",
             visiting: "Guided hikes only.", designations: "UNESCO World Heritage",
             pinnedAt: "Field, Yoho NP", link: "https://example.org/burgess",
-            photo: "/api/media/public/burgess.jpg", evil: "<script>alert(1)</script>",
+            photo: {
+              src: "/api/media/public/burgess.jpg", thumb: "/api/media/public/burgess-sm.jpg",
+              artist: "M. Smith", license: "CC0", licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/",
+              page: "https://commons.wikimedia.org/wiki/File:X",
+            },
+            evil: "<script>alert(1)</script>",
           },
         },
         {
@@ -816,6 +822,19 @@ describe("GeoHive Core Libraries", () => {
     assert.equal(f1.properties.ageText, "about 505 million years");
     assert.equal(f1.properties.designations, "UNESCO World Heritage");
     assert.equal(f1.properties.imageUrl, "/api/media/public/burgess.jpg");
+    assert.equal(f1.properties.thumbUrl, "/api/media/public/burgess-sm.jpg");
+    assert.equal(f1.properties.photoArtist, "M. Smith");
+    assert.equal(f1.properties.photoLicense, "CC0");
+    assert.equal(f1.properties.ageMa, 505);
+    assert.equal(f1.properties.sub, "Shale locality");
+    assert.equal(valid.value.geojson.features[0].id, "burgess-shale");
+    assert.equal(
+      geoMapsLib.validateChapterGeoJson(JSON.stringify({
+        type: "FeatureCollection",
+        features: [{ type: "Feature", geometry: { type: "Point", coordinates: [0, 0] }, properties: { name: "X", ageMa: 99999 } }],
+      })).ok,
+      false,
+    );
     assert.equal("evil" in f1.properties, false);
     assert.equal(f2.properties.name, "Study area");
     assert.equal(f2.properties.linkUrl, "");

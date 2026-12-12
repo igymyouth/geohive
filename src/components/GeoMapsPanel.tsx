@@ -34,6 +34,8 @@ const SAMPLE_GEOJSON = JSON.stringify(
           category: "Fossil site",
           region: "Maharashtra",
           period: "Neogene",
+          ageMa: 12,
+          sub: "Fossil locality",
           description: "Siwalik fossil locality — why it matters and how to visit.",
         },
       },
@@ -81,6 +83,19 @@ export default function GeoMapsPanel({ user, onBanner }: Props) {
   const [qCategory, setQCategory] = useState("");
   const [qRegion, setQRegion] = useState("");
   const [qDescription, setQDescription] = useState("");
+  const [qAgeMa, setQAgeMa] = useState("");
+  const [qPeriod, setQPeriod] = useState("");
+  const [qSub, setQSub] = useState("");
+  const [qLink, setQLink] = useState("");
+  const [qVisiting, setQVisiting] = useState("");
+  const [qDesignations, setQDesignations] = useState("");
+  const [qPinned, setQPinned] = useState("");
+  const [qImage, setQImage] = useState("");
+  const [qThumb, setQThumb] = useState("");
+  const [qArtist, setQArtist] = useState("");
+  const [qLicense, setQLicense] = useState("");
+  const [qLicenseUrl, setQLicenseUrl] = useState("");
+  const [qPhotoPage, setQPhotoPage] = useState("");
 
   const editableChapters = useMemo(
     () =>
@@ -245,6 +260,11 @@ export default function GeoMapsPanel({ user, onBanner }: Props) {
       onBanner({ kind: "err", text: "Quick-add needs a name and valid latitude/longitude." });
       return;
     }
+    const ageMa = qAgeMa.trim() ? Number(qAgeMa) : null;
+    if (ageMa !== null && (!Number.isFinite(ageMa) || ageMa < 0 || ageMa > 4500)) {
+      onBanner({ kind: "err", text: "Age (Ma) must be a number between 0 and 4500." });
+      return;
+    }
     const base =
       parsedGeojson ??
       ({ type: "FeatureCollection", features: [] } as { type: string; features: unknown[] });
@@ -260,6 +280,19 @@ export default function GeoMapsPanel({ user, onBanner }: Props) {
             category: qCategory.trim(),
             region: qRegion.trim(),
             description: qDescription.trim(),
+            ...(qSub.trim() ? { sub: qSub.trim() } : {}),
+            ...(qPeriod.trim() ? { period: qPeriod.trim() } : {}),
+            ...(ageMa !== null ? { ageMa } : {}),
+            ...(qVisiting.trim() ? { visiting: qVisiting.trim() } : {}),
+            ...(qDesignations.trim() ? { designations: qDesignations.trim() } : {}),
+            ...(qPinned.trim() ? { pinnedAt: qPinned.trim() } : {}),
+            ...(qLink.trim() ? { linkUrl: qLink.trim() } : {}),
+            ...(qImage.trim() ? { imageUrl: qImage.trim() } : {}),
+            ...(qThumb.trim() ? { thumbUrl: qThumb.trim() } : {}),
+            ...(qArtist.trim() ? { photoArtist: qArtist.trim() } : {}),
+            ...(qLicense.trim() ? { photoLicense: qLicense.trim() } : {}),
+            ...(qLicenseUrl.trim() ? { photoLicenseUrl: qLicenseUrl.trim() } : {}),
+            ...(qPhotoPage.trim() ? { photoPage: qPhotoPage.trim() } : {}),
           },
         },
       ],
@@ -269,6 +302,19 @@ export default function GeoMapsPanel({ user, onBanner }: Props) {
     setQLat("");
     setQLng("");
     setQDescription("");
+    setQAgeMa("");
+    setQPeriod("");
+    setQSub("");
+    setQLink("");
+    setQVisiting("");
+    setQDesignations("");
+    setQPinned("");
+    setQImage("");
+    setQThumb("");
+    setQArtist("");
+    setQLicense("");
+    setQLicenseUrl("");
+    setQPhotoPage("");
     onBanner({ kind: "ok", text: `Added point "${name}" to the GeoJSON below — remember to Save.` });
   };
 
@@ -331,9 +377,11 @@ export default function GeoMapsPanel({ user, onBanner }: Props) {
         <p style={{ fontSize: "0.84rem" }}>
           One structured map per chapter: paste a GeoJSON <strong>FeatureCollection</strong> (or a single
           Feature). Feature properties: <code>name</code>, <code>description</code>, <code>category</code>,{" "}
-          <code>region</code>, <code>period</code>, <code>ageText</code>, <code>visiting</code>,{" "}
-          <code>designations</code>, <code>pinnedAt</code>, <code>linkUrl</code>, <code>imageUrl</code> (all
-          optional except name). Point, MultiPoint, LineString, MultiLineString, Polygon, and MultiPolygon
+          <code>region</code>, <code>sub</code>, <code>period</code>, <code>ageText</code>, <code>ageMa</code> (numeric age in millions of years, drives the deep-time bar), <code>visiting</code>,{" "}
+          <code>designations</code>, <code>pinnedAt</code>, <code>linkUrl</code>, <code>imageUrl</code>,{" "}
+          <code>thumbUrl</code>, <code>photoArtist</code>, <code>photoLicense</code>, <code>photoLicenseUrl</code>,{" "}
+          <code>photoPage</code> (all optional except name; a valid feature-level <code>id</code> slug is
+          preserved). Point, MultiPoint, LineString, MultiLineString, Polygon, and MultiPolygon
           geometries are accepted (max 500 features). Published maps appear on the chapter page at{" "}
           <code>i-gymyouth.org/&lt;chapter-code&gt;#geo-map</code> and in the homepage global map.
         </p>
@@ -452,6 +500,67 @@ export default function GeoMapsPanel({ user, onBanner }: Props) {
           <label htmlFor="q-desc">Description</label>
           <textarea id="q-desc" value={qDescription} onChange={(e) => setQDescription(e.target.value)} />
         </div>
+        <details style={{ marginBottom: "0.85rem" }}>
+          <summary style={{ cursor: "pointer", fontWeight: 600, marginBottom: "0.75rem" }}>
+            More fields (optional — deep-time, visiting info, links, photo credits)
+          </summary>
+          <div className="grid-3">
+            <div className="field">
+              <label htmlFor="q-age">Age (Ma, millions of years)</label>
+              <input id="q-age" type="number" step="any" min="0" max="4500" value={qAgeMa} onChange={(e) => setQAgeMa(e.target.value)} placeholder="505" />
+            </div>
+            <div className="field">
+              <label htmlFor="q-period">Geologic Period</label>
+              <input id="q-period" value={qPeriod} onChange={(e) => setQPeriod(e.target.value)} placeholder="Cambrian" />
+            </div>
+            <div className="field">
+              <label htmlFor="q-sub">Sub-kind</label>
+              <input id="q-sub" value={qSub} onChange={(e) => setQSub(e.target.value)} placeholder="Impact crater" />
+            </div>
+            <div className="field">
+              <label htmlFor="q-visit">Visiting</label>
+              <input id="q-visit" value={qVisiting} onChange={(e) => setQVisiting(e.target.value)} placeholder="Guided hikes only, in summer" />
+            </div>
+            <div className="field">
+              <label htmlFor="q-desig">Designations</label>
+              <input id="q-desig" value={qDesignations} onChange={(e) => setQDesignations(e.target.value)} placeholder="UNESCO World Heritage; National park" />
+            </div>
+            <div className="field">
+              <label htmlFor="q-pin">Pinned At</label>
+              <input id="q-pin" value={qPinned} onChange={(e) => setQPinned(e.target.value)} placeholder="Field, Yoho National Park" />
+            </div>
+          </div>
+          <div className="grid-2">
+            <div className="field">
+              <label htmlFor="q-link">Read More Link</label>
+              <input id="q-link" type="url" value={qLink} onChange={(e) => setQLink(e.target.value)} placeholder="https://en.wikipedia.org/wiki/…" />
+            </div>
+            <div className="field">
+              <label htmlFor="q-image">Photo URL</label>
+              <input id="q-image" value={qImage} onChange={(e) => setQImage(e.target.value)} placeholder="/api/media/public/… or https://…" />
+            </div>
+            <div className="field">
+              <label htmlFor="q-thumb">Thumbnail URL</label>
+              <input id="q-thumb" value={qThumb} onChange={(e) => setQThumb(e.target.value)} placeholder="Optional smaller derivative" />
+            </div>
+            <div className="field">
+              <label htmlFor="q-artist">Photo Artist</label>
+              <input id="q-artist" value={qArtist} onChange={(e) => setQArtist(e.target.value)} placeholder="Martin R. Smith" />
+            </div>
+            <div className="field">
+              <label htmlFor="q-lic">Photo License</label>
+              <input id="q-lic" value={qLicense} onChange={(e) => setQLicense(e.target.value)} placeholder="CC0" />
+            </div>
+            <div className="field">
+              <label htmlFor="q-licurl">License URL</label>
+              <input id="q-licurl" type="url" value={qLicenseUrl} onChange={(e) => setQLicenseUrl(e.target.value)} placeholder="https://creativecommons.org/…" />
+            </div>
+            <div className="field">
+              <label htmlFor="q-photopage">Photo Page</label>
+              <input id="q-photopage" type="url" value={qPhotoPage} onChange={(e) => setQPhotoPage(e.target.value)} placeholder="https://commons.wikimedia.org/…" />
+            </div>
+          </div>
+        </details>
         <button type="button" onClick={handleAppendPoint} className="btn btn-ghost btn-sm">
           Append Point to GeoJSON
         </button>

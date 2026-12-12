@@ -29,13 +29,20 @@ export interface GeoMapFeatureProperties {
   description: string;
   category: string;
   region: string;
+  sub: string;
   period: string;
   ageText: string;
+  ageMa: number | null;
   visiting: string;
   designations: string;
   pinnedAt: string;
   linkUrl: string;
   imageUrl: string;
+  thumbUrl: string;
+  photoArtist: string;
+  photoLicense: string;
+  photoLicenseUrl: string;
+  photoPage: string;
 }
 
 export interface ValidatedGeoJson {
@@ -43,6 +50,7 @@ export interface ValidatedGeoJson {
     type: "FeatureCollection";
     features: Array<{
       type: "Feature";
+      id?: string;
       geometry: { type: string; coordinates: unknown };
       properties: GeoMapFeatureProperties;
     }>;
@@ -146,6 +154,19 @@ export function validateChapterGeoJson(text: string): GeoJsonValidation {
       shortText(props.category, 60) || shortText(props.kind, 60) || shortText(props.cat, 60);
     const region =
       shortText(props.region, 80) || shortText(props.province, 80) || shortText(props.prov, 80);
+    // Numeric age (millions of years) drives the deep-time bar in atlas UIs;
+    // accept ageMa or the Canada atlas shape's numeric `age`.
+    let ageMa: number | null = null;
+    const rawAge = props.ageMa ?? props.age;
+    if (rawAge !== undefined && rawAge !== null && rawAge !== "") {
+      if (typeof rawAge !== "number" || !Number.isFinite(rawAge) || rawAge < 0 || rawAge > 4500) {
+        return { ok: false, error: "ageMa (or numeric age) must be a number between 0 and 4500 (millions of years)." };
+      }
+      ageMa = rawAge;
+    }
+    // Photo credits: accept the Canada atlas nested `photo` object or the
+    // flattened geo-map fields.
+    const photo = isRecord(props.photo) ? props.photo : {};
     const properties: GeoMapFeatureProperties = {
       name,
       description:
@@ -154,16 +175,35 @@ export function validateChapterGeoJson(text: string): GeoJsonValidation {
         shortText(props.desc, 600),
       category,
       region,
+      sub: shortText(props.sub, 80),
       period: shortText(props.period, 80),
       ageText: shortText(props.ageText, 200) || shortText(props.age, 200),
-      visiting: shortText(props.visiting, 600),
-      designations: shortText(props.designations, 300),
-      pinnedAt: shortText(props.pinnedAt, 200),
+      ageMa,
+      visiting: shortText(props.visiting, 600) || shortText(props.visit, 600),
+      designations:
+        shortText(props.designations, 300) ||
+        (Array.isArray(props.tags) ? props.tags.map((t) => shortText(t, 80)).filter(Boolean).join("; ").slice(0, 300) : ""),
+      pinnedAt: shortText(props.pinnedAt, 200) || shortText(props.pin, 200),
       linkUrl: sanitizeLinkTargetUrl(shortText(props.linkUrl, 500) || shortText(props.link, 500) || shortText(props.readMore, 500)) || "",
-      imageUrl: sanitizePublicUrl(shortText(props.imageUrl, 500) || shortText(props.photo, 500), true) || "",
+      imageUrl:
+        sanitizePublicUrl(
+          shortText(props.imageUrl, 500) || shortText(photo.src, 500) || shortText(props.photo, 500),
+          true,
+        ) || "",
+      thumbUrl:
+        sanitizePublicUrl(shortText(props.thumbUrl, 500) || shortText(photo.thumb, 500), true) || "",
+      photoArtist: shortText(props.photoArtist, 120) || shortText(photo.artist, 120),
+      photoLicense: shortText(props.photoLicense, 160) || shortText(photo.license, 160),
+      photoLicenseUrl:
+        sanitizeLinkTargetUrl(shortText(props.photoLicenseUrl, 500) || shortText(photo.licenseUrl, 500)) || "",
+      photoPage:
+        sanitizeLinkTargetUrl(shortText(props.photoPage, 500) || shortText(photo.page, 500)) || "",
     };
+    const rawId = typeof raw.id === "string" ? raw.id.trim().toLowerCase() : "";
+    const featureId = /^[a-z0-9][a-z0-9-]{0,79}$/.test(rawId) ? rawId : undefined;
     features.push({
       type: "Feature",
+      ...(featureId ? { id: featureId } : {}),
       geometry: { type: geometry.type, coordinates: geometry.coordinates },
       properties,
     });
