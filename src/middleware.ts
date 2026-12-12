@@ -219,6 +219,21 @@ async function queueMutationPurges(
     }
     return;
   }
+  if (path === "/api/configs") {
+    // Config edits can change the igymweb banner/redirects on SSR pages.
+    queueCachePurge(
+      env,
+      "igymweb",
+      [
+        ...igymwebDirectoryPurgeUrls(),
+        ...igymwebPagePurgeUrls("about"),
+        ...igymwebPagePurgeUrls("i-gym-committee"),
+        ...igymwebEventsPurgeUrls(),
+      ],
+      waitUntil,
+    );
+    return;
+  }
   if (path.startsWith("/api/links")) {
     const urls = new Set<string>();
     if (prefetch.linkRow) {
