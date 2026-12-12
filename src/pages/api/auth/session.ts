@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../lib/cf-env";
-import { authenticateWithFirebaseToken, buildSessionCookieHeader } from "../../../lib/session";
+import { authenticateWithFirebaseToken, buildSessionCookieHeader, isSecureRequestUrl } from "../../../lib/session";
 import { correlateUserWithChapterMembers } from "../../../lib/members";
 import { writeAuditLog } from "../../../lib/audit";
 
@@ -26,7 +26,7 @@ export const POST: APIRoute = async ({ request, url }) => {
       targetId: user.id,
     });
 
-    const isSecure = url.protocol === "https:";
+    const isSecure = isSecureRequestUrl(url);
     return Response.json(
       { user },
       {

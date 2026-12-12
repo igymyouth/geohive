@@ -307,6 +307,24 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     assert.match(logoutRes.headers.get("set-cookie") || "", /geohive_session=/);
     assert.match(logoutRes.headers.get("set-cookie") || "", /Max-Age=0/);
 
+    // Server-side revocation: a logged-out token is rejected even though
+    // its signature/expiry are still valid (dedicated member cookie so the
+    // admin/coord cookies used below stay valid).
+    const memberCookie = createSignedSessionCookie("usr_member1", "member@i-gymyouth.org");
+    const memberMeBefore = await worker.fetch("http://geohive.local/api/auth/me", {
+      headers: { cookie: memberCookie },
+    });
+    assert.equal(memberMeBefore.status, 200);
+    const memberLogout = await worker.fetch("http://geohive.local/api/auth/logout", {
+      method: "POST",
+      headers: { cookie: memberCookie },
+    });
+    assert.equal(memberLogout.status, 200);
+    const memberMeAfter = await worker.fetch("http://geohive.local/api/auth/me", {
+      headers: { cookie: memberCookie },
+    });
+    assert.equal(memberMeAfter.status, 401);
+
     // Per-event ICS feed (public, published events only)
     const icsRes = await worker.fetch("http://geohive.local/api/events/one-seat-lab/ics");
     assert.equal(icsRes.status, 200);

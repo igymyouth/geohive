@@ -56,6 +56,59 @@ function parseCookies(cookieHeader: string | null): Record<string, string> {
   return out;
 }
 
+async function sha256Hex(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+/**
+ * Revoke the session cookie presented on this request (logout): stores the
+ * SHA-256 hash of the raw cookie value so the still-unexpired token is
+ * rejected by getSessionUser. Best-effort: failures never block logout.
+ */
+export async function revokeSessionCookie(env: GeoHiveEnv, request: Request): Promise<void> {
+  try {
+    const raw = parseCookies(request.headers.get("cookie"))[SESSION_COOKIE_NAME];
+    if (!raw) return;
+    const tokenHash = await sha256Hex(raw);
+    const nowIso = new Date().toISOString();
+    const expiresAt = new Date(Date.now() + SESSION_TTL_SECONDS * 1000).toISOString();
+    await env.DB.prepare(
+      "INSERT OR IGNORE INTO session_revocations (token_hash, expires_at) VALUES (?1, ?2)",
+    )
+      .bind(tokenHash, expiresAt)
+      .run();
+    await env.DB.prepare("DELETE FROM session_revocations WHERE expires_at <= ?1")
+      .bind(nowIso)
+      .run();
+  } catch {
+    // Revocation is best-effort; cookie clearing still proceeds.
+  }
+}
+
+async function isSessionRevoked(env: GeoHiveEnv, rawCookie: string): Promise<boolean> {
+  try {
+    const tokenHash = await sha256Hex(rawCookie);
+    const row = await env.DB.prepare(
+      "SELECT token_hash FROM session_revocations WHERE token_hash = ?1 AND expires_at > ?2",
+    )
+      .bind(tokenHash, new Date().toISOString())
+      .first<{ token_hash: string }>();
+    return !!row;
+  } catch {
+    return false;
+  }
+}
+
+/** Secure cookies everywhere except plain-http non-localhost dev hosts. */
+export function isSecureRequestUrl(url: URL): boolean {
+  if (url.protocol === "https:") return true;
+  const host = url.hostname.toLowerCase();
+  return host === "localhost" || host === "127.0.0.1" || host === "::1";
+}
+
 function isBootstrapAdmin(env: Partial<GeoHiveEnv>, email: string): boolean {
   const raw = env.BOOTSTRAP_ADMIN_EMAILS || "";
   const list = raw
@@ -168,6 +221,16 @@ export async function getSessionUser(request: Request, env: GeoHiveEnv): Promise
         // completed a session sign-in (which binds firebase_uid), a token
         // for a different UID on the same email must not authenticate.
         if (row?.firebase_uid && row.firebase_uid !== claims.uid) return null;
+        if (row && !row.firebase_uid) {
+          // First verified bearer use binds the UID (race-safe conditional
+          // update) so later tokens for other UIDs on this email are bound.
+          await env.DB.prepare(
+            "UPDATE users SET firebase_uid = ?1 WHERE id = ?2 AND firebase_uid IS NULL",
+          )
+            .bind(claims.uid, row.id)
+            .run()
+            .catch(() => null);
+        }
         return row ? await hydrateSessionUser(env.DB, row) : null;
       } catch {
         return null;
@@ -185,6 +248,7 @@ export async function getSessionUser(request: Request, env: GeoHiveEnv): Promise
 
   const claims = await verifySignedPayload<SessionCookieClaims>(rawCookie, secret);
   if (!claims || claims.exp < Math.floor(Date.now() / 1000)) return null;
+  if (await isSessionRevoked(env, rawCookie)) return null;
 
   const row = await env.DB.prepare("SELECT * FROM users WHERE id = ?1 AND status = 'active'")
     .bind(claims.uid)

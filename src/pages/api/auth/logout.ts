@@ -1,10 +1,13 @@
 import type { APIRoute } from "astro";
-import { buildClearSessionCookieHeader } from "../../../lib/session";
+import { getRuntimeEnv } from "../../../lib/cf-env";
+import { buildClearSessionCookieHeader, isSecureRequestUrl, revokeSessionCookie } from "../../../lib/session";
 
 export const prerender = false;
 
-export const POST: APIRoute = async ({ url }) => {
-  const isSecure = url.protocol === "https:";
+export const POST: APIRoute = async ({ request, url }) => {
+  const env = await getRuntimeEnv();
+  await revokeSessionCookie(env, request);
+  const isSecure = isSecureRequestUrl(url);
   return Response.json(
     { ok: true },
     {
