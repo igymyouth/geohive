@@ -25,6 +25,8 @@
     "GMAIL_SENDER_ADDRESS": "igymyouth@gmail.com",
     "GITHUB_OWNER": "igymyouth",
     "GITHUB_REPO": "igymweb",
-    "GITHUB_DEFAULT_BRANCH": "master"
+    "GITHUB_DEFAULT_BRANCH": "master",
+    "CF_ZONE_ID_IGYMWEB": "d251116be4947ad08bd0c16d5817f7c6",
+    "CF_ZONE_ID_GEOLINKS": "d251116be4947ad08bd0c16d5817f7c6"
   }
 }
