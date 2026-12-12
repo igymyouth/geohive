@@ -97,6 +97,20 @@ export default function NormalPagesCmsPanel({ onBanner }: Props) {
     }
   };
 
+  const handlePreview = async (pageSlug: string) => {
+    const res = await fetch("/api/cms/preview-token", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ slug: pageSlug }),
+    });
+    const data = (await res.json().catch(() => ({}))) as { error?: string; previewPath?: string };
+    if (!res.ok || !data.previewPath) {
+      onBanner({ kind: "err", text: data.error || "Failed to mint preview link." });
+      return;
+    }
+    window.open(`https://i-gymyouth.org${data.previewPath}`, "_blank", "noopener");
+  };
+
   const appendSectionTemplate = () => {
     try {
       const current = JSON.parse(sectionsJson || "[]");
@@ -157,6 +171,9 @@ export default function NormalPagesCmsPanel({ onBanner }: Props) {
                       <div style={{ display: "flex", gap: "0.35rem" }}>
                         <button type="button" className="btn btn-ghost btn-sm" onClick={() => selectForEdit(p)}>
                           Edit
+                        </button>
+                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => handlePreview(p.slug)}>
+                          Preview
                         </button>
                         <button type="button" className="btn btn-ghost btn-sm" onClick={() => handleDelete(p.slug)}>
                           Delete

@@ -63,10 +63,11 @@ describe("GeoHive Core Libraries", () => {
   let htmlSanitize;
   let sessionLib;
   let cfPurgeLib;
+  let previewLib;
 
   before(async () => {
     fs.mkdirSync(TMP_TEST_OUT, { recursive: true });
-    [rbac, tickets, emailLib, validation, firestore, firebaseJwt, icsLib, tlmLib, githubLib, b2Lib, membersLib, financeLib, eventsEmailLib, cmsLib, linksLib, qrLib, htmlSanitize, sessionLib, cfPurgeLib] = await Promise.all([
+    [rbac, tickets, emailLib, validation, firestore, firebaseJwt, icsLib, tlmLib, githubLib, b2Lib, membersLib, financeLib, eventsEmailLib, cmsLib, linksLib, qrLib, htmlSanitize, sessionLib, cfPurgeLib, previewLib] = await Promise.all([
       loadTsModule("src/lib/rbac.ts"),
       loadTsModule("src/lib/tickets.ts"),
       loadTsModule("src/lib/email.ts"),
@@ -86,6 +87,7 @@ describe("GeoHive Core Libraries", () => {
       loadTsModule("src/lib/html-sanitize.ts"),
       loadTsModule("src/lib/session.ts"),
       loadTsModule("src/lib/cf-purge.ts"),
+      loadTsModule("src/lib/preview.ts"),
     ]);
   });
 
@@ -547,9 +549,33 @@ describe("GeoHive Core Libraries", () => {
       assert.ok(gl.includes("https://links.i-gymyouth.org/c/ca"));
       assert.ok(gl.includes("https://links.i-gymyouth.org/qr/join.svg"));
       assert.ok(gl.includes("https://links.i-gymyouth.org/blog/hello/"));
+      assert.ok(!gl.some((u) => u.includes("/c/global")));
+      assert.deepEqual(cfPurgeLib.geolinksPurgeUrls({ handle: "global" }), [
+        "https://links.i-gymyouth.org/",
+      ]);
+      assert.ok(cfPurgeLib.igymwebEventsPurgeUrls().includes("https://i-gymyouth.org/events/past"));
+      assert.ok(
+        cfPurgeLib.igymwebEventsPurgeUrls("igym-2026", "in").includes("https://i-gymyouth.org/events/past/igym-2026/"),
+      );
+      assert.deepEqual(cfPurgeLib.igymwebPagePurgeUrls("Bad Slug!"), []);
+      assert.ok(cfPurgeLib.igymwebDirectoryPurgeUrls().includes("https://i-gymyouth.org/youth-leaders"));
     } finally {
       globalThis.fetch = originalFetch;
     }
+  });
+
+  it("mints and verifies scoped draft-preview tokens", async () => {
+    const env = { PREVIEW_SIGNING_SECRET: "preview-secret-at-least-16-chars" };
+    const token = await previewLib.createPreviewToken(env, "about");
+    assert.ok(typeof token === "string" && token.length > 20);
+    const claims = await previewLib.verifyPreviewToken(env, token, "about");
+    assert.equal(claims?.slug, "about");
+    assert.equal(claims?.kind, "preview");
+    assert.equal(await previewLib.verifyPreviewToken(env, token, "home"), null);
+    assert.equal(await previewLib.verifyPreviewToken(env, `${token.slice(0, -3)}xyz`, "about"), null);
+    assert.equal(await previewLib.verifyPreviewToken({ PREVIEW_SIGNING_SECRET: "short" }, token, "about"), null);
+    assert.equal(await previewLib.createPreviewToken({ PREVIEW_SIGNING_SECRET: "short" }, "about"), null);
+    assert.equal(await previewLib.createPreviewToken({}, "about"), null);
   });
 
   it("signs Backblaze B2 S3 SigV4 requests, presigned URLs, and safe object keys", async () => {

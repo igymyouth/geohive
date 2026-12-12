@@ -95,6 +95,7 @@ describe("GeoHive Built Worker + D1 Integration", () => {
         KEEPALIVE_TOKEN: { type: "secret_text", value: "integration-runner-secret-32-chars" },
         NOTIFY_TOKEN: { type: "secret_text", value: "integration-runner-secret-32-chars" },
         CHAPTER_IMPORT_TOKEN: { type: "secret_text", value: "integration-runner-secret-32-chars" },
+        PREVIEW_SIGNING_SECRET: { type: "secret_text", value: "integration-preview-secret-32-chars" },
         FIREBASE_SERVICE_ACCOUNT: { type: "secret_text", value: "" },
         BOOTSTRAP_ADMIN_EMAILS: { type: "secret_text", value: "admin@i-gymyouth.org" },
         TURNSTILE_SECRET_KEY: { type: "secret_text", value: "1x0000000000000000000000000000000AA" },
@@ -678,6 +679,61 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     assert.equal(publicPage.status, 200);
     const publicPageJson = await publicPage.json();
     assert.equal(publicPageJson.page.title, "About I-GYM");
+
+    // Draft preview flow: unpublished page is invisible publicly until a
+    // scoped HMAC preview token (minted via the cms-gated endpoint) is
+    // presented; the draft response is private/no-store and slug-bound.
+    const createDraft = await worker.fetch("http://geohive.local/api/cms/pages", {
+      method: "PUT",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({
+        slug: "preview-probe",
+        title: "Preview Probe Draft",
+        bodyMd: "## Draft heading\nSecret draft body.",
+        published: false,
+      }),
+    });
+    assert.equal(createDraft.status, 201);
+    const draftPublic = await worker.fetch("http://geohive.local/api/public/pages?slug=preview-probe");
+    assert.equal(draftPublic.status, 404);
+
+    const mintUnauth = await worker.fetch("http://geohive.local/api/cms/preview-token", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ slug: "preview-probe" }),
+    });
+    assert.equal(mintUnauth.status, 401);
+
+    const mint = await worker.fetch("http://geohive.local/api/cms/preview-token", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({ slug: "preview-probe" }),
+    });
+    assert.equal(mint.status, 200);
+    const mintJson = await mint.json();
+    assert.ok(typeof mintJson.token === "string" && mintJson.token.length > 20);
+
+    const draftPreview = await worker.fetch("http://geohive.local/api/public/pages?slug=preview-probe", {
+      headers: { "x-geohive-preview": mintJson.token },
+    });
+    assert.equal(draftPreview.status, 200);
+    assert.match(draftPreview.headers.get("cache-control") || "", /private, no-store/);
+    const draftPreviewJson = await draftPreview.json();
+    assert.equal(draftPreviewJson.draft, true);
+    assert.equal(draftPreviewJson.page.title, "Preview Probe Draft");
+
+    const wrongSlugPreview = await worker.fetch("http://geohive.local/api/public/pages?slug=about", {
+      headers: { "x-geohive-preview": mintJson.token },
+    });
+    assert.equal(wrongSlugPreview.status, 200);
+    const wrongSlugJson = await wrongSlugPreview.json();
+    assert.equal(wrongSlugJson.draft, undefined);
+
+    const tampered = `${mintJson.token.slice(0, -3)}xyz`;
+    const tamperedRes = await worker.fetch("http://geohive.local/api/public/pages?slug=preview-probe", {
+      headers: { "x-geohive-preview": tampered },
+    });
+    assert.equal(tamperedRes.status, 404);
 
     const outreachCreate = await worker.fetch("http://geohive.local/api/cms/content", {
       method: "POST",
