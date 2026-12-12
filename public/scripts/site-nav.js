@@ -1,4 +1,5 @@
 // Extracted from src/components/Nav.astro for CSP (no inline scripts).
+(() => {
 const navHeader = document.querySelector(".site-nav");
 const navToggle = navHeader?.querySelector(".nav-toggle");
 const setMenuOpen = (open) => {
@@ -20,3 +21,5 @@ document.addEventListener("click", (e) => {
   const target = e.target;
   if (!target.closest(".site-nav")) setMenuOpen(false);
 });
+
+})();

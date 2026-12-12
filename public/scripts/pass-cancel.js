@@ -1,4 +1,5 @@
 // Extracted from src/pages/events/[slug]/pass.astro for CSP (no inline scripts).
+(() => {
 const btn = document.getElementById("cancel-reg-btn");
 const feedback = document.getElementById("cancel-feedback");
 const statusTag = document.getElementById("pass-status-tag");
@@ -30,3 +31,5 @@ btn?.addEventListener("click", async () => {
     btn.disabled = false;
   }
 });
+
+})();
