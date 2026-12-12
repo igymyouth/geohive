@@ -117,6 +117,11 @@ export default function DashboardApp({ initialUser }: Props) {
         ))}
       </div>
 
+      <div className="notice" style={{ marginBottom: "1.25rem" }}>
+        <strong>Please note:</strong> unsaved changes on this page are discarded when you
+        switch dashboard tabs — save your work before leaving the current tab.
+      </div>
+
       {tab === "events" && caps.events && canManageAnyEvent && (
         <EventsPanel
           initialUser={initialUser}
