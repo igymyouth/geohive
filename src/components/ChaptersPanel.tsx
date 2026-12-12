@@ -1,8 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import CmsEventsPanel from "./CmsEventsPanel";
 import NormalPagesCmsPanel from "./NormalPagesCmsPanel";
-import { chapterFlagUrl } from "../lib/members";
-import { buildMembersCsv, parseBulkMemberLine } from "../lib/chapters-csv";
+import {
+  buildMemberUpsertBody,
+  buildMembersCsv,
+  buildSheetRowPatchBody,
+  emptyMemberFormValues,
+  filterChapterMembers,
+  memberFormValuesFromRecord,
+  parseBulkMemberLine,
+} from "../lib/chapters-csv";
+import MemberSheetTable, { type DraftRowPatch } from "./MemberSheetTable";
+import MemberFormPanel from "./MemberFormPanel";
+import BulkImportPanel from "./BulkImportPanel";
+import ChapterListCard from "./ChapterListCard";
+import ChapterShowcaseCard from "./ChapterShowcaseCard";
 import { isCoreAdmin as checkCoreAdmin } from "../lib/rbac";
 import type {
   ChapterMemberRecord,
@@ -19,18 +31,6 @@ interface Props {
 }
 
 type SubView = "sheet" | "chapters" | "cms_events" | "pages";
-
-interface DraftRowPatch {
-  full_name?: string;
-  role_title?: string;
-  institution?: string;
-  contact?: string;
-  slug?: string;
-  user_id?: string | null;
-  sort_order?: number;
-  is_lead?: number;
-  published?: number;
-}
 
 export default function ChaptersPanel({ user, onBanner }: Props) {
   const isCoreAdmin = checkCoreAdmin(user);
@@ -134,26 +134,15 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
     return map;
   }, [chapters]);
 
-  const filteredMembers = useMemo(() => {
-    const q = sheetSearch.trim().toLowerCase();
-    return allMembers.filter((m) => {
-      if (sheetChapterFilter && m.chapter_code.toLowerCase() !== sheetChapterFilter.toLowerCase()) {
-        return false;
-      }
-      if (leadsOnly && m.is_lead !== 1) return false;
-      if (!q) return true;
-      const countryName = (countryNameByCode.get(m.chapter_code.toLowerCase()) || "").toLowerCase();
-      return (
-        m.full_name.toLowerCase().includes(q) ||
-        m.role_title.toLowerCase().includes(q) ||
-        m.institution.toLowerCase().includes(q) ||
-        m.contact.toLowerCase().includes(q) ||
-        (m.slug || "").toLowerCase().includes(q) ||
-        m.chapter_code.toLowerCase().includes(q) ||
-        countryName.includes(q)
-      );
-    });
-  }, [allMembers, countryNameByCode, sheetChapterFilter, leadsOnly, sheetSearch]);
+  const filteredMembers = useMemo(
+    () =>
+      filterChapterMembers(
+        allMembers,
+        { search: sheetSearch, chapterFilter: sheetChapterFilter, leadsOnly },
+        countryNameByCode,
+      ),
+    [allMembers, countryNameByCode, sheetChapterFilter, leadsOnly, sheetSearch],
+  );
 
   const setDraftField = <K extends keyof DraftRowPatch>(id: string, field: K, value: DraftRowPatch[K]) => {
     setDrafts((prev) => ({
@@ -170,18 +159,7 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
       const res = await fetch(`/api/chapters/${encodeURIComponent(m.chapter_code)}/members`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          id: m.id,
-          ...(patch.full_name !== undefined ? { fullName: patch.full_name } : {}),
-          ...(patch.role_title !== undefined ? { roleTitle: patch.role_title } : {}),
-          ...(patch.institution !== undefined ? { institution: patch.institution } : {}),
-          ...(patch.contact !== undefined ? { contact: patch.contact } : {}),
-          ...(patch.slug !== undefined ? { slug: patch.slug } : {}),
-          ...(patch.sort_order !== undefined ? { sortOrder: patch.sort_order } : {}),
-          ...(patch.is_lead !== undefined ? { isLead: patch.is_lead === 1 } : {}),
-          ...(patch.published !== undefined ? { published: patch.published === 1 } : {}),
-          ...(isCoreAdmin && patch.user_id !== undefined ? { userId: patch.user_id } : {}),
-        }),
+        body: JSON.stringify({ id: m.id, ...buildSheetRowPatchBody(patch, isCoreAdmin) }),
       });
       const data = (await res.json().catch(() => ({}))) as { error?: string; member?: ChapterMemberRecord };
       if (!res.ok || !data.member) {
@@ -309,34 +287,30 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
     await loadChaptersAndMembers();
   };
 
+  const applyMemberFormValues = (v: ReturnType<typeof memberFormValuesFromRecord>) => {
+    setMemChapter(v.chapterCode);
+    setMemName(v.fullName);
+    setMemRole(v.roleTitle);
+    setMemSlug(v.slug);
+    setMemUserId(v.userId);
+    setMemInstitution(v.institution);
+    setMemBio(v.bio);
+    setMemContact(v.contact);
+    setMemSortOrder(v.sortOrder);
+    setMemLead(v.isLead);
+    setMemPublished(v.published);
+  };
+
   const startEditMember = (m: ChapterMemberRecord) => {
     setEditingMemberId(m.id);
-    setMemChapter(m.chapter_code);
-    setMemName(m.full_name);
-    setMemRole(m.role_title);
-    setMemSlug(m.slug || "");
-    setMemUserId(m.user_id || "");
-    setMemInstitution(m.institution || "");
-    setMemBio(m.bio || "");
-    setMemContact(m.contact || "");
-    setMemSortOrder(String(m.sort_order ?? 0));
-    setMemLead(m.is_lead === 1);
-    setMemPublished(m.published === 1);
+    applyMemberFormValues(memberFormValuesFromRecord(m));
   };
 
   const resetMemberForm = () => {
     setEditingMemberId(null);
-    setMemChapter(sheetChapterFilter || user.chapterCode || chapters[0]?.code || "in");
-    setMemName("");
-    setMemRole("Youth Leader");
-    setMemSlug("");
-    setMemUserId("");
-    setMemInstitution("");
-    setMemBio("");
-    setMemContact("");
-    setMemSortOrder("0");
-    setMemLead(false);
-    setMemPublished(true);
+    applyMemberFormValues(
+      emptyMemberFormValues(sheetChapterFilter || user.chapterCode || chapters[0]?.code || "in"),
+    );
   };
 
   const handleAddOrUpdateMember = async (e: React.SyntheticEvent<HTMLFormElement>) => {
@@ -346,19 +320,24 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
     const res = await fetch(`/api/chapters/${encodeURIComponent(targetCode)}/members`, {
       method: editingMemberId ? "PATCH" : "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        ...(editingMemberId ? { id: editingMemberId } : {}),
-        fullName: memName,
-        roleTitle: memRole,
-        slug: memSlug || undefined,
-        ...(isCoreAdmin ? { userId: memUserId || null } : {}),
-        institution: memInstitution,
-        bio: memBio,
-        contact: memContact,
-        sortOrder: Number(memSortOrder) || 0,
-        isLead: memLead,
-        published: memPublished,
-      }),
+      body: JSON.stringify(
+        buildMemberUpsertBody(
+          {
+            chapterCode: memChapter,
+            fullName: memName,
+            roleTitle: memRole,
+            slug: memSlug,
+            userId: memUserId,
+            institution: memInstitution,
+            bio: memBio,
+            contact: memContact,
+            sortOrder: memSortOrder,
+            isLead: memLead,
+            published: memPublished,
+          },
+          { editingId: editingMemberId, isCoreAdmin },
+        ),
+      ),
     });
     const data = (await res.json().catch(() => ({}))) as { error?: string };
     if (!res.ok) {
@@ -452,514 +431,101 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
 
       {subView === "sheet" && (
         <div style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}>
-          <div className="card">
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap", marginBottom: "0.9rem" }}>
-              <div>
-                <h3 style={{ margin: 0 }}>
-                  Members Directory Sheet ({filteredMembers.length}
-                  {filteredMembers.length !== allMembers.length ? ` of ${allMembers.length}` : ""})
-                </h3>
-                <p style={{ margin: 0, fontSize: "0.84rem" }}>
-                  Spreadsheet-style editor replacing <em>GYM members 2026 Updated list</em>. Edit any allowed cell
-                  inline and click <strong>Save</strong>.
-                </p>
-              </div>
-              <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexWrap: "wrap" }}>
-                {dirtyCount > 0 && <span className="tag tag--warn">{dirtyCount} unsaved row(s)</span>}
-                <button type="button" onClick={handleExportCsv} className="btn btn-ghost btn-sm">
-                  Export CSV
-                </button>
-              </div>
-            </div>
-
-            <div className="grid-3" style={{ marginBottom: "0.9rem", alignItems: "end" }}>
-              <div className="field" style={{ marginBottom: 0 }}>
-                <label htmlFor="sheet-search">Filter / Search</label>
-                <input
-                  id="sheet-search"
-                  value={sheetSearch}
-                  onChange={(e) => setSheetSearch(e.target.value)}
-                  placeholder="Name, country, email, role, school..."
-                />
-              </div>
-              <div className="field" style={{ marginBottom: 0 }}>
-                <label htmlFor="sheet-chapter">Chapter Column Filter</label>
-                <select
-                  id="sheet-chapter"
-                  value={sheetChapterFilter}
-                  onChange={(e) => setSheetChapterFilter(e.target.value)}
-                >
-                  <option value="">All Chapters ({allMembers.length})</option>
-                  {chapters.map((c) => (
-                    <option key={c.code} value={c.code}>
-                      {c.name} ({c.code.toUpperCase()}) — {c.member_count}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <label style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem", marginBottom: "0.45rem", cursor: "pointer" }}>
-                <input type="checkbox" checked={leadsOnly} onChange={(e) => setLeadsOnly(e.target.checked)} />
-                Chapter Leads Only
-              </label>
-            </div>
-
-            <div className="table-wrap" style={{ maxHeight: "560px", overflowY: "auto" }}>
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Chapter</th>
-                    <th>Full Name</th>
-                    <th>Role Title</th>
-                    <th>Institution</th>
-                    <th>Contact / Email</th>
-                    <th>Slug</th>
-                    {isCoreAdmin && <th>User Link</th>}
-                    <th>Ord</th>
-                    <th>Lead</th>
-                    <th>Pub</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredMembers.length === 0 ? (
-                    <tr>
-                      <td colSpan={isCoreAdmin ? 11 : 10}>No matching members found.</td>
-                    </tr>
-                  ) : (
-                    filteredMembers.map((m) => {
-                      const d = drafts[m.id] || {};
-                      const editable = canEditChapter(m.chapter_code);
-                      const dirty = Boolean(drafts[m.id]);
-                      const nameVal = d.full_name ?? m.full_name;
-                      const roleVal = d.role_title ?? m.role_title;
-                      const instVal = d.institution ?? m.institution;
-                      const contactVal = d.contact ?? m.contact;
-                      const slugVal = d.slug ?? (m.slug || "");
-                      const userVal = d.user_id !== undefined ? d.user_id || "" : m.user_id || "";
-                      const sortVal = d.sort_order ?? m.sort_order;
-                      const leadVal = (d.is_lead ?? m.is_lead) === 1;
-                      const pubVal = (d.published ?? m.published) === 1;
-                      const countryName =
-                        countryNameByCode.get(m.chapter_code.toLowerCase()) || m.chapter_code.toUpperCase();
-                      const flagImg = chapterFlagUrl(m.chapter_code);
-
-                      return (
-                        <tr
-                          key={m.id}
-                          style={dirty ? { background: "var(--yellow-pale)" } : undefined}
-                        >
-                          <td style={{ whiteSpace: "nowrap" }}>
-                            <span style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
-                              {flagImg && (
-                                <img
-                                  src={flagImg}
-                                  alt=""
-                                  width={20}
-                                  height={15}
-                                  loading="lazy"
-                                  className="chapter-flag-img"
-                                />
-                              )}
-                              <span>{countryName}</span>
-                            </span>
-                          </td>
-                          <td>
-                            {editable ? (
-                              <input
-                                value={nameVal}
-                                onChange={(e) => setDraftField(m.id, "full_name", e.target.value)}
-                                style={{ minWidth: "145px", padding: "0.28rem 0.45rem", fontSize: "0.84rem" }}
-                              />
-                            ) : (
-                              <strong>{m.full_name}</strong>
-                            )}
-                          </td>
-                          <td>
-                            {editable ? (
-                              <input
-                                value={roleVal}
-                                onChange={(e) => setDraftField(m.id, "role_title", e.target.value)}
-                                style={{ minWidth: "130px", padding: "0.28rem 0.45rem", fontSize: "0.82rem" }}
-                              />
-                            ) : (
-                              m.role_title
-                            )}
-                          </td>
-                          <td>
-                            {editable ? (
-                              <input
-                                value={instVal}
-                                placeholder="School / Org"
-                                onChange={(e) => setDraftField(m.id, "institution", e.target.value)}
-                                style={{ minWidth: "135px", padding: "0.28rem 0.45rem", fontSize: "0.82rem" }}
-                              />
-                            ) : (
-                              m.institution
-                            )}
-                          </td>
-                          <td>
-                            {editable ? (
-                              <input
-                                value={contactVal}
-                                placeholder="email@..."
-                                onChange={(e) => setDraftField(m.id, "contact", e.target.value)}
-                                style={{ minWidth: "145px", padding: "0.28rem 0.45rem", fontSize: "0.8rem" }}
-                              />
-                            ) : (
-                              <span className="mono">{m.contact}</span>
-                            )}
-                          </td>
-                          <td>
-                            <div style={{ display: "flex", alignItems: "center", gap: "0.3rem" }}>
-                              {editable ? (
-                                <input
-                                  value={slugVal}
-                                  onChange={(e) => setDraftField(m.id, "slug", e.target.value)}
-                                  className="mono"
-                                  style={{ minWidth: "115px", padding: "0.28rem 0.4rem", fontSize: "0.75rem" }}
-                                />
-                              ) : (
-                                <span className="mono">{m.slug}</span>
-                              )}
-                              {m.slug && (
-                                <a
-                                  href={`/members/${encodeURIComponent(m.slug)}`}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  title="Open personal page"
-                                  style={{ fontSize: "0.78rem" }}
-                                >
-                                  &#8599;
-                                </a>
-                              )}
-                            </div>
-                          </td>
-                          {isCoreAdmin && (
-                            <td>
-                              <select
-                                value={userVal}
-                                onChange={(e) => setDraftField(m.id, "user_id", e.target.value || null)}
-                                style={{ maxWidth: "140px", padding: "0.28rem 0.35rem", fontSize: "0.75rem" }}
-                              >
-                                <option value="">--</option>
-                                {rosterUsers.map((u) => (
-                                  <option key={u.id} value={u.id}>
-                                    {u.display_name} ({u.email})
-                                  </option>
-                                ))}
-                              </select>
-                            </td>
-                          )}
-                          <td>
-                            {editable ? (
-                              <input
-                                type="number"
-                                value={sortVal}
-                                onChange={(e) => setDraftField(m.id, "sort_order", Number(e.target.value) || 0)}
-                                style={{ width: "54px", padding: "0.28rem 0.35rem", fontSize: "0.8rem" }}
-                              />
-                            ) : (
-                              m.sort_order
-                            )}
-                          </td>
-                          <td>
-                            <input
-                              type="checkbox"
-                              disabled={!editable}
-                              checked={leadVal}
-                              onChange={(e) => setDraftField(m.id, "is_lead", e.target.checked ? 1 : 0)}
-                            />
-                          </td>
-                          <td>
-                            <input
-                              type="checkbox"
-                              disabled={!editable}
-                              checked={pubVal}
-                              onChange={(e) => setDraftField(m.id, "published", e.target.checked ? 1 : 0)}
-                            />
-                          </td>
-                          <td>
-                            {editable && (
-                              <div style={{ display: "flex", gap: "0.3rem", flexWrap: "nowrap" }}>
-                                {dirty && (
-                                  <button
-                                    type="button"
-                                    disabled={savingRowId === m.id}
-                                    onClick={() => handleSaveSheetRow(m)}
-                                    className="btn btn-primary btn-sm"
-                                  >
-                                    {savingRowId === m.id ? "..." : "Save"}
-                                  </button>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => startEditMember(m)}
-                                  className="btn btn-ghost btn-sm"
-                                >
-                                  Bio
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteMember(m)}
-                                  className="btn btn-ghost btn-sm"
-                                >
-                                  Del
-                                </button>
-                              </div>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <MemberSheetTable
+            filteredMembers={filteredMembers}
+            allMembers={allMembers}
+            chapters={chapters}
+            isCoreAdmin={isCoreAdmin}
+            drafts={drafts}
+            savingRowId={savingRowId}
+            rosterUsers={rosterUsers}
+            sheetSearch={sheetSearch}
+            setSheetSearch={setSheetSearch}
+            sheetChapterFilter={sheetChapterFilter}
+            setSheetChapterFilter={setSheetChapterFilter}
+            leadsOnly={leadsOnly}
+            setLeadsOnly={setLeadsOnly}
+            dirtyCount={dirtyCount}
+            countryNameByCode={countryNameByCode}
+            canEditChapter={canEditChapter}
+            setDraftField={setDraftField}
+            handleSaveSheetRow={handleSaveSheetRow}
+            startEditMember={startEditMember}
+            handleDeleteMember={handleDeleteMember}
+            handleExportCsv={handleExportCsv}
+          />
 
           <div className="grid-2" style={{ alignItems: "start" }}>
-            <form onSubmit={handleAddOrUpdateMember} className="card">
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
-                <h4 style={{ marginTop: 0 }}>
-                  {editingMemberId ? `Edit Full Profile: ${memName}` : "Add Member Row"}
-                </h4>
-                {editingMemberId && (
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={resetMemberForm}>
-                    Cancel Edit
-                  </button>
-                )}
-              </div>
+            <MemberFormPanel
+              chapters={chapters}
+              rosterUsers={rosterUsers}
+              isCoreAdmin={isCoreAdmin}
+              editingMemberId={editingMemberId}
+              memChapter={memChapter}
+              setMemChapter={setMemChapter}
+              memName={memName}
+              setMemName={setMemName}
+              memRole={memRole}
+              setMemRole={setMemRole}
+              memSlug={memSlug}
+              setMemSlug={setMemSlug}
+              memUserId={memUserId}
+              setMemUserId={setMemUserId}
+              memInstitution={memInstitution}
+              setMemInstitution={setMemInstitution}
+              memBio={memBio}
+              setMemBio={setMemBio}
+              memContact={memContact}
+              setMemContact={setMemContact}
+              memSortOrder={memSortOrder}
+              setMemSortOrder={setMemSortOrder}
+              memLead={memLead}
+              setMemLead={setMemLead}
+              memPublished={memPublished}
+              setMemPublished={setMemPublished}
+              onSubmit={handleAddOrUpdateMember}
+              onCancelEdit={resetMemberForm}
+            />
 
-              <div className="grid-3">
-                <div className="field">
-                  <label htmlFor="mem-ch">Chapter *</label>
-                  <select
-                    id="mem-ch"
-                    required
-                    disabled={!isCoreAdmin || Boolean(editingMemberId)}
-                    value={memChapter}
-                    onChange={(e) => setMemChapter(e.target.value)}
-                  >
-                    {chapters.map((c) => (
-                      <option key={c.code} value={c.code}>
-                        {c.name} ({c.code.toUpperCase()})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="field">
-                  <label htmlFor="mem-name">Full Name *</label>
-                  <input id="mem-name" required value={memName} onChange={(e) => setMemName(e.target.value)} />
-                </div>
-                <div className="field">
-                  <label htmlFor="mem-role">Role Title</label>
-                  <input id="mem-role" value={memRole} onChange={(e) => setMemRole(e.target.value)} />
-                </div>
-              </div>
-
-              <div className="grid-3">
-                <div className="field">
-                  <label htmlFor="mem-slug">Slug (auto if blank)</label>
-                  <input id="mem-slug" value={memSlug} onChange={(e) => setMemSlug(e.target.value)} placeholder="in-aarav-sharma" />
-                </div>
-                <div className="field">
-                  <label htmlFor="mem-inst">Institution</label>
-                  <input id="mem-inst" value={memInstitution} onChange={(e) => setMemInstitution(e.target.value)} />
-                </div>
-                <div className="field">
-                  <label htmlFor="mem-sort">Sort Order</label>
-                  <input id="mem-sort" type="number" value={memSortOrder} onChange={(e) => setMemSortOrder(e.target.value)} />
-                </div>
-              </div>
-
-              <div className="grid-2">
-                <div className="field">
-                  <label htmlFor="mem-contact">Contact / Email</label>
-                  <input id="mem-contact" value={memContact} onChange={(e) => setMemContact(e.target.value)} />
-                </div>
-                {isCoreAdmin && (
-                  <div className="field">
-                    <label htmlFor="mem-uid">Correlated GeoHive User</label>
-                    <select id="mem-uid" value={memUserId} onChange={(e) => setMemUserId(e.target.value)}>
-                      <option value="">-- Unlinked --</option>
-                      {rosterUsers.map((u) => (
-                        <option key={u.id} value={u.id}>
-                          {u.display_name} ({u.email})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-              </div>
-
-              <div className="field">
-                <label htmlFor="mem-bio">Short Card Bio</label>
-                <textarea id="mem-bio" value={memBio} onChange={(e) => setMemBio(e.target.value)} />
-              </div>
-
-              <div style={{ display: "flex", gap: "1rem", marginBottom: "0.85rem" }}>
-                <label style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", margin: 0 }}>
-                  <input type="checkbox" checked={memLead} onChange={(e) => setMemLead(e.target.checked)} />
-                  Chapter Lead
-                </label>
-                <label style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", margin: 0 }}>
-                  <input type="checkbox" checked={memPublished} onChange={(e) => setMemPublished(e.target.checked)} />
-                  Published
-                </label>
-              </div>
-
-              <button type="submit" className="btn btn-primary btn-sm">
-                {editingMemberId ? "Save Member Changes" : "Add Member"}
-              </button>
-            </form>
-
-            <form onSubmit={handleBulkPasteImport} className="card">
-              <h4 style={{ marginTop: 0 }}>Paste Rows from Spreadsheet (CSV / TSV)</h4>
-              <p style={{ fontSize: "0.84rem" }}>
-                One member per line: <code>chapter_code, full_name, role_title, email, institution, lead(true/false)</code>
-              </p>
-              <div className="field">
-                <textarea
-                  className="mono"
-                  style={{ fontSize: "0.78rem", minHeight: "140px" }}
-                  value={bulkText}
-                  onChange={(e) => setBulkText(e.target.value)}
-                  placeholder={"in, Aarav Sharma, Chapter Lead, aarav@example.org, IISER Pune, true\nca, Maya Lin, Youth Leader, maya@example.org, UBC, false"}
-                />
-              </div>
-              <label style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", margin: "0 0.75rem 0 0" }}>
-                <input
-                  type="checkbox"
-                  checked={bulkPublished}
-                  onChange={(e) => setBulkPublished(e.target.checked)}
-                />
-                Published
-              </label>
-              <button type="submit" disabled={importingBulk || !bulkText.trim()} className="btn btn-ghost btn-sm">
-                {importingBulk ? "Importing..." : "Import Pasted Rows"}
-              </button>
-            </form>
+            <BulkImportPanel
+              bulkText={bulkText}
+              setBulkText={setBulkText}
+              bulkPublished={bulkPublished}
+              setBulkPublished={setBulkPublished}
+              importingBulk={importingBulk}
+              onSubmit={handleBulkPasteImport}
+            />
           </div>
         </div>
       )}
 
       {subView === "chapters" && (
         <div className="grid-2" style={{ alignItems: "start" }}>
-          <div className="card">
-            <h3 style={{ marginTop: 0 }}>Chapters ({chapters.length})</h3>
-            <div className="table-wrap" style={{ maxHeight: "480px", overflowY: "auto" }}>
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Chapter</th>
-                    <th>Members</th>
-                    <th>Select</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {chapters.map((c) => {
-                    const flagImg = chapterFlagUrl(c.code);
-                    return (
-                      <tr key={c.code}>
-                        <td>
-                          <div style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem", flexWrap: "wrap" }}>
-                            {flagImg && (
-                              <img
-                                src={flagImg}
-                                alt=""
-                                width={22}
-                                height={16}
-                                loading="lazy"
-                                className="chapter-flag-img"
-                              />
-                            )}
-                            <strong>{c.name}</strong>{" "}
-                            <span className="mono tag">{c.code.toUpperCase()}</span>
-                          </div>
-                          {c.lat !== null && c.lng !== null && (
-                            <div className="mono" style={{ fontSize: "0.72rem", color: "var(--ink-soft)" }}>
-                              {c.lat.toFixed(2)}, {c.lng.toFixed(2)}
-                            </div>
-                          )}
-                        </td>
-                        <td className="mono">{c.member_count}</td>
-                        <td>
-                          <button
-                            type="button"
-                            onClick={() => setSelectedCode(c.code)}
-                            className={`btn btn-sm ${selectedCode === c.code ? "btn-primary" : "btn-ghost"}`}
-                          >
-                            Custom HTML
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+          <ChapterListCard
+            chapters={chapters}
+            isCoreAdmin={isCoreAdmin}
+            selectedCode={selectedCode}
+            setSelectedCode={setSelectedCode}
+            chCode={chCode}
+            setChCode={setChCode}
+            chName={chName}
+            setChName={setChName}
+            chFlag={chFlag}
+            setChFlag={setChFlag}
+            chLat={chLat}
+            setChLat={setChLat}
+            chLng={chLng}
+            setChLng={setChLng}
+            onCreateChapter={handleCreateChapter}
+          />
 
-            {isCoreAdmin && (
-              <form onSubmit={handleCreateChapter} className="card" style={{ marginTop: "1rem", background: "var(--stone)" }}>
-                <h4 style={{ marginTop: 0 }}>Add New Chapter</h4>
-                <div className="grid-3">
-                  <div className="field">
-                    <label htmlFor="ch-code">ISO-2 *</label>
-                    <input id="ch-code" required maxLength={2} value={chCode} onChange={(e) => setChCode(e.target.value)} placeholder="in" />
-                  </div>
-                  <div className="field">
-                    <label htmlFor="ch-name">Country *</label>
-                    <input id="ch-name" required value={chName} onChange={(e) => setChName(e.target.value)} placeholder="India" />
-                  </div>
-                  <div className="field">
-                    <label htmlFor="ch-flag">Flag Override (optional)</label>
-                    <input id="ch-flag" value={chFlag} onChange={(e) => setChFlag(e.target.value)} placeholder="SVG auto-resolved by ISO-2" />
-                  </div>
-                </div>
-                <div className="grid-2">
-                  <div className="field">
-                    <label htmlFor="ch-lat">Latitude</label>
-                    <input id="ch-lat" value={chLat} onChange={(e) => setChLat(e.target.value)} placeholder="20.5937" />
-                  </div>
-                  <div className="field">
-                    <label htmlFor="ch-lng">Longitude</label>
-                    <input id="ch-lng" value={chLng} onChange={(e) => setChLng(e.target.value)} placeholder="78.9629" />
-                  </div>
-                </div>
-                <button type="submit" className="btn btn-primary btn-sm">
-                  Add Chapter
-                </button>
-              </form>
-            )}
-          </div>
-
-          <div>
-            {selectedChapterObj && canEditChapter(selectedChapterObj.code) ? (
-              <form onSubmit={handleSaveShowcase} className="card">
-                <h3 style={{ marginTop: 0 }}>
-                  Chapter Custom HTML — {selectedChapterObj.name} ({selectedChapterObj.code.toUpperCase()})
-                </h3>
-                <div className="field">
-                  <label htmlFor="ch-showcase">Custom HTML / Embed</label>
-                  <textarea
-                    id="ch-showcase"
-                    className="mono"
-                    style={{ fontSize: "0.8rem" }}
-                    value={showcaseHtml}
-                    onChange={(e) => setShowcaseHtml(e.target.value)}
-                    placeholder="Optional custom showcase markup for /<iso2> page"
-                  />
-                </div>
-                <button type="submit" className="btn btn-ghost btn-sm">
-                  Save Custom HTML
-                </button>
-              </form>
-            ) : (
-              <div className="card">
-                <p style={{ margin: 0 }}>Select a chapter you manage to view or edit optional custom HTML.</p>
-              </div>
-            )}
-          </div>
+          <ChapterShowcaseCard
+            selectedChapterObj={selectedChapterObj}
+            canEditChapter={canEditChapter}
+            showcaseHtml={showcaseHtml}
+            setShowcaseHtml={setShowcaseHtml}
+            onSaveShowcase={handleSaveShowcase}
+          />
         </div>
       )}
 

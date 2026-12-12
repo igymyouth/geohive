@@ -68,10 +68,12 @@ describe("GeoHive Core Libraries", () => {
   let dashboardTabsLib;
   let chaptersCsvLib;
   let turnstileLib;
+  let dashboardEventsLib;
+  let cmsEventsLib;
 
   before(async () => {
     fs.mkdirSync(TMP_TEST_OUT, { recursive: true });
-    [rbac, tickets, emailLib, validation, firestore, firebaseJwt, icsLib, tlmLib, githubLib, b2Lib, membersLib, financeLib, eventsEmailLib, cmsLib, linksLib, qrLib, htmlSanitize, sessionLib, cfPurgeLib, previewLib, dashboardTabsLib, chaptersCsvLib, turnstileLib] = await Promise.all([
+    [rbac, tickets, emailLib, validation, firestore, firebaseJwt, icsLib, tlmLib, githubLib, b2Lib, membersLib, financeLib, eventsEmailLib, cmsLib, linksLib, qrLib, htmlSanitize, sessionLib, cfPurgeLib, previewLib, dashboardTabsLib, chaptersCsvLib, turnstileLib, dashboardEventsLib, cmsEventsLib] = await Promise.all([
       loadTsModule("src/lib/rbac.ts"),
       loadTsModule("src/lib/tickets.ts"),
       loadTsModule("src/lib/email.ts"),
@@ -95,6 +97,8 @@ describe("GeoHive Core Libraries", () => {
       loadTsModule("src/lib/dashboard-tabs.ts"),
       loadTsModule("src/lib/chapters-csv.ts"),
       loadTsModule("src/lib/turnstile.ts"),
+      loadTsModule("src/lib/dashboard-events.ts"),
+      loadTsModule("src/lib/cms-events.ts"),
     ]);
   });
 
@@ -657,6 +661,125 @@ describe("GeoHive Core Libraries", () => {
     assert.match(rows[0], /^m1,India,in,"Aarav, S",Youth Leader,IISER,a@x\.org,in-aarav,,1,1,0,/);
   });
 
+  it("filters members, builds sheet patches, and member form bodies (extracted logic)", () => {
+    const members = [
+      { id: "m1", chapter_code: "in", full_name: "Aarav Sharma", role_title: "Chapter Lead", institution: "IISER", contact: "a@x.org", slug: "in-aarav", user_id: null, is_lead: 1, published: 1, sort_order: 0, bio: "" },
+      { id: "m2", chapter_code: "ca", full_name: "Maya Lin", role_title: "Youth Leader", institution: "UBC", contact: "m@x.org", slug: "ca-maya", user_id: "u9", is_lead: 0, published: 1, sort_order: 1, bio: "" },
+    ];
+    const names = new Map([["in", "India"], ["ca", "Canada"]]);
+    assert.deepEqual(
+      chaptersCsvLib.filterChapterMembers(members, { search: "india", chapterFilter: "", leadsOnly: false }, names).map((m) => m.id),
+      ["m1"],
+    );
+    assert.deepEqual(
+      chaptersCsvLib.filterChapterMembers(members, { search: "", chapterFilter: "CA", leadsOnly: true }, names).map((m) => m.id),
+      [],
+    );
+    assert.deepEqual(
+      chaptersCsvLib.filterChapterMembers(members, { search: " maya ", chapterFilter: "", leadsOnly: false }, names).map((m) => m.id),
+      ["m2"],
+    );
+    // Sheet patch: only defined fields, userId core-admin only.
+    assert.deepEqual(
+      chaptersCsvLib.buildSheetRowPatchBody({ full_name: "New Name", is_lead: 1, user_id: "u1" }, false),
+      { fullName: "New Name", isLead: true },
+    );
+    assert.deepEqual(
+      chaptersCsvLib.buildSheetRowPatchBody({ user_id: "u1", published: 0 }, true),
+      { published: false, userId: "u1" },
+    );
+    // Member form values + upsert body.
+    const values = chaptersCsvLib.memberFormValuesFromRecord(members[0]);
+    assert.equal(values.chapterCode, "in");
+    assert.equal(values.isLead, true);
+    assert.equal(values.sortOrder, "0");
+    assert.deepEqual(
+      chaptersCsvLib.buildMemberUpsertBody({ ...values, slug: "" }, { editingId: null, isCoreAdmin: false }),
+      {
+        fullName: "Aarav Sharma", roleTitle: "Chapter Lead", slug: undefined, institution: "IISER",
+        bio: "", contact: "a@x.org", sortOrder: 0, isLead: true, published: true,
+      },
+    );
+    assert.equal(
+      chaptersCsvLib.buildMemberUpsertBody(values, { editingId: "m1", isCoreAdmin: true }).id,
+      "m1",
+    );
+    assert.equal(chaptersCsvLib.emptyMemberFormValues("in").published, true);
+  });
+
+  it("builds registration CSVs, event form bodies, and CMS payloads (extracted logic)", () => {
+    const csv = dashboardEventsLib.buildRegistrationsCsv([
+      { ticket_code: "T1", full_name: 'Aarav "A" Sharma', email: "a@x.org", status: "confirmed", country_or_city: "Pune", affiliation: "IISER", created_at: "2026-01-01" },
+    ]);
+    const [header, row] = csv.split("\n");
+    assert.equal(header, "ticket_code,full_name,email,status,country_or_city,affiliation,created_at");
+    assert.match(row, /^"T1","Aarav ""A"" Sharma",/);
+    assert.equal(dashboardEventsLib.registrationsCsvFilename("igym-2026"), "igym-2026-registrations.csv");
+    assert.match(
+      dashboardEventsLib.externalRegistrationBlocker({ title: "X", registration_mode: "external", external_url: null }) || "",
+      /external registration but has no URL/,
+    );
+    assert.equal(
+      dashboardEventsLib.externalRegistrationBlocker({ title: "X", registration_mode: "open", external_url: null }),
+      null,
+    );
+    const ev = {
+      title: "Field Trip", slug: "field-trip", event_type: "fieldtrip", chapter_code: "in",
+      location_text: "Pune", is_virtual: 0, starts_at: "2026-12-28T15:00:00.000Z", ends_at: null,
+      timezone: "Asia/Kolkata", registration_required: 1, registration_mode: "external",
+      external_url: "https://example.org/reg", capacity: 40, summary: "S", description_md: "D", published: 1,
+    };
+    const values = dashboardEventsLib.eventFormValuesFromRecord(ev);
+    assert.equal(values.startsAt, "2026-12-28T15:00");
+    assert.equal(values.isVirtual, false);
+    const createBody = dashboardEventsLib.buildEventSaveBody(
+      { ...values, externalUrl: " https://example.org/reg " },
+      { isEditing: false, isCoreAdmin: true, userChapterCode: "ca" },
+    );
+    assert.equal(createBody.slug, "field-trip");
+    assert.equal(createBody.chapterCode, "in");
+    assert.equal(createBody.externalUrl, "https://example.org/reg");
+    const editBody = dashboardEventsLib.buildEventSaveBody(
+      { ...values, registrationMode: "open" },
+      { isEditing: true, isCoreAdmin: false, userChapterCode: "ca" },
+    );
+    assert.equal("slug" in editBody, false);
+    assert.equal(editBody.chapterCode, "ca");
+    assert.equal(editBody.externalUrl, null);
+
+    assert.deepEqual(cmsEventsLib.linesFromText(" a \n\nb\r\n c "), ["a", "b", "c"]);
+    const outreach = {
+      id: "o1", chapter_code: "in", slug: "workshop", title: "Workshop", date_label: "May 2026",
+      summary: "Sum", event_url: "", sort_order: 2, published: 1, kicker: "K", byline_text: "",
+      byline_name: "N", lede: "L", body_md: "B", steps_json: '[{"title":"Observe","text":"Look"}]',
+      facts_json: '[{"label":"Venue","value":"Pune"}]', acknowledgements_json: '["Thanks"]',
+      afterword: "", closing: "", images_json: "[]",
+    };
+    const oValues = cmsEventsLib.outreachFormValues(outreach);
+    assert.equal(oValues.acksText, "Thanks");
+    assert.equal(oValues.facts[0].label, "Venue");
+    const oPayload = cmsEventsLib.buildCmsSavePayload(
+      { ...oValues, acksText: " One \n\nTwo " },
+      { editingId: "o1", isCoreAdmin: false, userChapterCode: "ca" },
+    );
+    assert.equal(oPayload.id, "o1");
+    assert.equal(oPayload.chapterCode, "ca");
+    assert.deepEqual(oPayload.acknowledgements, ["One", "Two"]);
+    const past = {
+      id: "p1", slug: "igym-2026", title: "IGYM 2026", year_label: "2026", summary: "Sum",
+      body_md: "", sort_order: 0, published: 1, subtitle: "Sub", dates_label: "July 2026",
+      venue: "Prayoga", location: "Bangalore", facts_json: "[]", sections_json: "[]",
+      aims_json: '["Aim one"]', vision: "V",
+    };
+    const pPayload = cmsEventsLib.buildCmsSavePayload(
+      cmsEventsLib.pastEventFormValues(past),
+      { editingId: null, isCoreAdmin: true, userChapterCode: null },
+    );
+    assert.equal(pPayload.kind, "past_event");
+    assert.equal(pPayload.slug, "igym-2026");
+    assert.deepEqual(pPayload.aims, ["Aim one"]);
+  });
+
   it("blocks Turnstile test keys in production, allows them elsewhere", async () => {
     const testSecret = "1x0000000000000000000000000000000AA";
     let fetchCalled = false;
@@ -819,6 +942,21 @@ describe("GeoHive Core Libraries", () => {
     assert.equal(
       financeLib.advanceRecurringDueDate("2026-12-01T00:00:00.000Z", "monthly")?.slice(0, 10),
       "2027-01-01",
+    );
+    const ledger = [
+      { id: "e1", portfolio_id: "pf1", entry_kind: "expense", is_recurring: 0, status: "paid" },
+      { id: "e2", portfolio_id: "pf1", entry_kind: "recurring_bill", is_recurring: 1, status: "pending" },
+      { id: "e3", portfolio_id: "pf2", entry_kind: "recurring_bill", is_recurring: 1, status: "paid" },
+      { id: "e4", portfolio_id: "pf2", entry_kind: "expense", is_recurring: 1, status: "rejected" },
+    ];
+    assert.deepEqual(financeLib.openRecurringBills(ledger).map((e) => e.id), ["e2"]);
+    assert.deepEqual(
+      financeLib.filterFinanceEntries(ledger, { portfolioId: "pf1", kind: "all" }).map((e) => e.id),
+      ["e1", "e2"],
+    );
+    assert.deepEqual(
+      financeLib.filterFinanceEntries(ledger, { portfolioId: "all", kind: "expense" }).map((e) => e.id),
+      ["e1", "e4"],
     );
 
     const rollups = financeLib.computePortfolioRollups(

@@ -1,8 +1,17 @@
 import { useState } from "react";
-import { parseJsonArraySafe, type CmsFact, type OutreachImage, type OutreachImageLayout, type OutreachStep } from "../lib/cms";
+import { type CmsFact, type OutreachImage, type OutreachStep } from "../lib/cms";
+import {
+  buildCmsSavePayload,
+  emptyCmsFormValues,
+  outreachFormValues,
+  pastEventFormValues,
+  type CmsFormValues,
+} from "../lib/cms-events";
 import { isCoreAdmin as checkCoreAdmin } from "../lib/rbac";
 import type { ChapterRecord, OutreachItemRecord, PastEventRecord, SessionUser } from "../lib/types";
-import ShortlinkQrButton from "./ShortlinkQrButton";
+import CmsEventListCard from "./CmsEventListCard";
+import CmsOutreachFields from "./CmsOutreachFields";
+import CmsPastEventFields from "./CmsPastEventFields";
 
 interface Props {
   user: SessionUser;
@@ -56,132 +65,89 @@ export default function CmsEventsPanel({
   const [cmsAimsText, setCmsAimsText] = useState("");
   const [cmsVision, setCmsVision] = useState("");
 
+  const applyCmsFormValues = (v: CmsFormValues) => {
+    setCmsKind(v.kind);
+    setCmsChapterCode(v.chapterCode);
+    setCmsSlug(v.slug);
+    setCmsTitle(v.title);
+    setCmsDateLabel(v.dateLabel);
+    setCmsSummary(v.summary);
+    setCmsEventUrl(v.eventUrl);
+    setCmsSortOrder(v.sortOrder);
+    setCmsPublished(v.published);
+    setCmsKicker(v.kicker);
+    setCmsBylineText(v.bylineText);
+    setCmsBylineName(v.bylineName);
+    setCmsLede(v.lede);
+    setCmsBodyMd(v.bodyMd);
+    setCmsSteps(v.steps);
+    setCmsFacts(v.facts);
+    setCmsAcksText(v.acksText);
+    setCmsAfterword(v.afterword);
+    setCmsClosing(v.closing);
+    setCmsImages(v.images);
+    setCmsSubtitle(v.subtitle);
+    setCmsDatesLabel(v.datesLabel);
+    setCmsVenue(v.venue);
+    setCmsLocation(v.location);
+    setCmsSectionsJson(v.sectionsJson);
+    setCmsAimsText(v.aimsText);
+    setCmsVision(v.vision);
+  };
+
   const resetForm = () => {
     setEditingCmsId(null);
-    setCmsChapterCode(isCoreAdmin ? "" : user.chapterCode || "");
-    setCmsSlug("");
-    setCmsTitle("");
-    setCmsDateLabel("");
-    setCmsSummary("");
-    setCmsEventUrl("");
-    setCmsSortOrder("0");
-    setCmsPublished(true);
-    setCmsKicker("");
-    setCmsBylineText("");
-    setCmsBylineName("");
-    setCmsLede("");
-    setCmsBodyMd("");
-    setCmsSteps([]);
-    setCmsFacts([]);
-    setCmsAcksText("");
-    setCmsAfterword("");
-    setCmsClosing("");
-    setCmsImages([]);
-    setCmsSubtitle("");
-    setCmsDatesLabel("");
-    setCmsVenue("");
-    setCmsLocation("");
-    setCmsSectionsJson("[]");
-    setCmsAimsText("");
-    setCmsVision("");
+    // The entry kind intentionally survives a reset (matches prior behavior).
+    applyCmsFormValues({
+      ...emptyCmsFormValues(isCoreAdmin ? "" : user.chapterCode || ""),
+      kind: cmsKind,
+    });
   };
 
   const selectOutreach = (o: OutreachItemRecord) => {
     setEditingCmsId(o.id);
-    setCmsKind("outreach");
-    setCmsChapterCode(o.chapter_code || "");
-    setCmsSlug(o.slug || "");
-    setCmsTitle(o.title);
-    setCmsDateLabel(o.date_label);
-    setCmsSummary(o.summary);
-    setCmsEventUrl(o.event_url);
-    setCmsSortOrder(String(o.sort_order ?? 0));
-    setCmsPublished(o.published === 1);
-    setCmsKicker(o.kicker || "");
-    setCmsBylineText(o.byline_text || "");
-    setCmsBylineName(o.byline_name || "");
-    setCmsLede(o.lede || "");
-    setCmsBodyMd(o.body_md || "");
-    setCmsSteps(parseJsonArraySafe<OutreachStep>(o.steps_json));
-    setCmsFacts(parseJsonArraySafe<CmsFact>(o.facts_json));
-    setCmsAcksText(parseJsonArraySafe<string>(o.acknowledgements_json).join("\n"));
-    setCmsAfterword(o.afterword || "");
-    setCmsClosing(o.closing || "");
-    setCmsImages(parseJsonArraySafe<OutreachImage>(o.images_json));
+    applyCmsFormValues(outreachFormValues(o));
   };
 
   const selectPastEvent = (p: PastEventRecord) => {
     setEditingCmsId(p.id);
-    setCmsKind("past_event");
-    setCmsSlug(p.slug);
-    setCmsTitle(p.title);
-    setCmsDateLabel(p.year_label);
-    setCmsSummary(p.summary);
-    setCmsBodyMd(p.body_md || "");
-    setCmsSortOrder(String(p.sort_order ?? 0));
-    setCmsPublished(p.published === 1);
-    setCmsSubtitle(p.subtitle || "");
-    setCmsDatesLabel(p.dates_label || "");
-    setCmsVenue(p.venue || "");
-    setCmsLocation(p.location || "");
-    setCmsFacts(parseJsonArraySafe<CmsFact>(p.facts_json));
-    setCmsSectionsJson(p.sections_json || "[]");
-    setCmsAimsText(parseJsonArraySafe<string>(p.aims_json).join("\n"));
-    setCmsVision(p.vision || "");
+    applyCmsFormValues(pastEventFormValues(p));
   };
 
   const handleSaveCms = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const linesFrom = (txt: string) =>
-      txt
-        .split(/\r?\n/)
-        .map((s) => s.trim())
-        .filter(Boolean);
-
-    const payload =
-      cmsKind === "outreach"
-        ? {
-            ...(editingCmsId ? { id: editingCmsId } : {}),
-            kind: "outreach",
-            chapterCode: isCoreAdmin ? cmsChapterCode || null : user.chapterCode,
-            slug: cmsSlug || null,
-            title: cmsTitle,
-            dateLabel: cmsDateLabel,
-            summary: cmsSummary,
-            eventUrl: cmsEventUrl,
-            sortOrder: Number(cmsSortOrder) || 0,
-            published: cmsPublished,
-            kicker: cmsKicker,
-            bylineText: cmsBylineText,
-            bylineName: cmsBylineName,
-            lede: cmsLede,
-            bodyMd: cmsBodyMd,
-            steps: cmsSteps,
-            facts: cmsFacts,
-            acknowledgements: linesFrom(cmsAcksText),
-            afterword: cmsAfterword,
-            closing: cmsClosing,
-            images: cmsImages,
-          }
-        : {
-            ...(editingCmsId ? { id: editingCmsId } : {}),
-            kind: "past_event",
-            slug: cmsSlug || undefined,
-            title: cmsTitle,
-            subtitle: cmsSubtitle,
-            yearLabel: cmsDateLabel,
-            datesLabel: cmsDatesLabel,
-            venue: cmsVenue,
-            location: cmsLocation,
-            summary: cmsSummary,
-            bodyMd: cmsBodyMd,
-            facts: cmsFacts,
-            sectionsJson: cmsSectionsJson,
-            aims: linesFrom(cmsAimsText),
-            vision: cmsVision,
-            sortOrder: Number(cmsSortOrder) || 0,
-            published: cmsPublished,
-          };
+    const payload = buildCmsSavePayload(
+      {
+        kind: cmsKind,
+        chapterCode: cmsChapterCode,
+        slug: cmsSlug,
+        title: cmsTitle,
+        dateLabel: cmsDateLabel,
+        summary: cmsSummary,
+        eventUrl: cmsEventUrl,
+        sortOrder: cmsSortOrder,
+        published: cmsPublished,
+        kicker: cmsKicker,
+        bylineText: cmsBylineText,
+        bylineName: cmsBylineName,
+        lede: cmsLede,
+        bodyMd: cmsBodyMd,
+        steps: cmsSteps,
+        facts: cmsFacts,
+        acksText: cmsAcksText,
+        afterword: cmsAfterword,
+        closing: cmsClosing,
+        images: cmsImages,
+        subtitle: cmsSubtitle,
+        datesLabel: cmsDatesLabel,
+        venue: cmsVenue,
+        location: cmsLocation,
+        sectionsJson: cmsSectionsJson,
+        aimsText: cmsAimsText,
+        vision: cmsVision,
+      },
+      { editingId: editingCmsId, isCoreAdmin, userChapterCode: user.chapterCode },
+    );
 
     const res = await fetch("/api/cms/content", {
       method: editingCmsId ? "PATCH" : "POST",
@@ -214,119 +180,17 @@ export default function CmsEventsPanel({
 
   return (
     <div className="grid-2" style={{ alignItems: "start" }}>
-      <div className="card">
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", marginBottom: "0.6rem" }}>
-          <h3 style={{ margin: 0 }}>
-            CMS: Outreach ({outreach.length}) &amp; Past Events ({pastEvents.length})
-          </h3>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={resetForm}>
-            + New Entry
-          </button>
-        </div>
-        <p style={{ fontSize: "0.84rem" }}>
-          Edge-cached feed at <code>/api/public/chapters</code>. Use B2 public image URLs (<code>/api/media/public/...</code>) for outreach galleries.
-        </p>
-
-        <div className="table-wrap">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Kind</th>
-                <th>Title</th>
-                <th>Scope / Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {outreach.map((o) => {
-                const imgs = parseJsonArraySafe<OutreachImage>(o.images_json);
-                return (
-                  <tr key={o.id}>
-                    <td>
-                      <span className="tag">outreach</span>
-                      {o.published !== 1 && <div className="tag tag--warn" style={{ marginTop: "0.25rem" }}>draft</div>}
-                    </td>
-                    <td>
-                      <strong>{o.title}</strong>
-                      <div style={{ fontSize: "0.82rem" }}>{o.lede || o.summary}</div>
-                      {imgs.length > 0 && (
-                        <div className="mono" style={{ fontSize: "0.72rem", color: "var(--ink-soft)" }}>
-                          {imgs.length} photo(s)
-                        </div>
-                      )}
-                    </td>
-                    <td className="mono">
-                      <div>{o.chapter_code?.toUpperCase() || "GLOBAL"}</div>
-                      <div style={{ display: "flex", gap: "0.35rem", marginTop: "0.3rem", flexWrap: "wrap" }}>
-                        {(isCoreAdmin ||
-                          (user.chapterCode &&
-                            o.chapter_code?.toLowerCase() === user.chapterCode.toLowerCase())) && (
-                          <button type="button" className="btn btn-ghost btn-sm" onClick={() => selectOutreach(o)}>
-                            Edit
-                          </button>
-                        )}
-                        {isCoreAdmin && (
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-sm"
-                            onClick={() => handleDeleteCms("outreach", o.id, o.title)}
-                          >
-                            Delete
-                          </button>
-                        )}
-                        <ShortlinkQrButton
-                          title={o.title}
-                          url={`https://i-gymyouth.org/events/outreach#${encodeURIComponent(o.slug || o.id)}`}
-                          chapterCode={o.chapter_code}
-                          onBanner={onBanner}
-                        />
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-              {pastEvents.map((p) => (
-                <tr key={p.id}>
-                  <td>
-                    <span className="tag tag--ok">past</span>
-                    {p.published !== 1 && <div className="tag tag--warn" style={{ marginTop: "0.25rem" }}>draft</div>}
-                  </td>
-                  <td>
-                    <strong>{p.title}</strong>
-                    <div style={{ fontSize: "0.82rem" }}>{p.subtitle || p.summary}</div>
-                    <div className="mono" style={{ fontSize: "0.72rem", color: "var(--ink-soft)" }}>
-                      /{p.slug}
-                    </div>
-                  </td>
-                  <td className="mono">
-                    <div>{p.dates_label || p.year_label || "-"}</div>
-                    {isCoreAdmin && (
-                      <div style={{ display: "flex", gap: "0.35rem", marginTop: "0.3rem", flexWrap: "wrap" }}>
-                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => selectPastEvent(p)}>
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-ghost btn-sm"
-                          onClick={() => handleDeleteCms("past_event", p.id, p.title)}
-                        >
-                          Delete
-                        </button>
-                      </div>
-                    )}
-                    <div style={{ marginTop: "0.3rem" }}>
-                      <ShortlinkQrButton
-                        title={p.title}
-                        url={`https://i-gymyouth.org/events/past/${encodeURIComponent(p.slug)}`}
-                        onBanner={onBanner}
-                      />
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <CmsEventListCard
+        user={user}
+        isCoreAdmin={isCoreAdmin}
+        outreach={outreach}
+        pastEvents={pastEvents}
+        onNewEntry={resetForm}
+        onSelectOutreach={selectOutreach}
+        onSelectPastEvent={selectPastEvent}
+        onDelete={handleDeleteCms}
+        onBanner={onBanner}
+      />
 
       <form onSubmit={handleSaveCms} className="card">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
@@ -413,338 +277,55 @@ export default function CmsEventsPanel({
         </div>
 
         {cmsKind === "outreach" ? (
-          <details style={{ marginBottom: "0.9rem" }} open={Boolean(cmsLede || cmsBodyMd || cmsImages.length > 0)}>
-            <summary style={{ cursor: "pointer", fontWeight: 600, marginBottom: "0.75rem" }}>
-              Rich Outreach Story, Facts &amp; B2 Gallery ({cmsImages.length} photos)
-            </summary>
-
-            <div className="grid-2">
-              <div className="field">
-                <label htmlFor="out-kicker">Kicker</label>
-                <input
-                  id="out-kicker"
-                  value={cmsKicker}
-                  onChange={(e) => setCmsKicker(e.target.value)}
-                  placeholder="India · Jalgaon district, Maharashtra"
-                />
-              </div>
-              <div className="field">
-                <label htmlFor="out-url">External / Event URL</label>
-                <input
-                  id="out-url"
-                  value={cmsEventUrl}
-                  onChange={(e) => setCmsEventUrl(e.target.value)}
-                  placeholder="https://... or /events/..."
-                />
-              </div>
-            </div>
-
-            <div className="grid-3">
-              <div className="field">
-                <label htmlFor="out-btxt">Byline Prefix</label>
-                <input
-                  id="out-btxt"
-                  value={cmsBylineText}
-                  onChange={(e) => setCmsBylineText(e.target.value)}
-                  placeholder="An I-GYM outreach initiative by Youth Leader"
-                />
-              </div>
-              <div className="field">
-                <label htmlFor="out-bname">Byline Name / Partner</label>
-                <input
-                  id="out-bname"
-                  value={cmsBylineName}
-                  onChange={(e) => setCmsBylineName(e.target.value)}
-                  placeholder="Apurva Patil"
-                />
-              </div>
-              <div className="field">
-                <label htmlFor="out-sort">Sort Order</label>
-                <input
-                  id="out-sort"
-                  type="number"
-                  value={cmsSortOrder}
-                  onChange={(e) => setCmsSortOrder(e.target.value)}
-                />
-              </div>
-            </div>
-
-            <div className="field">
-              <label htmlFor="out-lede">Lede Paragraph</label>
-              <textarea id="out-lede" value={cmsLede} onChange={(e) => setCmsLede(e.target.value)} />
-            </div>
-
-            <div className="field">
-              <label htmlFor="out-body">Full Story Body (Markdown / blank-line paragraphs)</label>
-              <textarea id="out-body" value={cmsBodyMd} onChange={(e) => setCmsBodyMd(e.target.value)} />
-            </div>
-
-            <div style={{ marginBottom: "0.85rem" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.35rem" }}>
-                <strong style={{ fontSize: "0.85rem" }}>Key Facts ({cmsFacts.length})</strong>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => setCmsFacts((prev) => [...prev, { label: "", value: "" }])}
-                >
-                  + Add Fact
-                </button>
-              </div>
-              {cmsFacts.map((f, idx) => (
-                <div key={idx} className="cms-kv-row">
-                  <input
-                    placeholder="Label (e.g. Venue)"
-                    value={f.label}
-                    onChange={(e) =>
-                      setCmsFacts((prev) => prev.map((x, i) => (i === idx ? { ...x, label: e.target.value } : x)))
-                    }
-                  />
-                  <input
-                    placeholder="Value"
-                    value={f.value}
-                    onChange={(e) =>
-                      setCmsFacts((prev) => prev.map((x, i) => (i === idx ? { ...x, value: e.target.value } : x)))
-                    }
-                  />
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    onClick={() => setCmsFacts((prev) => prev.filter((_, i) => i !== idx))}
-                  >
-                    ×
-                  </button>
-                </div>
-              ))}
-            </div>
-
-            <div style={{ marginBottom: "0.85rem" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.35rem" }}>
-                <strong style={{ fontSize: "0.85rem" }}>Learning Approach Steps ({cmsSteps.length})</strong>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => setCmsSteps((prev) => [...prev, { title: "", text: "" }])}
-                >
-                  + Add Step
-                </button>
-              </div>
-              {cmsSteps.map((st, idx) => (
-                <div key={idx} className="cms-kv-row">
-                  <input
-                    placeholder="Step Title (e.g. Observe)"
-                    value={st.title}
-                    onChange={(e) =>
-                      setCmsSteps((prev) => prev.map((x, i) => (i === idx ? { ...x, title: e.target.value } : x)))
-                    }
-                  />
-                  <input
-                    placeholder="Description"
-                    value={st.text}
-                    onChange={(e) =>
-                      setCmsSteps((prev) => prev.map((x, i) => (i === idx ? { ...x, text: e.target.value } : x)))
-                    }
-                  />
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    onClick={() => setCmsSteps((prev) => prev.filter((_, i) => i !== idx))}
-                  >
-                    ×
-                  </button>
-                </div>
-              ))}
-            </div>
-
-            <div style={{ marginBottom: "0.85rem" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.35rem" }}>
-                <strong style={{ fontSize: "0.85rem" }}>Gallery Images — B2 Public URLs ({cmsImages.length})</strong>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() =>
-                    setCmsImages((prev) => [...prev, { url: "", layout: prev.length === 0 ? "lead" : "wide", alt: "", caption: "" }])
-                  }
-                >
-                  + Add Photo
-                </button>
-              </div>
-              {cmsImages.map((img, idx) => (
-                <div key={idx} className="card" style={{ padding: "0.6rem", marginBottom: "0.45rem", background: "var(--stone)" }}>
-                  <div className="cms-kv-row cms-kv-row--media">
-                    <input
-                      placeholder="/api/media/public/..."
-                      value={img.url}
-                      onChange={(e) =>
-                        setCmsImages((prev) => prev.map((x, i) => (i === idx ? { ...x, url: e.target.value } : x)))
-                      }
-                    />
-                    <select
-                      value={img.layout}
-                      onChange={(e) =>
-                        setCmsImages((prev) =>
-                          prev.map((x, i) => (i === idx ? { ...x, layout: e.target.value as OutreachImageLayout } : x)),
-                        )
-                      }
-                    >
-                      <option value="lead">lead</option>
-                      <option value="tall">tall</option>
-                      <option value="wide">wide</option>
-                      <option value="more">more</option>
-                    </select>
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm"
-                      onClick={() => setCmsImages((prev) => prev.filter((_, i) => i !== idx))}
-                    >
-                      ×
-                    </button>
-                  </div>
-                  <div className="grid-2">
-                    <input
-                      placeholder="Alt text (accessibility)"
-                      value={img.alt}
-                      onChange={(e) =>
-                        setCmsImages((prev) => prev.map((x, i) => (i === idx ? { ...x, alt: e.target.value } : x)))
-                      }
-                    />
-                    <input
-                      placeholder="Caption (optional)"
-                      value={img.caption}
-                      onChange={(e) =>
-                        setCmsImages((prev) => prev.map((x, i) => (i === idx ? { ...x, caption: e.target.value } : x)))
-                      }
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="field">
-              <label htmlFor="out-acks">Acknowledgements (one paragraph per line)</label>
-              <textarea id="out-acks" value={cmsAcksText} onChange={(e) => setCmsAcksText(e.target.value)} />
-            </div>
-
-            <div className="grid-2">
-              <div className="field">
-                <label htmlFor="out-after">Afterword (Dark Band)</label>
-                <textarea id="out-after" value={cmsAfterword} onChange={(e) => setCmsAfterword(e.target.value)} />
-              </div>
-              <div className="field">
-                <label htmlFor="out-closing">Closing Quote</label>
-                <textarea id="out-closing" value={cmsClosing} onChange={(e) => setCmsClosing(e.target.value)} />
-              </div>
-            </div>
-          </details>
+          <CmsOutreachFields
+            cmsKicker={cmsKicker}
+            setCmsKicker={setCmsKicker}
+            cmsEventUrl={cmsEventUrl}
+            setCmsEventUrl={setCmsEventUrl}
+            cmsBylineText={cmsBylineText}
+            setCmsBylineText={setCmsBylineText}
+            cmsBylineName={cmsBylineName}
+            setCmsBylineName={setCmsBylineName}
+            cmsSortOrder={cmsSortOrder}
+            setCmsSortOrder={setCmsSortOrder}
+            cmsLede={cmsLede}
+            setCmsLede={setCmsLede}
+            cmsBodyMd={cmsBodyMd}
+            setCmsBodyMd={setCmsBodyMd}
+            cmsSteps={cmsSteps}
+            setCmsSteps={setCmsSteps}
+            cmsFacts={cmsFacts}
+            setCmsFacts={setCmsFacts}
+            cmsImages={cmsImages}
+            setCmsImages={setCmsImages}
+            cmsAcksText={cmsAcksText}
+            setCmsAcksText={setCmsAcksText}
+            cmsAfterword={cmsAfterword}
+            setCmsAfterword={setCmsAfterword}
+            cmsClosing={cmsClosing}
+            setCmsClosing={setCmsClosing}
+          />
         ) : (
-          <details style={{ marginBottom: "0.9rem" }} open={Boolean(cmsSubtitle || cmsBodyMd || cmsVenue || cmsFacts.length > 0)}>
-            <summary style={{ cursor: "pointer", fontWeight: 600, marginBottom: "0.75rem" }}>
-              Rich Past Event Write-up, Facts &amp; Sections
-            </summary>
-
-            <div className="field">
-              <label htmlFor="pst-sub">Subtitle</label>
-              <input
-                id="pst-sub"
-                value={cmsSubtitle}
-                onChange={(e) => setCmsSubtitle(e.target.value)}
-                placeholder="Advancing Scientific Understanding Through Progressive Learning"
-              />
-            </div>
-
-            <div className="grid-3">
-              <div className="field">
-                <label htmlFor="pst-dates">Exact Dates</label>
-                <input
-                  id="pst-dates"
-                  value={cmsDatesLabel}
-                  onChange={(e) => setCmsDatesLabel(e.target.value)}
-                  placeholder="24–28 July 2026"
-                />
-              </div>
-              <div className="field">
-                <label htmlFor="pst-venue">Venue</label>
-                <input
-                  id="pst-venue"
-                  value={cmsVenue}
-                  onChange={(e) => setCmsVenue(e.target.value)}
-                  placeholder="Prayoga Institute of Education Research"
-                />
-              </div>
-              <div className="field">
-                <label htmlFor="pst-loc">Location</label>
-                <input
-                  id="pst-loc"
-                  value={cmsLocation}
-                  onChange={(e) => setCmsLocation(e.target.value)}
-                  placeholder="Bangalore, India"
-                />
-              </div>
-            </div>
-
-            <div style={{ marginBottom: "0.85rem" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.35rem" }}>
-                <strong style={{ fontSize: "0.85rem" }}>Key Facts ({cmsFacts.length})</strong>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => setCmsFacts((prev) => [...prev, { label: "", value: "" }])}
-                >
-                  + Add Fact
-                </button>
-              </div>
-              {cmsFacts.map((f, idx) => (
-                <div key={idx} className="cms-kv-row">
-                  <input
-                    placeholder="Label"
-                    value={f.label}
-                    onChange={(e) =>
-                      setCmsFacts((prev) => prev.map((x, i) => (i === idx ? { ...x, label: e.target.value } : x)))
-                    }
-                  />
-                  <input
-                    placeholder="Value"
-                    value={f.value}
-                    onChange={(e) =>
-                      setCmsFacts((prev) => prev.map((x, i) => (i === idx ? { ...x, value: e.target.value } : x)))
-                    }
-                  />
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    onClick={() => setCmsFacts((prev) => prev.filter((_, i) => i !== idx))}
-                  >
-                    ×
-                  </button>
-                </div>
-              ))}
-            </div>
-
-            <div className="field">
-              <label htmlFor="pst-body">Overview / Write-up Body (Markdown)</label>
-              <textarea id="pst-body" value={cmsBodyMd} onChange={(e) => setCmsBodyMd(e.target.value)} />
-            </div>
-
-            <div className="field">
-              <label htmlFor="pst-aims">Aims (one per line)</label>
-              <textarea id="pst-aims" value={cmsAimsText} onChange={(e) => setCmsAimsText(e.target.value)} />
-            </div>
-
-            <div className="field">
-              <label htmlFor="pst-vision">Vision Statement</label>
-              <textarea id="pst-vision" value={cmsVision} onChange={(e) => setCmsVision(e.target.value)} />
-            </div>
-
-            <div className="field">
-              <label htmlFor="pst-sec">Structured Sections (JSON array — tracks, days, pullquotes)</label>
-              <textarea
-                id="pst-sec"
-                className="mono"
-                style={{ fontSize: "0.78rem" }}
-                value={cmsSectionsJson}
-                onChange={(e) => setCmsSectionsJson(e.target.value)}
-              />
-            </div>
-          </details>
+          <CmsPastEventFields
+            cmsSubtitle={cmsSubtitle}
+            setCmsSubtitle={setCmsSubtitle}
+            cmsDatesLabel={cmsDatesLabel}
+            setCmsDatesLabel={setCmsDatesLabel}
+            cmsVenue={cmsVenue}
+            setCmsVenue={setCmsVenue}
+            cmsLocation={cmsLocation}
+            setCmsLocation={setCmsLocation}
+            cmsFacts={cmsFacts}
+            setCmsFacts={setCmsFacts}
+            cmsBodyMd={cmsBodyMd}
+            setCmsBodyMd={setCmsBodyMd}
+            cmsAimsText={cmsAimsText}
+            setCmsAimsText={setCmsAimsText}
+            cmsVision={cmsVision}
+            setCmsVision={setCmsVision}
+            cmsSectionsJson={cmsSectionsJson}
+            setCmsSectionsJson={setCmsSectionsJson}
+          />
         )}
 
         <label style={{ display: "flex", alignItems: "center", gap: "0.45rem", marginBottom: "0.85rem" }}>

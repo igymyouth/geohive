@@ -7,6 +7,9 @@ import type {
   FinancePortfolioRecord,
 } from "./types";
 
+export type PortfolioWithPerm = FinancePortfolioRecord & { myPermission: FinancePermission };
+export type GrantWithUser = FinancePortfolioGrantRecord & { user_email: string; user_name: string };
+
 export const PERMISSION_RANK: Record<FinancePermission, number> = {
   viewer: 1,
   submitter: 2,
@@ -34,6 +37,25 @@ export function isFinanceGrantActive(
 
 export function isInflowEntryKind(kind: FinanceEntryKind): boolean {
   return kind === "event_grant" || kind === "inflow";
+}
+
+// Pure ledger display helpers for FinancePanel (extracted so they are unit-testable).
+
+export function openRecurringBills(entries: FinanceEntryRecord[]): FinanceEntryRecord[] {
+  return entries.filter(
+    (e) => e.is_recurring === 1 && e.status !== "paid" && e.status !== "cancelled" && e.status !== "rejected",
+  );
+}
+
+export function filterFinanceEntries(
+  entries: FinanceEntryRecord[],
+  filters: { portfolioId: string; kind: string },
+): FinanceEntryRecord[] {
+  return entries.filter((e) => {
+    if (filters.portfolioId !== "all" && e.portfolio_id !== filters.portfolioId) return false;
+    if (filters.kind !== "all" && e.entry_kind !== filters.kind) return false;
+    return true;
+  });
 }
 
 export function advanceRecurringDueDate(isoDate: string | null | undefined, cadence: FinanceCadence): string | null {
