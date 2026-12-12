@@ -11,8 +11,12 @@ export async function verifyTurnstileToken(
   const secret = env.TURNSTILE_SECRET_KEY?.trim();
   // Cloudflare always-pass test keys must never reach production: copied
   // verbatim from .dev.vars.example they would silently disable bot checks.
+  // Production detection uses the ENVIRONMENT secret (set only in prod via
+  // secrets:push). Hostname checks are unreliable here: custom-domain
+  // routing rewrites local test/dev hosts to the production hostname.
+  const isProduction = env.ENVIRONMENT?.trim() === "production";
   if (
-    productionHost === "geohive.i-gymyouth.org" &&
+    isProduction &&
     (secret?.startsWith(TURNSTILE_TEST_KEY_PREFIX) ||
       env.PUBLIC_TURNSTILE_SITE_KEY?.trim().startsWith(TURNSTILE_TEST_KEY_PREFIX))
   ) {
