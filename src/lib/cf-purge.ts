@@ -95,7 +95,7 @@ export async function flushCachePurgeNow(env: Partial<GeoHiveEnv>): Promise<void
               authorization: `Bearer ${token}`,
               "content-type": "application/json",
             },
-            body: JSON.stringify({ urls: chunk }),
+            body: JSON.stringify({ files: chunk }),
           },
         );
         if (!res.ok) {

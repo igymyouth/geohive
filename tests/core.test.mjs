@@ -532,14 +532,14 @@ describe("GeoHive Core Libraries", () => {
       await cfPurgeLib.flushCachePurgeNow(env);
       assert.equal(calls.length, 1);
       assert.match(calls[0].url, /zones\/zone-igym\/purge_cache/);
-      assert.ok(calls[0].body.urls.includes("https://i-gymyouth.org/ca"));
-      assert.ok(calls[0].body.urls.includes("https://i-gymyouth.org/youth-leaders/"));
+      assert.ok(calls[0].body.files.includes("https://i-gymyouth.org/ca"));
+      assert.ok(calls[0].body.files.includes("https://i-gymyouth.org/youth-leaders/"));
 
       calls.length = 0;
       const many = Array.from({ length: 150 }, (_, i) => `https://i-gymyouth.org/p/${i}`);
       cfPurgeLib.queueCachePurge(env, "igymweb", many);
       await cfPurgeLib.flushCachePurgeNow(env);
-      assert.deepEqual(calls.map((c) => c.body.urls.length), [100, 50]);
+      assert.deepEqual(calls.map((c) => c.body.files.length), [100, 50]);
 
       calls.length = 0;
       cfPurgeLib.queueCachePurge({}, "igymweb", ["https://i-gymyouth.org/"]);
