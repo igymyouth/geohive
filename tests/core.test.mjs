@@ -1098,6 +1098,50 @@ describe("GeoHive Core Libraries", () => {
     assert.equal(financeLib.financePersonLabel(undefined, "u123456789"), "User u1234567");
     assert.equal(financeLib.financePersonLabel(undefined, null), "Unassigned");
 
+    // Allocations: a split entry attributes each slice to its own portfolio in
+    // both portfolio rollups and responsible rollups, and matches portfolio filters.
+    const splitEntries = [
+      {
+        id: "s1", portfolio_id: "pf1", entry_kind: "expense", amount_minor: 10000, currency: "USD", status: "paid",
+        submitted_by: "u_sub", approved_by: "u_app", assigned_to_user_id: "u_alice",
+        executor_user_id: null, beneficiary_user_id: null, beneficiary_name: "",
+      },
+      {
+        id: "s2", portfolio_id: "pf2", entry_kind: "expense", amount_minor: 2000, currency: "USD", status: "pending",
+        submitted_by: "u_dan", approved_by: null, assigned_to_user_id: null,
+        executor_user_id: null, beneficiary_user_id: null, beneficiary_name: "",
+      },
+    ];
+    const splitAllocations = [
+      { id: "a1", entry_id: "s1", portfolio_id: "pf1", amount_minor: 4000, currency: "USD", created_by: null, created_at: "" },
+      { id: "a2", entry_id: "s1", portfolio_id: "pf2", amount_minor: 6000, currency: "USD", created_by: null, created_at: "" },
+    ];
+    const splitRollups = financeLib.computePortfolioRollups(
+      [
+        { id: "pf1", currency: "USD", budget_minor: 100000, parent_portfolio_id: null },
+        { id: "pf2", currency: "USD", budget_minor: 20000, parent_portfolio_id: null },
+      ],
+      splitEntries,
+      splitAllocations,
+    );
+    assert.equal(splitRollups.get("pf1").directPaidMinor, 4000);
+    assert.equal(splitRollups.get("pf1").effectiveRemainingMinor, 96000);
+    assert.equal(splitRollups.get("pf2").directPaidMinor, 6000);
+    assert.equal(splitRollups.get("pf2").directCommittedMinor, 2000);
+    assert.equal(splitRollups.get("pf2").effectiveRemainingMinor, 12000);
+    assert.deepEqual(
+      financeLib.filterFinanceEntries(splitEntries, { portfolioId: "pf2", kind: "all" }, splitAllocations).map((e) => e.id),
+      ["s1", "s2"],
+    );
+    assert.deepEqual(
+      financeLib.computeResponsibleRollups(splitEntries, splitAllocations).map((r) => [r.personId, r.portfolioId, r.paidMinor, r.committedMinor]),
+      [
+        ["u_alice", "pf1", 4000, 0],
+        ["u_alice", "pf2", 6000, 0],
+        ["u_dan", "pf2", 0, 2000],
+      ],
+    );
+
     const rollups = financeLib.computePortfolioRollups(
       [
         {

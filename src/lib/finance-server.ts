@@ -1,5 +1,7 @@
 import type {
+  FinanceEntryAllocationRecord,
   FinanceEntryRecord,
+  FinanceGlobalGrantRecord,
   FinancePersonRecord,
   FinancePermission,
   FinancePortfolioGrantRecord,
@@ -10,6 +12,18 @@ import type {
 } from "./types";
 import { isCoreAdmin } from "./rbac";
 import { hasPortfolioPermission, isFinanceGrantActive } from "./finance";
+
+/** Active global finance viewer grant for a user, if any (fail-closed on bad expiry). */
+export async function getActiveFinanceGlobalGrant(
+  env: GeoHiveEnv,
+  userId: string,
+): Promise<FinanceGlobalGrantRecord | null> {
+  const grant = await env.DB.prepare("SELECT * FROM finance_global_grants WHERE user_id = ?1 LIMIT 1")
+    .bind(userId)
+    .first<FinanceGlobalGrantRecord>();
+  if (!grant || !isFinanceGrantActive(grant)) return null;
+  return grant;
+}
 
 export async function getUserPortfolioPermissions(
   env: GeoHiveEnv,
@@ -30,20 +44,35 @@ export async function getUserPortfolioPermissions(
     return { portfolios, permissions };
   }
 
-  const grantsRes = await env.DB.prepare(
-    "SELECT * FROM finance_portfolio_grants WHERE user_id = ?1",
-  )
-    .bind(user.id)
-    .all<FinancePortfolioGrantRecord>();
+  const [grantsRes, globalGrant] = await Promise.all([
+    env.DB.prepare("SELECT * FROM finance_portfolio_grants WHERE user_id = ?1")
+      .bind(user.id)
+      .all<FinancePortfolioGrantRecord>(),
+    getActiveFinanceGlobalGrant(env, user.id),
+  ]);
 
   const activeGrants = (grantsRes.results ?? []).filter((g) => isFinanceGrantActive(g));
-  if (activeGrants.length === 0) {
+  if (activeGrants.length === 0 && !globalGrant) {
     return { portfolios: [], permissions: new Map() };
   }
 
   const permMap = new Map<string, FinancePermission>();
   for (const g of activeGrants) {
     permMap.set(g.portfolio_id, g.permission);
+  }
+
+  // Global viewers see every active portfolio at viewer level; any per-portfolio
+  // grants they also hold keep their stronger permission.
+  if (globalGrant) {
+    const allRes = await env.DB.prepare(
+      "SELECT * FROM finance_portfolios WHERE status = 'active' ORDER BY name ASC",
+    ).all<FinancePortfolioRecord>();
+    const allPortfolios = allRes.results ?? [];
+    const permissions = new Map<string, FinancePermission>();
+    for (const p of allPortfolios) {
+      permissions.set(p.id, permMap.get(p.id) ?? "viewer");
+    }
+    return { portfolios: allPortfolios, permissions };
   }
 
   const placeholders = activeGrants.map((_, idx) => `?${idx + 1}`).join(",");
@@ -91,17 +120,23 @@ export async function requirePortfolioPermission(
     .bind(portfolio.id, user.id)
     .first<FinancePortfolioGrantRecord>();
 
-  if (!grant || !isFinanceGrantActive(grant) || !hasPortfolioPermission(grant.permission, required)) {
-    return {
-      ok: false,
-      response: Response.json(
-        { error: `Forbidden: "${required}" permission required on this portfolio.` },
-        { status: 403 },
-      ),
-    };
+  if (grant && isFinanceGrantActive(grant) && hasPortfolioPermission(grant.permission, required)) {
+    return { ok: true, portfolio, permission: grant.permission };
   }
 
-  return { ok: true, portfolio, permission: grant.permission };
+  // Global viewers are read-only everywhere: viewer-level checks pass on any
+  // active portfolio, everything stronger still needs a per-portfolio grant.
+  if (required === "viewer" && (await getActiveFinanceGlobalGrant(env, user.id))) {
+    return { ok: true, portfolio, permission: "viewer" };
+  }
+
+  return {
+    ok: false,
+    response: Response.json(
+      { error: `Forbidden: "${required}" permission required on this portfolio.` },
+      { status: 403 },
+    ),
+  };
 }
 
 /**
@@ -171,6 +206,8 @@ export async function getFinanceWorkspaceData(env: GeoHiveEnv, user: SessionUser
       links: [] as FinancePortfolioLinkRecord[],
       grants: [] as Array<FinancePortfolioGrantRecord & { user_email: string; user_name: string }>,
       people: [] as FinancePersonRecord[],
+      allocations: [] as FinanceEntryAllocationRecord[],
+      globalGrants: [] as Array<FinanceGlobalGrantRecord & { user_email: string; user_name: string }>,
     };
   }
 
@@ -180,7 +217,7 @@ export async function getFinanceWorkspaceData(env: GeoHiveEnv, user: SessionUser
     .filter((p) => hasPortfolioPermission(permissions.get(p.id), "manager"))
     .map((p) => p.id);
 
-  const [entriesRes, linksRes, grantsRes, peopleRes] = await Promise.all([
+  const [entriesRes, linksRes, grantsRes, peopleRes, allocationsRes, globalGrantsRes] = await Promise.all([
     env.DB.prepare(
       `SELECT * FROM finance_entries
        WHERE portfolio_id IN (${placeholders})
@@ -207,6 +244,24 @@ export async function getFinanceWorkspaceData(env: GeoHiveEnv, user: SessionUser
           .all<FinancePortfolioGrantRecord & { user_email: string; user_name: string }>()
       : Promise.resolve({ results: [] as Array<FinancePortfolioGrantRecord & { user_email: string; user_name: string }> }),
     getFinancePeople(env, user, ids),
+    env.DB.prepare(
+      `SELECT a.* FROM finance_entry_allocations a
+       JOIN finance_entries e ON e.id = a.entry_id
+       WHERE e.portfolio_id IN (${placeholders})`,
+    )
+      .bind(...ids)
+      .all<FinanceEntryAllocationRecord>(),
+    // Global grant roster is Core-Admin-only management data.
+    isCoreAdmin(user)
+      ? env.DB.prepare(
+          `SELECT g.*, u.email AS user_email, u.display_name AS user_name
+           FROM finance_global_grants g
+           JOIN users u ON u.id = g.user_id
+           ORDER BY g.created_at DESC`,
+        ).all<FinanceGlobalGrantRecord & { user_email: string; user_name: string }>()
+      : Promise.resolve({
+          results: [] as Array<FinanceGlobalGrantRecord & { user_email: string; user_name: string }>,
+        }),
   ]);
 
   return {
@@ -218,5 +273,7 @@ export async function getFinanceWorkspaceData(env: GeoHiveEnv, user: SessionUser
     links: linksRes.results ?? [],
     grants: grantsRes.results ?? [],
     people: peopleRes,
+    allocations: allocationsRes.results ?? [],
+    globalGrants: globalGrantsRes.results ?? [],
   };
 }

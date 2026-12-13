@@ -8,6 +8,12 @@ import type {
 
 type EventOption = Pick<EventRecord, "id" | "slug" | "title" | "chapter_code" | "starts_at">;
 
+/** One draft split row on the entry form (amount kept as a major-unit string). */
+export interface FinanceAllocationDraft {
+  portfolioId: string;
+  amountMinor: string;
+}
+
 interface Props {
   submittablePortfolios: PortfolioWithPerm[];
   people: FinancePersonRecord[];
@@ -40,6 +46,10 @@ interface Props {
   setEntryBeneficiaryId: (v: string) => void;
   entryBeneficiaryName: string;
   setEntryBeneficiaryName: (v: string) => void;
+  entryAllocations: FinanceAllocationDraft[];
+  onAddAllocation: () => void;
+  onRemoveAllocation: (index: number) => void;
+  onAllocationChange: (index: number, patch: Partial<FinanceAllocationDraft>) => void;
   setEntryReceiptFile: (f: File | null) => void;
   onSubmit: (e: React.SyntheticEvent<HTMLFormElement>) => void;
 }
@@ -52,6 +62,7 @@ export default function FinanceEntryForm(props: Props) {
     entryEventId, setEntryEventId, entryNotes, setEntryNotes,
     entryAssignedToId, setEntryAssignedToId, entryExecutorId, setEntryExecutorId,
     entryBeneficiaryId, setEntryBeneficiaryId, entryBeneficiaryName, setEntryBeneficiaryName,
+    entryAllocations, onAddAllocation, onRemoveAllocation, onAllocationChange,
     setEntryReceiptFile, onSubmit,
   } = props;
 
@@ -174,6 +185,49 @@ export default function FinanceEntryForm(props: Props) {
                 onChange={(e) => setEntryBeneficiaryName(e.target.value)}
                 placeholder="School, chapter group, external recipient…"
               />
+            </div>
+
+            <div className="field">
+              <label>Split Across Projects (optional)</label>
+              {entryAllocations.map((row, idx) => (
+                <div key={idx} style={{ display: "flex", gap: "0.45rem", marginBottom: "0.4rem" }}>
+                  <select
+                    aria-label={`Split portfolio ${idx + 1}`}
+                    value={row.portfolioId}
+                    onChange={(e) => onAllocationChange(idx, { portfolioId: e.target.value })}
+                    style={{ flex: 2 }}
+                  >
+                    {submittablePortfolios.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} ({p.currency})
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    aria-label={`Split amount ${idx + 1}`}
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    value={row.amountMinor}
+                    onChange={(e) => onAllocationChange(idx, { amountMinor: e.target.value })}
+                    style={{ flex: 1 }}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => onRemoveAllocation(idx)}
+                  >
+                    Remove
+                  </button>
+                </div>
+              ))}
+              <button type="button" className="btn btn-ghost btn-sm" onClick={onAddAllocation}>
+                + Add Project Split
+              </button>
+              <div style={{ fontSize: "0.74rem", color: "var(--ink-soft)", marginTop: "0.3rem" }}>
+                Splits must sum exactly to the entry amount, and you need submitter access on every
+                project listed. Leave empty to charge the whole entry to the portfolio above.
+              </div>
             </div>
 
             <div className="grid-2">

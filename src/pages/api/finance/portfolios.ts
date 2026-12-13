@@ -151,7 +151,14 @@ export const PATCH: APIRoute = async ({ request }) => {
 
   const { user } = gate;
   const body = (await request.json().catch(() => ({}))) as {
-    action?: "update_portfolio" | "upsert_grant" | "remove_grant" | "add_link" | "remove_link";
+    action?:
+      | "update_portfolio"
+      | "upsert_grant"
+      | "remove_grant"
+      | "add_link"
+      | "remove_link"
+      | "upsert_global_grant"
+      | "remove_global_grant";
     portfolioId?: string;
     name?: string;
     description?: string;
@@ -166,6 +173,58 @@ export const PATCH: APIRoute = async ({ request }) => {
     linkType?: "linked" | "grant_source" | "co_funded";
     notes?: string;
   };
+
+  // Global finance viewer grants are Core-Admin-only and need no portfolio context:
+  // read-only visibility across every active portfolio (see finance_global_grants).
+  if (body.action === "upsert_global_grant" || body.action === "remove_global_grant") {
+    if (!isCoreAdmin(user)) {
+      return Response.json({ error: "Forbidden: Core Admin required for global finance grants." }, { status: 403 });
+    }
+    const targetUserId = (body.userId || "").trim();
+    if (!targetUserId) return Response.json({ error: "userId is required." }, { status: 400 });
+    const targetUser = await env.DB.prepare("SELECT id, email FROM users WHERE id = ?1")
+      .bind(targetUserId)
+      .first<{ id: string; email: string }>();
+    if (!targetUser) return Response.json({ error: "Target user not found." }, { status: 404 });
+
+    if (body.action === "remove_global_grant") {
+      await env.DB.prepare("DELETE FROM finance_global_grants WHERE user_id = ?1").bind(targetUserId).run();
+      await writeAuditLog(env, {
+        actorId: user.id,
+        actorEmail: user.email,
+        action: "finance.global_grant_removed",
+        targetType: "finance_global_grant",
+        targetId: targetUserId,
+        metadata: { targetUserId, targetEmail: targetUser.email },
+      });
+      return Response.json({ ok: true });
+    }
+
+    const grantExpiresAt = body.expiresAt ? String(body.expiresAt).trim() : null;
+    if (grantExpiresAt && Number.isNaN(Date.parse(grantExpiresAt))) {
+      return Response.json({ error: "expiresAt must be a valid date." }, { status: 400 });
+    }
+    const gid = `fgg_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
+    await env.DB.prepare(
+      `INSERT INTO finance_global_grants (id, user_id, permission, expires_at, created_by)
+       VALUES (?1, ?2, 'viewer', ?3, ?4)
+       ON CONFLICT(user_id) DO UPDATE SET
+         permission = excluded.permission,
+         expires_at = excluded.expires_at,
+         created_by = excluded.created_by`,
+    )
+      .bind(gid, targetUserId, grantExpiresAt, user.id)
+      .run();
+    await writeAuditLog(env, {
+      actorId: user.id,
+      actorEmail: user.email,
+      action: "finance.global_grant_upserted",
+      targetType: "finance_global_grant",
+      targetId: targetUserId,
+      metadata: { targetUserId, targetEmail: targetUser.email, permission: "viewer", expiresAt: grantExpiresAt },
+    });
+    return Response.json({ ok: true });
+  }
 
   const portfolioId = (body.portfolioId || "").trim();
   if (!portfolioId) return Response.json({ error: "portfolioId is required." }, { status: 400 });

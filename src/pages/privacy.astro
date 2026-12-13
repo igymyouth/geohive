@@ -102,6 +102,8 @@ const user = await getSessionUser(Astro.request, env);
             chapter, RBAC, and finance actions record actor ID/email, action timestamp, and target metadata in D1 for
             organizational accountability and security. Finance entries also record the responsible assignee,
             executor, and beneficiary for each spend (a system user and/or a free-text external beneficiary name).
+            A Core Admin may also grant a named user read-only global visibility of finance portfolios; such
+            grants (and their revocation) are recorded in the audit log.
           </li>
           <li>
             <strong>GeoLinks, Shortlinks &amp; QR Codes (<code>links.i-gymyouth.org</code>):</strong> Published Linktree

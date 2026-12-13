@@ -1,7 +1,9 @@
 import type {
   FinanceCadence,
+  FinanceEntryAllocationRecord,
   FinanceEntryKind,
   FinanceEntryRecord,
+  FinanceGlobalGrantRecord,
   FinancePersonRecord,
   FinancePermission,
   FinancePortfolioGrantRecord,
@@ -10,6 +12,7 @@ import type {
 
 export type PortfolioWithPerm = FinancePortfolioRecord & { myPermission: FinancePermission };
 export type GrantWithUser = FinancePortfolioGrantRecord & { user_email: string; user_name: string };
+export type GlobalGrantWithUser = FinanceGlobalGrantRecord & { user_email: string; user_name: string };
 
 export const PERMISSION_RANK: Record<FinancePermission, number> = {
   viewer: 1,
@@ -51,9 +54,22 @@ export function openRecurringBills(entries: FinanceEntryRecord[]): FinanceEntryR
 export function filterFinanceEntries(
   entries: FinanceEntryRecord[],
   filters: { portfolioId: string; kind: string; personId?: string },
+  allocations: FinanceEntryAllocationRecord[] = [],
 ): FinanceEntryRecord[] {
+  // A split entry also belongs to each of its allocation portfolios.
+  const allocationPortfoliosByEntry = new Map<string, Set<string>>();
+  for (const a of allocations) {
+    const set = allocationPortfoliosByEntry.get(a.entry_id) ?? new Set<string>();
+    set.add(a.portfolio_id);
+    allocationPortfoliosByEntry.set(a.entry_id, set);
+  }
   return entries.filter((e) => {
-    if (filters.portfolioId !== "all" && e.portfolio_id !== filters.portfolioId) return false;
+    if (
+      filters.portfolioId !== "all" &&
+      e.portfolio_id !== filters.portfolioId &&
+      !allocationPortfoliosByEntry.get(e.id)?.has(filters.portfolioId)
+    )
+      return false;
     if (filters.kind !== "all" && e.entry_kind !== filters.kind) return false;
     if (filters.personId && filters.personId !== "all") {
       const people = [
@@ -92,33 +108,50 @@ export interface ResponsibleRollup {
  * (falling back to the submitter) × portfolio × currency. Rejected/cancelled
  * entries are excluded; inflows count separately from paid/committed outflows.
  */
-export function computeResponsibleRollups(entries: FinanceEntryRecord[]): ResponsibleRollup[] {
+export function computeResponsibleRollups(
+  entries: FinanceEntryRecord[],
+  allocations: FinanceEntryAllocationRecord[] = [],
+): ResponsibleRollup[] {
+  const allocationsByEntry = new Map<string, FinanceEntryAllocationRecord[]>();
+  for (const a of allocations) {
+    const list = allocationsByEntry.get(a.entry_id) ?? [];
+    list.push(a);
+    allocationsByEntry.set(a.entry_id, list);
+  }
+
   const byKey = new Map<string, ResponsibleRollup>();
   for (const e of entries) {
     if (e.status === "rejected" || e.status === "cancelled") continue;
     const personId = responsibleUserId(e);
-    const currency = normalizeCurrencyCode(e.currency);
-    const key = `${personId ?? ""}|${e.portfolio_id}|${currency}`;
-    const bucket =
-      byKey.get(key) ??
-      ({
-        personId,
-        portfolioId: e.portfolio_id,
-        currency,
-        paidMinor: 0,
-        committedMinor: 0,
-        inflowMinor: 0,
-        entryCount: 0,
-      } satisfies ResponsibleRollup);
-    if (isInflowEntryKind(e.entry_kind)) {
-      if (e.status === "approved" || e.status === "paid") bucket.inflowMinor += e.amount_minor;
-    } else if (e.status === "paid") {
-      bucket.paidMinor += e.amount_minor;
-    } else {
-      bucket.committedMinor += e.amount_minor;
+    // Split entries attribute each slice to its own portfolio; unsplit entries count wholly at home.
+    const slices = allocationsByEntry.get(e.id);
+    const parts = slices?.length
+      ? slices.map((a) => ({ portfolioId: a.portfolio_id, amountMinor: a.amount_minor, currency: a.currency }))
+      : [{ portfolioId: e.portfolio_id, amountMinor: e.amount_minor, currency: e.currency }];
+    for (const part of parts) {
+      const currency = normalizeCurrencyCode(part.currency);
+      const key = `${personId ?? ""}|${part.portfolioId}|${currency}`;
+      const bucket =
+        byKey.get(key) ??
+        ({
+          personId,
+          portfolioId: part.portfolioId,
+          currency,
+          paidMinor: 0,
+          committedMinor: 0,
+          inflowMinor: 0,
+          entryCount: 0,
+        } satisfies ResponsibleRollup);
+      if (isInflowEntryKind(e.entry_kind)) {
+        if (e.status === "approved" || e.status === "paid") bucket.inflowMinor += part.amountMinor;
+      } else if (e.status === "paid") {
+        bucket.paidMinor += part.amountMinor;
+      } else {
+        bucket.committedMinor += part.amountMinor;
+      }
+      bucket.entryCount += 1;
+      byKey.set(key, bucket);
     }
-    bucket.entryCount += 1;
-    byKey.set(key, bucket);
   }
   return [...byKey.values()].sort(
     (a, b) =>
@@ -166,6 +199,7 @@ export interface PortfolioRollup {
 export function computePortfolioRollups(
   portfolios: FinancePortfolioRecord[],
   entries: FinanceEntryRecord[],
+  allocations: FinanceEntryAllocationRecord[] = [],
 ): Map<string, PortfolioRollup> {
   const byId = new Map<string, FinancePortfolioRecord>();
   const childrenMap = new Map<string, string[]>();
@@ -181,23 +215,38 @@ export function computePortfolioRollups(
     }
   }
 
-  for (const e of entries) {
-    const bucket = direct.get(e.portfolio_id);
-    if (!bucket) continue;
-    // Entries carry their own currency: never mix a foreign-currency entry
-    // into a portfolio's minor-unit totals.
-    const owner = byId.get(e.portfolio_id);
-    if (owner && normalizeCurrencyCode(e.currency) !== normalizeCurrencyCode(owner.currency)) continue;
-    if (e.status === "rejected" || e.status === "cancelled") continue;
+  const allocationsByEntry = new Map<string, FinanceEntryAllocationRecord[]>();
+  for (const a of allocations) {
+    const list = allocationsByEntry.get(a.entry_id) ?? [];
+    list.push(a);
+    allocationsByEntry.set(a.entry_id, list);
+  }
 
-    if (isInflowEntryKind(e.entry_kind)) {
-      if (e.status === "approved" || e.status === "paid") {
-        bucket.inflow += e.amount_minor;
+  for (const e of entries) {
+    if (e.status === "rejected" || e.status === "cancelled") continue;
+    // Split entries attribute each slice to its allocation portfolio; unsplit
+    // entries count wholly against their primary portfolio.
+    const slices = allocationsByEntry.get(e.id);
+    const parts = slices?.length
+      ? slices.map((a) => ({ portfolioId: a.portfolio_id, amountMinor: a.amount_minor, currency: a.currency }))
+      : [{ portfolioId: e.portfolio_id, amountMinor: e.amount_minor, currency: e.currency }];
+    for (const part of parts) {
+      const bucket = direct.get(part.portfolioId);
+      if (!bucket) continue;
+      // Entries carry their own currency: never mix a foreign-currency entry
+      // into a portfolio's minor-unit totals.
+      const owner = byId.get(part.portfolioId);
+      if (owner && normalizeCurrencyCode(part.currency) !== normalizeCurrencyCode(owner.currency)) continue;
+
+      if (isInflowEntryKind(e.entry_kind)) {
+        if (e.status === "approved" || e.status === "paid") {
+          bucket.inflow += part.amountMinor;
+        }
+      } else if (e.status === "paid") {
+        bucket.paid += part.amountMinor;
+      } else if (e.status === "pending" || e.status === "approved") {
+        bucket.committed += part.amountMinor;
       }
-    } else if (e.status === "paid") {
-      bucket.paid += e.amount_minor;
-    } else if (e.status === "pending" || e.status === "approved") {
-      bucket.committed += e.amount_minor;
     }
   }
 

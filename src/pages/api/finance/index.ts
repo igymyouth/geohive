@@ -24,7 +24,7 @@ export const GET: APIRoute = async ({ request }) => {
     );
   }
 
-  const rollupMap = computePortfolioRollups(workspace.portfolios, workspace.entries);
+  const rollupMap = computePortfolioRollups(workspace.portfolios, workspace.entries, workspace.allocations);
   const rollups = Object.fromEntries(rollupMap.entries());
 
   const eventsRes = isCoreAdmin(user)

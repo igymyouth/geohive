@@ -4,7 +4,7 @@ import type {
   FinancePersonRecord,
   FinancePortfolioKind,
 } from "../lib/types";
-import type { GrantWithUser, PortfolioWithPerm } from "../lib/finance";
+import type { GlobalGrantWithUser, GrantWithUser, PortfolioWithPerm } from "../lib/finance";
 
 type EventOption = Pick<EventRecord, "id" | "slug" | "title" | "chapter_code" | "starts_at">;
 
@@ -46,6 +46,14 @@ interface Props {
   onGrantSubmit: (e: React.SyntheticEvent<HTMLFormElement>) => void;
   onLinkSubmit: (e: React.SyntheticEvent<HTMLFormElement>) => void;
   onReloadFinance: () => Promise<void>;
+  isCoreAdmin: boolean;
+  globalGrants: GlobalGrantWithUser[];
+  globalUserId: string;
+  setGlobalUserId: (v: string) => void;
+  globalExpiresAt: string;
+  setGlobalExpiresAt: (v: string) => void;
+  onGlobalGrantSubmit: (e: React.SyntheticEvent<HTMLFormElement>) => void;
+  onRemoveGlobalGrant: (userId: string) => Promise<void>;
 }
 
 export default function FinancePortfolioAdmin(props: Props) {
@@ -56,6 +64,8 @@ export default function FinancePortfolioAdmin(props: Props) {
     grantPortfolioId, setGrantPortfolioId, grantUserId, setGrantUserId, grantPerm, setGrantPerm,
     linkSourceId, setLinkSourceId, linkTargetId, setLinkTargetId, linkType, setLinkType,
     onCreatePortfolio, onGrantSubmit, onLinkSubmit, onReloadFinance,
+    isCoreAdmin, globalGrants, globalUserId, setGlobalUserId, globalExpiresAt, setGlobalExpiresAt,
+    onGlobalGrantSubmit, onRemoveGlobalGrant,
   } = props;
 
   return (
@@ -265,6 +275,58 @@ export default function FinancePortfolioAdmin(props: Props) {
               )}
             </div>
           )}
+
+        {isCoreAdmin && (
+          <div className="card">
+            <h3 style={{ marginTop: 0 }}>Global Finance Viewers (Read-Only)</h3>
+            <p style={{ fontSize: "0.78rem", color: "var(--ink-soft)", marginTop: 0 }}>
+              Core-Admin-granted read-only visibility across every active portfolio (the global
+              register) — no submit, approve, pay, or admin rights.
+            </p>
+            <form onSubmit={onGlobalGrantSubmit} style={{ marginBottom: "1.15rem" }}>
+              <div className="grid-2">
+                <div className="field">
+                  <label htmlFor="gg-usr">User</label>
+                  <select id="gg-usr" value={globalUserId} onChange={(e) => setGlobalUserId(e.target.value)}>
+                    <option value="">Select user...</option>
+                    {rosterUsers.map((u) => (
+                      <option key={u.id} value={u.id}>{u.display_name} ({u.email})</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field">
+                  <label htmlFor="gg-exp">Expiry (optional)</label>
+                  <input
+                    id="gg-exp"
+                    type="date"
+                    value={globalExpiresAt}
+                    onChange={(e) => setGlobalExpiresAt(e.target.value)}
+                  />
+                </div>
+              </div>
+              <button type="submit" disabled={!globalUserId} className="btn btn-primary btn-sm">
+                Assign Global Viewer
+              </button>
+            </form>
+            {globalGrants.length > 0 && (
+              <ul style={{ paddingLeft: "1.15rem", fontSize: "0.8rem", margin: 0 }}>
+                {globalGrants.map((g) => (
+                  <li key={g.id} className="mono" style={{ marginBottom: "0.3rem" }}>
+                    {g.user_name} ({g.user_email})
+                    {g.expires_at ? ` · expires ${g.expires_at.slice(0, 10)}` : " · no expiry"}
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => void onRemoveGlobalGrant(g.user_id)}
+                    >
+                      Revoke
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
         </div>
   );
 }

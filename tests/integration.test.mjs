@@ -1033,6 +1033,232 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     assert.equal(spawnedEntry.assigned_to_user_id, "usr_coord_in");
     assert.equal(spawnedEntry.executor_user_id, "usr_coord_in");
 
+    // Entry allocations (0019): split one entry across project portfolios.
+    // (memberCookie for usr_member1 is already declared earlier in this test.)
+
+    const splitCreate = await worker.fetch("http://geohive.local/api/finance/entries", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({
+        portfolioId: pfChildJson.portfolio.id,
+        entryKind: "expense",
+        title: "Shared Fieldwork Split",
+        amountMinor: 10000,
+        assignedToUserId: "usr_coord_in",
+        executorUserId: "usr_admin",
+        beneficiaryUserId: "usr_member1",
+        allocations: [
+          { portfolioId: pfGlobalJson.portfolio.id, amountMinor: 4000 },
+          { portfolioId: pfChildJson.portfolio.id, amountMinor: 6000 },
+        ],
+      }),
+    });
+    assert.equal(splitCreate.status, 201);
+    const splitJson = await splitCreate.json();
+
+    const splitBadSum = await worker.fetch("http://geohive.local/api/finance/entries", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({
+        portfolioId: pfChildJson.portfolio.id,
+        entryKind: "expense",
+        title: "Bad Sum Split",
+        amountMinor: 10000,
+        allocations: [{ portfolioId: pfChildJson.portfolio.id, amountMinor: 9999 }],
+      }),
+    });
+    assert.equal(splitBadSum.status, 400);
+
+    const splitDuplicate = await worker.fetch("http://geohive.local/api/finance/entries", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({
+        portfolioId: pfChildJson.portfolio.id,
+        entryKind: "expense",
+        title: "Duplicate Split",
+        amountMinor: 10000,
+        allocations: [
+          { portfolioId: pfChildJson.portfolio.id, amountMinor: 5000 },
+          { portfolioId: pfChildJson.portfolio.id, amountMinor: 5000 },
+        ],
+      }),
+    });
+    assert.equal(splitDuplicate.status, 400);
+
+    // Coord has no rights on the Global portfolio yet, so charging it is forbidden.
+    const splitForbidden = await worker.fetch("http://geohive.local/api/finance/entries", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: coordCookie },
+      body: JSON.stringify({
+        portfolioId: pfChildJson.portfolio.id,
+        entryKind: "expense",
+        title: "Forbidden Split",
+        amountMinor: 10000,
+        allocations: [{ portfolioId: pfGlobalJson.portfolio.id, amountMinor: 10000 }],
+      }),
+    });
+    assert.equal(splitForbidden.status, 403);
+
+    const grantGlobalApprover = await worker.fetch("http://geohive.local/api/finance/portfolios", {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({
+        action: "upsert_grant",
+        portfolioId: pfGlobalJson.portfolio.id,
+        userId: "usr_coord_in",
+        permission: "approver",
+      }),
+    });
+    assert.equal(grantGlobalApprover.status, 200);
+
+    // Approver can replace the split wholesale; null clears it back to the primary portfolio.
+    const splitPatch = await worker.fetch("http://geohive.local/api/finance/entries", {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({
+        id: splitJson.entry.id,
+        allocations: [{ portfolioId: pfGlobalJson.portfolio.id, amountMinor: 10000 }],
+      }),
+    });
+    assert.equal(splitPatch.status, 200);
+
+    const adminFinSplit = await (await worker.fetch("http://geohive.local/api/finance", { headers: { cookie: adminCookie } })).json();
+    const patchedAllocs = adminFinSplit.allocations.filter((a) => a.entry_id === splitJson.entry.id);
+    assert.equal(patchedAllocs.length, 1);
+    assert.equal(patchedAllocs[0].portfolio_id, pfGlobalJson.portfolio.id);
+    assert.equal(patchedAllocs[0].amount_minor, 10000);
+
+    const splitClear = await worker.fetch("http://geohive.local/api/finance/entries", {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({ id: splitJson.entry.id, allocations: null }),
+    });
+    assert.equal(splitClear.status, 200);
+    const adminFinCleared = await (await worker.fetch("http://geohive.local/api/finance", { headers: { cookie: adminCookie } })).json();
+    assert.equal(adminFinCleared.allocations.filter((a) => a.entry_id === splitJson.entry.id).length, 0);
+
+    // A recurring split entry spawns its next cycle with the same split, and
+    // portfolio rollups attribute the paid slice to the Global portfolio.
+    const recSplitCreate = await worker.fetch("http://geohive.local/api/finance/entries", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: coordCookie },
+      body: JSON.stringify({
+        portfolioId: pfChildJson.portfolio.id,
+        entryKind: "recurring_bill",
+        title: "Shared Domain Split",
+        amountMinor: 3000,
+        cadence: "monthly",
+        nextDueAt: "2026-12-20T00:00:00.000Z",
+        allocations: [
+          { portfolioId: pfChildJson.portfolio.id, amountMinor: 1500 },
+          { portfolioId: pfGlobalJson.portfolio.id, amountMinor: 1500 },
+        ],
+      }),
+    });
+    assert.equal(recSplitCreate.status, 201);
+    const recSplitJson = await recSplitCreate.json();
+
+    const recSplitApprove = await worker.fetch("http://geohive.local/api/finance/entries", {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({ id: recSplitJson.entry.id, status: "approved" }),
+    });
+    assert.equal(recSplitApprove.status, 200);
+
+    const recSplitPay = await worker.fetch("http://geohive.local/api/finance/entries", {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: coordCookie },
+      body: JSON.stringify({ id: recSplitJson.entry.id, status: "paid", advanceCycle: true }),
+    });
+    assert.equal(recSplitPay.status, 200);
+    const recSplitPayJson = await recSplitPay.json();
+    assert.ok(recSplitPayJson.spawnedNextId);
+
+    const adminFinAfterSplit = await (await worker.fetch("http://geohive.local/api/finance", { headers: { cookie: adminCookie } })).json();
+    const spawnedAllocs = adminFinAfterSplit.allocations.filter((a) => a.entry_id === recSplitPayJson.spawnedNextId);
+    assert.equal(spawnedAllocs.length, 2);
+    assert.ok(spawnedAllocs.every((a) => a.amount_minor === 1500));
+    assert.equal(adminFinAfterSplit.rollups[pfGlobalJson.portfolio.id].directPaidMinor, 1500);
+    assert.equal(adminFinAfterSplit.rollups[pfGlobalJson.portfolio.id].directCommittedMinor, 1500);
+
+    // Global finance viewers (0020): Core-Admin-granted read-only visibility everywhere.
+    const memberFinBefore = await worker.fetch("http://geohive.local/api/finance", {
+      headers: { cookie: memberCookie },
+    });
+    assert.equal(memberFinBefore.status, 403);
+
+    const globalDeny = await worker.fetch("http://geohive.local/api/finance/portfolios", {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: coordCookie },
+      body: JSON.stringify({ action: "upsert_global_grant", userId: "usr_member1" }),
+    });
+    assert.equal(globalDeny.status, 403);
+
+    const globalGrant = await worker.fetch("http://geohive.local/api/finance/portfolios", {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({ action: "upsert_global_grant", userId: "usr_member1", expiresAt: null }),
+    });
+    assert.equal(globalGrant.status, 200);
+
+    const memberFin = await worker.fetch("http://geohive.local/api/finance", {
+      headers: { cookie: memberCookie },
+    });
+    assert.equal(memberFin.status, 200);
+    const memberFinJson = await memberFin.json();
+    assert.equal(memberFinJson.portfolios.length, 2);
+    assert.ok(memberFinJson.portfolios.every((p) => p.myPermission === "viewer"));
+    assert.ok(memberFinJson.allocations.some((a) => a.portfolio_id === pfGlobalJson.portfolio.id));
+    for (const expectedPersonId of ["usr_admin", "usr_coord_in", "usr_member1"]) {
+      assert.ok(memberFinJson.people.some((p) => p.id === expectedPersonId), `memberFin people missing ${expectedPersonId}`);
+    }
+
+    const memberDash = await (await worker.fetch("http://geohive.local/dashboard", { headers: { cookie: memberCookie } })).text();
+    assert.ok(memberDash.includes("Expenses &amp; Budgets"));
+
+    // Read-only: submitting and approving both stay forbidden for a global viewer.
+    const memberSubmit = await worker.fetch("http://geohive.local/api/finance/entries", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: memberCookie },
+      body: JSON.stringify({
+        portfolioId: pfChildJson.portfolio.id,
+        entryKind: "expense",
+        title: "Viewer Submit Attempt",
+        amountMinor: 100,
+      }),
+    });
+    assert.equal(memberSubmit.status, 403);
+
+    const memberApprove = await worker.fetch("http://geohive.local/api/finance/entries", {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: memberCookie },
+      body: JSON.stringify({ id: recSplitPayJson.spawnedNextId, status: "approved" }),
+    });
+    assert.equal(memberApprove.status, 403);
+
+    // Expired global grants fail closed; then revoke outright.
+    const globalExpire = await worker.fetch("http://geohive.local/api/finance/portfolios", {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({
+        action: "upsert_global_grant",
+        userId: "usr_member1",
+        expiresAt: "2020-01-01T00:00:00.000Z",
+      }),
+    });
+    assert.equal(globalExpire.status, 200);
+    const memberFinExpired = await worker.fetch("http://geohive.local/api/finance", {
+      headers: { cookie: memberCookie },
+    });
+    assert.equal(memberFinExpired.status, 403);
+
+    const globalRemove = await worker.fetch("http://geohive.local/api/finance/portfolios", {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({ action: "remove_global_grant", userId: "usr_member1" }),
+    });
+    assert.equal(globalRemove.status, 200);
+
     // 9. Global surgical per-user feature override kills media access on API
     const disableMedia = await worker.fetch("http://geohive.local/api/users", {
       method: "PATCH",

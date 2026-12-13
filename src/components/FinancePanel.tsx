@@ -5,6 +5,7 @@ import {
   formatMinorCurrency,
   hasPortfolioPermission,
   openRecurringBills,
+  type GlobalGrantWithUser,
   type GrantWithUser,
   type PortfolioRollup,
   type PortfolioWithPerm,
@@ -12,12 +13,14 @@ import {
 import FinancePortfoliosCard from "./FinancePortfoliosCard";
 import FinancePeopleCard from "./FinancePeopleCard";
 import FinanceLedgerCard, { type FinanceEntryPersonPatch } from "./FinanceLedgerCard";
-import FinanceEntryForm from "./FinanceEntryForm";
+import FinanceEntryForm, { type FinanceAllocationDraft } from "./FinanceEntryForm";
 import FinancePortfolioAdmin from "./FinancePortfolioAdmin";
 import { isCoreAdmin as checkCoreAdmin } from "../lib/rbac";
 import type {
   EventRecord,
   FinanceCadence,
+  FinanceEntryAllocationInput,
+  FinanceEntryAllocationRecord,
   FinanceEntryKind,
   FinanceEntryRecord,
   FinanceEntryStatus,
@@ -40,6 +43,8 @@ export default function FinancePanel({ user, onBanner }: Props) {
   const [entries, setEntries] = useState<FinanceEntryRecord[]>([]);
   const [links, setLinks] = useState<FinancePortfolioLinkRecord[]>([]);
   const [grants, setGrants] = useState<GrantWithUser[]>([]);
+  const [allocations, setAllocations] = useState<FinanceEntryAllocationRecord[]>([]);
+  const [globalGrants, setGlobalGrants] = useState<GlobalGrantWithUser[]>([]);
   const [rollups, setRollups] = useState<Record<string, PortfolioRollup>>({});
   const [events, setEvents] = useState<Array<Pick<EventRecord, "id" | "slug" | "title" | "chapter_code" | "starts_at">>>([]);
   const [people, setPeople] = useState<FinancePersonRecord[]>([]);
@@ -64,6 +69,7 @@ export default function FinancePanel({ user, onBanner }: Props) {
   const [entryExecutorId, setEntryExecutorId] = useState("");
   const [entryBeneficiaryId, setEntryBeneficiaryId] = useState("");
   const [entryBeneficiaryName, setEntryBeneficiaryName] = useState("");
+  const [entryAllocations, setEntryAllocations] = useState<FinanceAllocationDraft[]>([]);
   const [entryReceiptFile, setEntryReceiptFile] = useState<File | null>(null);
 
   // Portfolio create form
@@ -80,6 +86,10 @@ export default function FinancePanel({ user, onBanner }: Props) {
   const [grantUserId, setGrantUserId] = useState("");
   const [grantPerm, setGrantPerm] = useState<FinancePermission>("viewer");
 
+  // Global finance viewer form (Core Admin only)
+  const [globalUserId, setGlobalUserId] = useState("");
+  const [globalExpiresAt, setGlobalExpiresAt] = useState("");
+
   // Portfolio link form
   const [linkSourceId, setLinkSourceId] = useState("");
   const [linkTargetId, setLinkTargetId] = useState("");
@@ -93,6 +103,8 @@ export default function FinancePanel({ user, onBanner }: Props) {
       entries: FinanceEntryRecord[];
       links: FinancePortfolioLinkRecord[];
       grants: GrantWithUser[];
+      allocations: FinanceEntryAllocationRecord[];
+      globalGrants: GlobalGrantWithUser[];
       people: FinancePersonRecord[];
       rollups: Record<string, PortfolioRollup>;
       events: Array<Pick<EventRecord, "id" | "slug" | "title" | "chapter_code" | "starts_at">>;
@@ -102,6 +114,8 @@ export default function FinancePanel({ user, onBanner }: Props) {
     setEntries(data.entries || []);
     setLinks(data.links || []);
     setGrants(data.grants || []);
+    setAllocations(data.allocations || []);
+    setGlobalGrants(data.globalGrants || []);
     setPeople(data.people || []);
     setRollups(data.rollups || {});
     setEvents(data.events || []);
@@ -124,14 +138,33 @@ export default function FinancePanel({ user, onBanner }: Props) {
 
   const upcomingBills = openRecurringBills(entries);
 
-  const visibleEntries = filterFinanceEntries(entries, {
-    portfolioId: filterPortfolio,
-    kind: filterKind,
-    personId: filterPerson,
-  });
-  const responsibleRows = computeResponsibleRollups(
-    filterFinanceEntries(entries, { portfolioId: filterPortfolio, kind: filterKind }),
+  const visibleEntries = filterFinanceEntries(
+    entries,
+    {
+      portfolioId: filterPortfolio,
+      kind: filterKind,
+      personId: filterPerson,
+    },
+    allocations,
   );
+  const responsibleRows = computeResponsibleRollups(
+    filterFinanceEntries(entries, { portfolioId: filterPortfolio, kind: filterKind }, allocations),
+    allocations,
+  );
+
+  const handleAddAllocation = () => {
+    const firstSubmittable = portfolios.find((p) => hasPortfolioPermission(p.myPermission, "submitter"));
+    setEntryAllocations((prev) => [
+      ...prev,
+      { portfolioId: entryPortfolioId || firstSubmittable?.id || "", amountMinor: "" },
+    ]);
+  };
+  const handleRemoveAllocation = (index: number) => {
+    setEntryAllocations((prev) => prev.filter((_, i) => i !== index));
+  };
+  const handleAllocationChange = (index: number, patch: Partial<FinanceAllocationDraft>) => {
+    setEntryAllocations((prev) => prev.map((row, i) => (i === index ? { ...row, ...patch } : row)));
+  };
 
   const handleCreatePortfolio = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -183,6 +216,13 @@ export default function FinancePanel({ user, onBanner }: Props) {
         executorUserId: entryExecutorId || null,
         beneficiaryUserId: entryBeneficiaryId || null,
         beneficiaryName: entryBeneficiaryName.trim(),
+        allocations:
+          entryAllocations.length > 0
+            ? entryAllocations.map((row) => ({
+                portfolioId: row.portfolioId,
+                amountMinor: Math.round(Number(row.amountMinor || "0") * 100),
+              }))
+            : undefined,
       }),
     });
     const data = (await res.json().catch(() => ({}))) as { error?: string; entry?: FinanceEntryRecord };
@@ -213,6 +253,7 @@ export default function FinancePanel({ user, onBanner }: Props) {
     setEntryExecutorId("");
     setEntryBeneficiaryId("");
     setEntryBeneficiaryName("");
+    setEntryAllocations([]);
     setEntryReceiptFile(null);
     onBanner({ kind: "ok", text: `Saved ${entryKind.replace("_", " ")} "${data.entry.title}".` });
     await loadFinance();
@@ -247,6 +288,60 @@ export default function FinancePanel({ user, onBanner }: Props) {
     const data = (await res.json().catch(() => ({}))) as { error?: string };
     if (!res.ok) {
       onBanner({ kind: "err", text: data.error || "Failed to update entry people." });
+    }
+    await loadFinance();
+  };
+
+  const handleAllocationsChange = async (
+    entryId: string,
+    nextAllocations: FinanceEntryAllocationInput[] | null,
+  ) => {
+    const res = await fetch("/api/finance/entries", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id: entryId, allocations: nextAllocations }),
+    });
+    const data = (await res.json().catch(() => ({}))) as { error?: string };
+    if (!res.ok) {
+      onBanner({ kind: "err", text: data.error || "Failed to update entry split." });
+    } else {
+      onBanner({ kind: "ok", text: nextAllocations ? "Updated entry split across projects." : "Cleared entry split." });
+    }
+    await loadFinance();
+  };
+
+  const handleGlobalGrantSubmit = async (e: React.SyntheticEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!globalUserId) return;
+    const res = await fetch("/api/finance/portfolios", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        action: "upsert_global_grant",
+        userId: globalUserId,
+        expiresAt: globalExpiresAt ? `${globalExpiresAt}T23:59:59.000Z` : null,
+      }),
+    });
+    const data = (await res.json().catch(() => ({}))) as { error?: string };
+    if (!res.ok) {
+      onBanner({ kind: "err", text: data.error || "Failed to assign global finance viewer." });
+      return;
+    }
+    onBanner({ kind: "ok", text: "Granted read-only global finance visibility." });
+    setGlobalUserId("");
+    setGlobalExpiresAt("");
+    await loadFinance();
+  };
+
+  const handleRemoveGlobalGrant = async (userId: string) => {
+    const res = await fetch("/api/finance/portfolios", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action: "remove_global_grant", userId }),
+    });
+    const data = (await res.json().catch(() => ({}))) as { error?: string };
+    if (!res.ok) {
+      onBanner({ kind: "err", text: data.error || "Failed to revoke global finance viewer." });
     }
     await loadFinance();
   };
@@ -316,6 +411,7 @@ export default function FinancePanel({ user, onBanner }: Props) {
           portfolios={portfolios}
           visibleEntries={visibleEntries}
           portfolioMap={portfolioMap}
+          allocations={allocations}
           people={people}
           filterPortfolio={filterPortfolio}
           setFilterPortfolio={setFilterPortfolio}
@@ -325,6 +421,7 @@ export default function FinancePanel({ user, onBanner }: Props) {
           setFilterPerson={setFilterPerson}
           onStatusChange={handleStatusChange}
           onPersonChange={handlePersonChange}
+          onAllocationsChange={handleAllocationsChange}
         />
 
         {submittablePortfolios.length > 0 && (
@@ -360,6 +457,10 @@ export default function FinancePanel({ user, onBanner }: Props) {
             setEntryBeneficiaryId={setEntryBeneficiaryId}
             entryBeneficiaryName={entryBeneficiaryName}
             setEntryBeneficiaryName={setEntryBeneficiaryName}
+            entryAllocations={entryAllocations}
+            onAddAllocation={handleAddAllocation}
+            onRemoveAllocation={handleRemoveAllocation}
+            onAllocationChange={handleAllocationChange}
             setEntryReceiptFile={setEntryReceiptFile}
             onSubmit={handleSubmitEntry}
           />
@@ -405,6 +506,14 @@ export default function FinancePanel({ user, onBanner }: Props) {
           onGrantSubmit={handleGrantSubmit}
           onLinkSubmit={handleLinkSubmit}
           onReloadFinance={loadFinance}
+          isCoreAdmin={isCoreAdmin}
+          globalGrants={globalGrants}
+          globalUserId={globalUserId}
+          setGlobalUserId={setGlobalUserId}
+          globalExpiresAt={globalExpiresAt}
+          setGlobalExpiresAt={setGlobalExpiresAt}
+          onGlobalGrantSubmit={handleGlobalGrantSubmit}
+          onRemoveGlobalGrant={handleRemoveGlobalGrant}
         />
       )}
     </div>

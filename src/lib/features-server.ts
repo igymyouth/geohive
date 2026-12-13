@@ -37,7 +37,19 @@ export async function userHasActiveFinanceGrant(db: D1Database, userId: string):
       )
       .bind(userId)
       .first<{ id: string }>();
-    return Boolean(row?.id);
+    if (row?.id) return true;
+    // Global (read-only) finance viewers also unlock the Expenses & Budgets tab.
+    const globalRow = await db
+      .prepare(
+        `SELECT id
+         FROM finance_global_grants
+         WHERE user_id = ?1
+           AND (expires_at IS NULL OR (date(expires_at) IS NOT NULL AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')))
+         LIMIT 1`,
+      )
+      .bind(userId)
+      .first<{ id: string }>();
+    return Boolean(globalRow?.id);
   } catch {
     return false;
   }

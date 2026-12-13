@@ -379,6 +379,33 @@ export interface FinancePortfolioGrantRecord {
   created_at: string;
 }
 
+/** One slice of a split finance entry, attributed to a non-primary (or primary) portfolio. */
+export interface FinanceEntryAllocationRecord {
+  id: string;
+  entry_id: string;
+  portfolio_id: string;
+  amount_minor: number;
+  currency: string;
+  created_by: string | null;
+  created_at: string;
+}
+
+/** API input for one allocation slice (JSON camelCase). */
+export interface FinanceEntryAllocationInput {
+  portfolioId: string;
+  amountMinor: number;
+}
+
+/** Read-only global finance visibility grant (Core-Admin administered). */
+export interface FinanceGlobalGrantRecord {
+  id: string;
+  user_id: string;
+  permission: "viewer";
+  expires_at: string | null;
+  created_by: string | null;
+  created_at: string;
+}
+
 /** Minimal user option returned by `/api/finance` for assignee/executor/beneficiary pickers. */
 export interface FinancePersonRecord {
   id: string;

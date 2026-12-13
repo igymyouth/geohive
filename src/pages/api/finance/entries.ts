@@ -11,10 +11,13 @@ import { deleteB2Object, parseB2Config } from "../../../lib/b2";
 import { writeAuditLog } from "../../../lib/audit";
 import type {
   FinanceCadence,
+  FinanceEntryAllocationInput,
   FinanceEntryKind,
   FinanceEntryRecord,
   FinanceEntryStatus,
+  FinancePermission,
   GeoHiveEnv,
+  SessionUser,
 } from "../../../lib/types";
 
 export const prerender = false;
@@ -40,6 +43,87 @@ function cleanFinanceUserId(value: unknown): string | null {
   if (typeof value !== "string") return "__invalid_user_id__";
   const trimmed = value.trim().slice(0, 128);
   return trimmed || null;
+}
+
+type NormalizedAllocation = { portfolioId: string; amountMinor: number };
+
+/**
+ * Validates a split of the entry total across portfolios: every target needs
+ * the given permission, currencies must match the entry, and slices must sum
+ * exactly to the entry amount. `null` means "no split" (clear on PATCH).
+ */
+async function validateEntryAllocations(
+  env: GeoHiveEnv,
+  user: SessionUser,
+  raw: unknown,
+  totalMinor: number,
+  entryCurrency: string,
+  required: FinancePermission,
+): Promise<{ allocations: NormalizedAllocation[] } | { response: Response }> {
+  if (raw === null) return { allocations: [] };
+  if (!Array.isArray(raw)) {
+    return { response: Response.json({ error: "allocations must be an array." }, { status: 400 }) };
+  }
+  const allocations: NormalizedAllocation[] = [];
+  const seen = new Set<string>();
+  let sum = 0;
+  for (const item of raw as Array<Partial<FinanceEntryAllocationInput>>) {
+    const portfolioId = typeof item?.portfolioId === "string" ? item.portfolioId.trim() : "";
+    const amountMinor = Math.floor(Number(item?.amountMinor));
+    if (!portfolioId || !Number.isFinite(amountMinor) || amountMinor <= 0) {
+      return {
+        response: Response.json(
+          { error: "Each allocation needs a portfolioId and a positive amountMinor." },
+          { status: 400 },
+        ),
+      };
+    }
+    if (seen.has(portfolioId)) {
+      return {
+        response: Response.json({ error: "Duplicate allocation portfolio in split." }, { status: 400 }),
+      };
+    }
+    seen.add(portfolioId);
+    const access = await requirePortfolioPermission(env, user, portfolioId, required);
+    if (!access.ok) return { response: access.response };
+    if (access.portfolio.currency !== entryCurrency) {
+      return {
+        response: Response.json(
+          { error: "Allocation portfolio currency must match the entry currency." },
+          { status: 400 },
+        ),
+      };
+    }
+    sum += amountMinor;
+    allocations.push({ portfolioId, amountMinor });
+  }
+  if (allocations.length > 0 && sum !== totalMinor) {
+    return {
+      response: Response.json(
+        { error: "Allocations must sum exactly to the entry amount." },
+        { status: 400 },
+      ),
+    };
+  }
+  return { allocations };
+}
+
+async function insertEntryAllocations(
+  env: GeoHiveEnv,
+  entryId: string,
+  allocations: NormalizedAllocation[],
+  currency: string,
+  createdBy: string,
+): Promise<void> {
+  for (const allocation of allocations) {
+    const allocationId = `fal_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
+    await env.DB.prepare(
+      `INSERT INTO finance_entry_allocations (id, entry_id, portfolio_id, amount_minor, currency, created_by)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6)`,
+    )
+      .bind(allocationId, entryId, allocation.portfolioId, allocation.amountMinor, currency, createdBy)
+      .run();
+  }
 }
 
 async function validateFinancePeople(
@@ -78,6 +162,7 @@ export const POST: APIRoute = async ({ request }) => {
     executorUserId?: string | null;
     beneficiaryUserId?: string | null;
     beneficiaryName?: string;
+    allocations?: FinanceEntryAllocationInput[] | null;
   };
 
   const portfolioId = (body.portfolioId || "").trim();
@@ -134,6 +219,15 @@ export const POST: APIRoute = async ({ request }) => {
   if (peopleError) return peopleError;
   const beneficiaryName = String(body.beneficiaryName ?? "").trim().slice(0, 120);
 
+  // Optional split across project portfolios: submitter rights required on every
+  // target portfolio, slices must sum to the entry total.
+  let allocations: NormalizedAllocation[] = [];
+  if (body.allocations !== undefined && body.allocations !== null) {
+    const validated = await validateEntryAllocations(env, user, body.allocations, amountMinor, currency, "submitter");
+    if ("response" in validated) return validated.response;
+    allocations = validated.allocations;
+  }
+
   // Segregation of duties: a new entry always starts pending — the submitter
   // can never auto-approve their own submission (autoApprove is ignored).
   const initialStatus: FinanceEntryStatus = "pending";
@@ -171,6 +265,8 @@ export const POST: APIRoute = async ({ request }) => {
     )
     .run();
 
+  await insertEntryAllocations(env, id, allocations, currency, user.id);
+
   await writeAuditLog(env, {
     actorId: user.id,
     actorEmail: user.email,
@@ -186,6 +282,7 @@ export const POST: APIRoute = async ({ request }) => {
       assignedToUserId,
       executorUserId,
       beneficiaryUserId,
+      allocationCount: allocations.length,
     },
   });
 
@@ -210,6 +307,7 @@ export const PATCH: APIRoute = async ({ request }) => {
     executorUserId?: string | null;
     beneficiaryUserId?: string | null;
     beneficiaryName?: string;
+    allocations?: FinanceEntryAllocationInput[] | null;
   };
 
   const entryId = (body.id || "").trim();
@@ -238,6 +336,33 @@ export const PATCH: APIRoute = async ({ request }) => {
     [nextBeneficiary, "Beneficiary"],
   ]);
   if (peopleError) return peopleError;
+
+  // Allocations: omit to keep the current split, null/[] to clear it, otherwise
+  // replace wholesale (approver rights required on every target portfolio).
+  const existingAllocationsRes = await env.DB.prepare(
+    "SELECT portfolio_id, amount_minor FROM finance_entry_allocations WHERE entry_id = ?1",
+  )
+    .bind(existing.id)
+    .all<{ portfolio_id: string; amount_minor: number }>();
+  let patchedAllocations: NormalizedAllocation[] | null = null;
+  if (body.allocations !== undefined) {
+    const validated = await validateEntryAllocations(
+      env,
+      user,
+      body.allocations,
+      existing.amount_minor,
+      existing.currency,
+      "approver",
+    );
+    if ("response" in validated) return validated.response;
+    patchedAllocations = validated.allocations;
+  }
+  const effectiveAllocations: NormalizedAllocation[] =
+    patchedAllocations ??
+    (existingAllocationsRes.results ?? []).map((a) => ({
+      portfolioId: a.portfolio_id,
+      amountMinor: a.amount_minor,
+    }));
 
   const nextStatus: FinanceEntryStatus = VALID_STATUSES.has(body.status as FinanceEntryStatus)
     ? body.status!
@@ -319,6 +444,11 @@ export const PATCH: APIRoute = async ({ request }) => {
     );
   }
 
+  if (patchedAllocations !== null) {
+    await env.DB.prepare("DELETE FROM finance_entry_allocations WHERE entry_id = ?1").bind(existing.id).run();
+    await insertEntryAllocations(env, existing.id, patchedAllocations, existing.currency, user.id);
+  }
+
   let spawnedNextId: string | null = null;
   if (
     nextStatus === "paid" &&
@@ -357,6 +487,7 @@ export const PATCH: APIRoute = async ({ request }) => {
         nextBeneficiaryName,
       )
       .run();
+    await insertEntryAllocations(env, spawnedNextId, effectiveAllocations, existing.currency, user.id);
   }
 
   await writeAuditLog(env, {
@@ -371,6 +502,7 @@ export const PATCH: APIRoute = async ({ request }) => {
       assignedToUserId: nextAssignedTo,
       executorUserId: nextExecutor,
       beneficiaryUserId: nextBeneficiary,
+      allocationCount: effectiveAllocations.length,
     },
   });
 
@@ -409,6 +541,7 @@ export const DELETE: APIRoute = async ({ request, url }) => {
     return Response.json({ error: "Paid finance entries cannot be deleted." }, { status: 409 });
   }
 
+  await env.DB.prepare("DELETE FROM finance_entry_allocations WHERE entry_id = ?1").bind(entryId).run();
   await env.DB.prepare("DELETE FROM finance_entries WHERE id = ?1").bind(entryId).run();
   if (existing.receipt_object_key && parseB2Config(env)) {
     await deleteB2Object(env, existing.receipt_object_key).catch(() => null);

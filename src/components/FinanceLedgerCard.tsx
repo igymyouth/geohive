@@ -1,10 +1,17 @@
+import { useState } from "react";
 import {
   financePersonLabel,
   formatMinorCurrency,
   hasPortfolioPermission,
   type PortfolioWithPerm,
 } from "../lib/finance";
-import type { FinanceEntryRecord, FinanceEntryStatus, FinancePersonRecord } from "../lib/types";
+import type {
+  FinanceEntryAllocationInput,
+  FinanceEntryAllocationRecord,
+  FinanceEntryRecord,
+  FinanceEntryStatus,
+  FinancePersonRecord,
+} from "../lib/types";
 
 export interface FinanceEntryPersonPatch {
   assignedToUserId?: string | null;
@@ -12,10 +19,131 @@ export interface FinanceEntryPersonPatch {
   beneficiaryUserId?: string | null;
 }
 
+interface AllocationEditorProps {
+  entry: FinanceEntryRecord;
+  allocations: FinanceEntryAllocationRecord[];
+  portfolios: PortfolioWithPerm[];
+  onAllocationsChange: (entryId: string, allocations: FinanceEntryAllocationInput[] | null) => void;
+}
+
+/** Inline split editor: rows of portfolio + amount that must sum to the entry total before saving. */
+function AllocationEditor({ entry, allocations, portfolios, onAllocationsChange }: AllocationEditorProps) {
+  const submittable = portfolios.filter((p) => hasPortfolioPermission(p.myPermission, "submitter"));
+  const [open, setOpen] = useState(allocations.length > 0);
+  const [rows, setRows] = useState<Array<{ portfolioId: string; amountMajor: string }>>(() =>
+    allocations.map((a) => ({ portfolioId: a.portfolio_id, amountMajor: (a.amount_minor / 100).toFixed(2) })),
+  );
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        className="btn btn-ghost btn-sm"
+        onClick={() => {
+          if (rows.length === 0) {
+            setRows([{ portfolioId: entry.portfolio_id, amountMajor: (entry.amount_minor / 100).toFixed(2) }]);
+          }
+          setOpen(true);
+        }}
+      >
+        + Split across projects
+      </button>
+    );
+  }
+
+  const sumMinor = rows.reduce((total, r) => total + Math.round(Number(r.amountMajor || "0") * 100), 0);
+  const distinct = new Set(rows.map((r) => r.portfolioId)).size === rows.length;
+  const valid =
+    rows.length > 0 && distinct && rows.every((r) => Number(r.amountMajor) > 0) && sumMinor === entry.amount_minor;
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "0.3rem", marginTop: "0.2rem" }}>
+      {rows.map((row, idx) => (
+        <div key={idx} style={{ display: "flex", gap: "0.35rem", alignItems: "center" }}>
+          <select
+            aria-label={`Allocation portfolio ${idx + 1}`}
+            value={row.portfolioId}
+            onChange={(e) =>
+              setRows((prev) => prev.map((r, i) => (i === idx ? { ...r, portfolioId: e.target.value } : r)))
+            }
+            style={{ width: "auto", maxWidth: "10rem", fontSize: "0.75rem", padding: "0.15rem 0.3rem" }}
+          >
+            {submittable.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={`Allocation amount ${idx + 1}`}
+            type="number"
+            step="0.01"
+            min="0.01"
+            value={row.amountMajor}
+            onChange={(e) =>
+              setRows((prev) => prev.map((r, i) => (i === idx ? { ...r, amountMajor: e.target.value } : r)))
+            }
+            style={{ width: "6rem", fontSize: "0.75rem", padding: "0.15rem 0.3rem" }}
+          />
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => setRows((prev) => prev.filter((_, i) => i !== idx))}
+          >
+            Remove
+          </button>
+        </div>
+      ))}
+      <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap" }}>
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm"
+          onClick={() =>
+            setRows((prev) => [...prev, { portfolioId: submittable[0]?.id ?? entry.portfolio_id, amountMajor: "" }])
+          }
+        >
+          + Add slice
+        </button>
+        <button
+          type="button"
+          className="btn btn-primary btn-sm"
+          disabled={!valid}
+          onClick={() =>
+            onAllocationsChange(
+              entry.id,
+              rows.map((r) => ({
+                portfolioId: r.portfolioId,
+                amountMinor: Math.round(Number(r.amountMajor) * 100),
+              })),
+            )
+          }
+        >
+          Save split
+        </button>
+        {allocations.length > 0 && (
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => onAllocationsChange(entry.id, null)}
+          >
+            Clear split
+          </button>
+        )}
+      </div>
+      {!valid && (
+        <span style={{ fontSize: "0.72rem" }}>
+          Slices must be distinct projects summing to {formatMinorCurrency(entry.amount_minor, entry.currency)}.
+        </span>
+      )}
+    </div>
+  );
+}
+
 interface Props {
   portfolios: PortfolioWithPerm[];
   visibleEntries: FinanceEntryRecord[];
   portfolioMap: Map<string, PortfolioWithPerm>;
+  allocations: FinanceEntryAllocationRecord[];
   people: FinancePersonRecord[];
   filterPortfolio: string;
   setFilterPortfolio: (v: string) => void;
@@ -25,12 +153,14 @@ interface Props {
   setFilterPerson: (v: string) => void;
   onStatusChange: (entryId: string, status: FinanceEntryStatus) => void;
   onPersonChange: (entryId: string, patch: FinanceEntryPersonPatch) => void;
+  onAllocationsChange: (entryId: string, allocations: FinanceEntryAllocationInput[] | null) => void;
 }
 
 export default function FinanceLedgerCard({
   portfolios,
   visibleEntries,
   portfolioMap,
+  allocations,
   people,
   filterPortfolio,
   setFilterPortfolio,
@@ -40,8 +170,15 @@ export default function FinanceLedgerCard({
   setFilterPerson,
   onStatusChange,
   onPersonChange,
+  onAllocationsChange,
 }: Props) {
   const peopleById = new Map(people.map((p) => [p.id, p]));
+  const allocationsByEntry = new Map<string, FinanceEntryAllocationRecord[]>();
+  for (const a of allocations) {
+    const list = allocationsByEntry.get(a.entry_id) ?? [];
+    list.push(a);
+    allocationsByEntry.set(a.entry_id, list);
+  }
 
   const personSelect = (
     label: string,
@@ -171,6 +308,26 @@ export default function FinanceLedgerCard({
                                 : ""}
                             </span>
                           </div>
+                          {(allocationsByEntry.get(entry.id) ?? []).length > 0 && (
+                            <div className="mono" style={{ fontSize: "0.74rem", marginTop: "0.3rem" }}>
+                              Split:{" "}
+                              {(allocationsByEntry.get(entry.id) ?? [])
+                                .map(
+                                  (a) =>
+                                    `${portfolioMap.get(a.portfolio_id)?.name ?? a.portfolio_id} ${formatMinorCurrency(a.amount_minor, a.currency)}`,
+                                )
+                                .join(" · ")}
+                            </div>
+                          )}
+                          {canApprove && (
+                            <AllocationEditor
+                              key={`${entry.id}:${(allocationsByEntry.get(entry.id) ?? []).map((a) => `${a.portfolio_id}:${a.amount_minor}`).join(",")}`}
+                              entry={entry}
+                              allocations={allocationsByEntry.get(entry.id) ?? []}
+                              portfolios={portfolios}
+                              onAllocationsChange={onAllocationsChange}
+                            />
+                          )}
                           {entry.receipt_object_key && (
                             <a
                               href={`/api/finance/receipt?entryId=${encodeURIComponent(entry.id)}`}
