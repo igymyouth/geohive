@@ -237,6 +237,7 @@ export function validateKnownConfigPayload(
       "applications",
       "expenses",
       "roles",
+      "email",
       "profile",
       "links",
     ]);

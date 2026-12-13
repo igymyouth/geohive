@@ -2,7 +2,7 @@ import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../../lib/cf-env";
 import { requireFeatureAccess } from "../../../../lib/features-server";
 import { canManageEvent } from "../../../../lib/rbac";
-import { sendEmail } from "../../../../lib/email";
+import { queueEmails, type QueueEmailMessage } from "../../../../lib/email-outbox";
 import { formatEventDateRange } from "../../../../lib/validation";
 import { createTicketToken } from "../../../../lib/tickets";
 import { buildEventBroadcastEmail } from "../../../../lib/events-email";
@@ -25,6 +25,19 @@ export const POST: APIRoute = async ({ params, request, url }) => {
 
   if (!canManageEvent(user, event.chapter_code)) {
     return Response.json({ error: "Forbidden." }, { status: 403 });
+  }
+
+  // Email Oracle: queueing human-authored mail requires the `email`
+  // capability, granted only by a privileged (Core Admin) role. Without it
+  // the requester cannot even queue — nothing is sent or stored.
+  if (!gate.capabilities.email) {
+    return Response.json(
+      {
+        error:
+          "Email capability is disabled for your account. Ask a Core Admin to turn on emailing (RBAC & Roles) before sending event email.",
+      },
+      { status: 403 },
+    );
   }
 
   const body = (await request.json().catch(() => ({}))) as {
@@ -74,9 +87,8 @@ export const POST: APIRoute = async ({ params, request, url }) => {
   const eventUrl = `${url.origin}/events/${encodeURIComponent(event.slug)}`;
   const when = formatEventDateRange(event.starts_at, event.ends_at, event.timezone);
 
-  let sentCount = 0;
-  let failedCount = 0;
-  const providerCounts: Record<string, number> = {};
+  const campaignId = `camp_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
+  const messages: QueueEmailMessage[] = [];
 
   for (const r of recipients) {
     let passUrl = eventUrl;
@@ -102,43 +114,50 @@ export const POST: APIRoute = async ({ params, request, url }) => {
       senderAddress: env.EMAIL_FROM_ADDRESS,
     });
 
-    const emailRes = await sendEmail(
-      env,
-      {
-        to: r.email,
-        toName: r.full_name,
-        category: "events-broadcast",
-        subject: rendered.subject,
-        text: rendered.text,
-        html: rendered.html,
-      },
-      "broadcast",
-    );
-
-    if (emailRes.ok) {
-      sentCount += 1;
-      const p = emailRes.provider || "unknown";
-      providerCounts[p] = (providerCounts[p] || 0) + 1;
-    } else {
-      failedCount += 1;
-    }
+    messages.push({
+      to: r.email,
+      toName: r.full_name,
+      category: "events-broadcast",
+      subject: rendered.subject,
+      text: rendered.text,
+      html: rendered.html,
+      relatedType: "event",
+      relatedId: event.id,
+    });
   }
+
+  // Email Oracle: the campaign is queued whole, nothing is sent yet. A Core
+  // Admin approves/rejects it in the Email Oracle panel (one campaign
+  // approval sends every row via Brevo/Resend), and the ops inbox gets the
+  // transactional queue alert.
+  const queued = await queueEmails(env, url.origin, user, "broadcast", messages, { campaignId });
 
   await writeAuditLog(env, {
     actorId: user.id,
     actorEmail: user.email,
-    action: "event.broadcast_sent",
+    action: "event.broadcast_queued",
     targetType: "event",
     targetId: event.id,
-    metadata: { audience, total: recipients.length, truncated, sentCount, failedCount, providerCounts },
+    metadata: {
+      audience,
+      total: recipients.length,
+      truncated,
+      queuedCount: queued.count,
+      campaignId: queued.campaignId,
+      alertOk: queued.alertOk,
+    },
   });
 
   return Response.json({
-    ok: sentCount > 0,
+    ok: true,
+    queued: true,
     total: recipients.length,
     truncated,
-    sentCount,
-    failedCount,
-    providerCounts,
+    queuedCount: queued.count,
+    sentCount: 0,
+    failedCount: 0,
+    providerCounts: {},
+    campaignId: queued.campaignId,
+    alertOk: queued.alertOk,
   });
 };

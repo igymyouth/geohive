@@ -364,10 +364,15 @@ describe("GeoHive Built Worker + D1 Integration", () => {
       // No confirmed registrations exist yet at this point in the suite.
       assert.match(broadcastJson.error, /No recipients match/);
     } else {
+      // Email Oracle: broadcasts queue for Core Admin approval; nothing is
+      // sent (or attempted) at queue time.
       assert.equal(broadcastRes.status, 200);
       assert.ok(broadcastJson.total >= 1, "seeded event should have confirmed recipients");
+      assert.equal(broadcastJson.queued, true);
+      assert.equal(broadcastJson.queuedCount, broadcastJson.total);
       assert.equal(broadcastJson.sentCount, 0);
-      assert.equal(broadcastJson.failedCount, broadcastJson.total);
+      assert.equal(broadcastJson.failedCount, 0);
+      assert.ok(broadcastJson.campaignId);
     }
 
     // Media upload-url + complete: auth gate, then clean 503 without B2 config
@@ -469,6 +474,261 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     }
     // With a real SA configured (local dev), skip the runner digest path:
     // exercising it would email real admins about unseen applications.
+  });
+
+  it("Email Oracle queues broadcast/coordinator mail for approval and sends roster invite/role-change mail", async () => {
+    const adminCookie = createSignedSessionCookie("usr_admin", "admin@i-gymyouth.org");
+    const coordCookie = createSignedSessionCookie("usr_coord_in", "coord-in@i-gymyouth.org");
+
+    const createRes = await worker.fetch("http://geohive.local/api/events", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({
+        title: "Oracle Lab",
+        slug: "oracle-lab",
+        chapterCode: "in",
+        startsAt: "2027-03-01T14:00:00.000Z",
+        registrationRequired: true,
+        published: true,
+      }),
+    });
+    assert.equal(createRes.status, 201);
+
+    const regRes = await worker.fetch("http://geohive.local/api/events/oracle-lab/register", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        fullName: "Oracle Learner",
+        email: "oracle-learner@example.org",
+        countryOrCity: "India",
+        consentAccepted: true,
+        turnstileToken: "integration-turnstile-token",
+      }),
+    });
+    assert.equal(regRes.status, 201);
+    const regJson = await regRes.json();
+    assert.equal(regJson.registration.status, "confirmed");
+    const regId = regJson.registration.id;
+
+    const broadcastPayload = { subject: "Oracle hello", messageMd: "See you at the lab." };
+
+    // Coordinator has no `email` capability yet: cannot even queue.
+    const coordBlocked = await worker.fetch("http://geohive.local/api/events/oracle-lab/broadcast", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: coordCookie },
+      body: JSON.stringify(broadcastPayload),
+    });
+    assert.equal(coordBlocked.status, 403);
+    assert.match((await coordBlocked.json()).error, /Email capability/);
+
+    // Outbox APIs: unauthenticated 401, non-Core-Admin 403.
+    assert.equal((await worker.fetch("http://geohive.local/api/email/outbox")).status, 401);
+    const coordList = await worker.fetch("http://geohive.local/api/email/outbox", {
+      headers: { cookie: coordCookie },
+    });
+    assert.equal(coordList.status, 403);
+
+    // Core Admin grants the coordinator the email capability (per-user override).
+    const grantRes = await worker.fetch("http://geohive.local/api/users", {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({ id: "usr_coord_in", featureOverrides: { email: true } }),
+    });
+    assert.equal(grantRes.status, 200);
+
+    // Now the coordinator can queue — but nothing is sent at queue time.
+    const queuedRes = await worker.fetch("http://geohive.local/api/events/oracle-lab/broadcast", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: coordCookie },
+      body: JSON.stringify(broadcastPayload),
+    });
+    assert.equal(queuedRes.status, 200);
+    const queuedJson = await queuedRes.json();
+    assert.equal(queuedJson.queued, true);
+    assert.equal(queuedJson.queuedCount, 1);
+    assert.equal(queuedJson.sentCount, 0);
+    assert.ok(queuedJson.campaignId);
+
+    const listRes = await worker.fetch(
+      `http://geohive.local/api/email/outbox?campaignId=${encodeURIComponent(queuedJson.campaignId)}&status=queued`,
+      { headers: { cookie: adminCookie } },
+    );
+    assert.equal(listRes.status, 200);
+    const listJson = await listRes.json();
+    assert.equal(listJson.count, 1);
+    const queuedRow = listJson.emails[0];
+    assert.equal(queuedRow.category, "events-broadcast");
+    assert.equal(queuedRow.requested_by_email, "coord-in@i-gymyouth.org");
+    assert.equal(queuedRow.text_body, undefined, "list payload must not leak message bodies");
+    const queuedId = queuedRow.id;
+
+    // The requesting coordinator is not an approver.
+    const coordApprove = await worker.fetch(`http://geohive.local/api/email/outbox/${queuedId}/approve`, {
+      method: "POST",
+      headers: { cookie: coordCookie },
+    });
+    assert.equal(coordApprove.status, 403);
+
+    // Core Admin approves: dispatch is attempted (providers are unconfigured
+    // in tests, so the row lands failed rather than sent — not stuck queued).
+    const approveRes = await worker.fetch(`http://geohive.local/api/email/outbox/${queuedId}/approve`, {
+      method: "POST",
+      headers: { cookie: adminCookie },
+    });
+    assert.equal(approveRes.status, 200);
+    const approveJson = await approveRes.json();
+    assert.equal(approveJson.ok, false);
+    assert.equal(approveJson.email.status, "failed");
+    assert.equal(approveJson.email.approved_by_email, "admin@i-gymyouth.org");
+
+    // Retry from failed is allowed (and fails again without provider keys).
+    const retryRes = await worker.fetch(`http://geohive.local/api/email/outbox/${queuedId}/approve`, {
+      method: "POST",
+      headers: { cookie: adminCookie },
+    });
+    assert.equal(retryRes.status, 200);
+    assert.equal((await retryRes.json()).email.status, "failed");
+
+    // Coordinator pass resend queues an events email; Core Admin rejects it.
+    const resendRes = await worker.fetch(
+      `http://geohive.local/api/events/oracle-lab/registrations/${encodeURIComponent(regId)}`,
+      {
+        method: "PATCH",
+        headers: { "content-type": "application/json", cookie: coordCookie },
+        body: JSON.stringify({ resendPass: true }),
+      },
+    );
+    assert.equal(resendRes.status, 200);
+    const resendJson = await resendRes.json();
+    assert.equal(resendJson.emailResult.queued, true);
+    const resendOutboxId = resendJson.emailResult.outboxId;
+    assert.ok(resendOutboxId);
+
+    const rejectRes = await worker.fetch(`http://geohive.local/api/email/outbox/${resendOutboxId}/reject`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({ reason: "Wrong draft" }),
+    });
+    assert.equal(rejectRes.status, 200);
+    const rejectJson = await rejectRes.json();
+    assert.equal(rejectJson.email.status, "rejected");
+    assert.equal(rejectJson.email.rejection_reason, "Wrong draft");
+
+    // A rejected row can never be approved afterwards.
+    const approveRejected = await worker.fetch(`http://geohive.local/api/email/outbox/${resendOutboxId}/approve`, {
+      method: "POST",
+      headers: { cookie: adminCookie },
+    });
+    assert.equal(approveRejected.status, 409);
+
+    // Whole-campaign approval path.
+    const queued2Res = await worker.fetch("http://geohive.local/api/events/oracle-lab/broadcast", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: coordCookie },
+      body: JSON.stringify({ subject: "Oracle follow-up", messageMd: "Second notice." }),
+    });
+    assert.equal(queued2Res.status, 200);
+    const queued2Json = await queued2Res.json();
+    const campaignRes = await worker.fetch(
+      `http://geohive.local/api/email/outbox/campaigns/${encodeURIComponent(queued2Json.campaignId)}/approve`,
+      { method: "POST", headers: { cookie: adminCookie } },
+    );
+    assert.equal(campaignRes.status, 200);
+    const campaignJson = await campaignRes.json();
+    assert.equal(campaignJson.total, 1);
+    assert.equal(campaignJson.sentCount, 0);
+    assert.equal(campaignJson.failedCount, 1);
+
+    // Queue alerts were recorded as transactional sends to the ops inbox.
+    const alertList = await (
+      await worker.fetch("http://geohive.local/api/email/outbox?category=transactional&limit=100", {
+        headers: { cookie: adminCookie },
+      })
+    ).json();
+    const alertRows = alertList.emails.filter(
+      (e) => e.to_address === "igymyouth@gmail.com" && e.subject.includes("awaiting approval"),
+    );
+    assert.ok(alertRows.length >= 1, "queue alert ping should be recorded");
+
+    // Roster invite email: default on (attempted; fails without provider keys).
+    const inviteRes = await worker.fetch("http://geohive.local/api/users", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({
+        email: "oracle-invitee@example.org",
+        displayName: "Oracle Invitee",
+        role: "member",
+        chapterCode: "in",
+      }),
+    });
+    assert.equal(inviteRes.status, 201);
+    const inviteJson = await inviteRes.json();
+    assert.equal(inviteJson.emailSent, false);
+    assert.equal(inviteJson.emailSkipped, false);
+    const inviteeId = inviteJson.user.id;
+
+    // Toggle off: no invite email is attempted or recorded.
+    const silentRes = await worker.fetch("http://geohive.local/api/users", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({
+        email: "oracle-silent@example.org",
+        displayName: "Oracle Silent",
+        role: "member",
+        chapterCode: "in",
+        sendEmailNotification: false,
+      }),
+    });
+    assert.equal(silentRes.status, 201);
+    const silentJson = await silentRes.json();
+    assert.equal(silentJson.emailSkipped, true);
+    const silentId = silentJson.user.id;
+
+    // Role change emails by default; toggle-off suppresses it.
+    const roleRes = await worker.fetch("http://geohive.local/api/users", {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({ id: inviteeId, role: "chapter_coordinator", chapterCode: "in" }),
+    });
+    assert.equal(roleRes.status, 200);
+    const roleJson = await roleRes.json();
+    assert.equal(roleJson.user.role, "chapter_coordinator");
+    assert.equal(roleJson.emailSent, false);
+    assert.equal(roleJson.emailSkipped, false);
+
+    const silentRoleRes = await worker.fetch("http://geohive.local/api/users", {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({
+        id: silentId,
+        role: "chapter_coordinator",
+        chapterCode: "in",
+        sendEmailNotification: false,
+      }),
+    });
+    assert.equal(silentRoleRes.status, 200);
+    assert.equal((await silentRoleRes.json()).emailSkipped, true);
+
+    const invitesList = await (
+      await worker.fetch("http://geohive.local/api/email/outbox?category=invites&limit=100", {
+        headers: { cookie: adminCookie },
+      })
+    ).json();
+    const inviteeRows = invitesList.emails.filter((e) => e.to_address === "oracle-invitee@example.org");
+    assert.equal(inviteeRows.length, 2, "invite + role-change emails recorded");
+    assert.equal(
+      invitesList.emails.filter((e) => e.to_address === "oracle-silent@example.org").length,
+      0,
+      "toggle-off must record no invite mail",
+    );
+
+    const detailRes = await worker.fetch(`http://geohive.local/api/email/outbox/${inviteeRows[0].id}`, {
+      headers: { cookie: adminCookie },
+    });
+    assert.equal(detailRes.status, 200);
+    const detailJson = await detailRes.json();
+    assert.ok(detailJson.email.subject.includes("[GeoHive · Invites]"));
+    assert.ok(detailJson.email.text_body.includes("/login"), "invite mail carries the login link");
   });
 
   it("enforces authenticated RBAC boundaries (403), config schema (400), optimistic lock (409), and TLM quizzes", async () => {

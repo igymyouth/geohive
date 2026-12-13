@@ -37,6 +37,7 @@ describe("GeoHive Project Structure & Configs", () => {
     assert.ok(fs.existsSync(path.join(ROOT, "migrations", "0008_finance_portfolios.sql")));
     assert.ok(fs.existsSync(path.join(ROOT, "migrations", "0012_m5_cms_enrichment.sql")));
     assert.ok(fs.existsSync(path.join(ROOT, "migrations", "0013_geolinks.sql")));
+    assert.ok(fs.existsSync(path.join(ROOT, "migrations", "0022_email_oracle_outbox.sql")));
   });
 
   it("produces built worker output in dist/", () => {
@@ -72,10 +73,11 @@ describe("GeoHive Core Libraries", () => {
   let cmsEventsLib;
   let geoMapsLib;
   let mediaServerLib;
+  let inviteEmailLib;
 
   before(async () => {
     fs.mkdirSync(TMP_TEST_OUT, { recursive: true });
-    [rbac, tickets, emailLib, validation, firestore, firebaseJwt, icsLib, tlmLib, githubLib, b2Lib, membersLib, financeLib, eventsEmailLib, cmsLib, linksLib, qrLib, htmlSanitize, sessionLib, cfPurgeLib, previewLib, dashboardTabsLib, chaptersCsvLib, turnstileLib, dashboardEventsLib, cmsEventsLib, geoMapsLib, mediaServerLib] = await Promise.all([
+    [rbac, tickets, emailLib, validation, firestore, firebaseJwt, icsLib, tlmLib, githubLib, b2Lib, membersLib, financeLib, eventsEmailLib, cmsLib, linksLib, qrLib, htmlSanitize, sessionLib, cfPurgeLib, previewLib, dashboardTabsLib, chaptersCsvLib, turnstileLib, dashboardEventsLib, cmsEventsLib, geoMapsLib, mediaServerLib, inviteEmailLib] = await Promise.all([
       loadTsModule("src/lib/rbac.ts"),
       loadTsModule("src/lib/tickets.ts"),
       loadTsModule("src/lib/email.ts"),
@@ -103,6 +105,7 @@ describe("GeoHive Core Libraries", () => {
       loadTsModule("src/lib/cms-events.ts"),
       loadTsModule("src/lib/geo-maps.ts"),
       loadTsModule("src/lib/media-server.ts"),
+      loadTsModule("src/lib/invite-email.ts"),
     ]);
   });
 
@@ -170,6 +173,21 @@ describe("GeoHive Core Libraries", () => {
     assert.equal(rbac.canDispatchDeploy(coordIn, "chapter"), true);
     assert.equal(rbac.canDispatchDeploy(coordIn, "global"), false);
     assert.equal(rbac.canDispatchDeploy(core, "global"), true);
+
+    // Email Oracle: queueing mail is off by default except for Core Admins;
+    // approving queued mail is Core-Admin-only even if `email` is granted.
+    assert.equal(rbac.canRequestEmail(core), true);
+    assert.equal(rbac.canRequestEmail(coordIn), false);
+    assert.equal(rbac.canRequestEmail(member), false);
+    assert.equal(rbac.canRequestEmail({ ...member, capabilities: { email: true } }), true);
+    assert.equal(rbac.buildFullRoleCapabilities({}, "core_admin").email, true);
+    assert.equal(rbac.buildFullRoleCapabilities({}, "chapter_coordinator").email, false);
+    assert.equal(rbac.buildFullRoleCapabilities({}, "member").email, false);
+    assert.equal(rbac.buildFullRoleCapabilities({ email: true }, "member").email, true);
+    assert.equal(rbac.canApproveEmail(core), true);
+    assert.equal(rbac.canApproveEmail(coordIn), false);
+    assert.equal(rbac.canApproveEmail({ ...member, capabilities: { email: true } }), false);
+    assert.equal(rbac.canApproveEmail(suspended), false);
   });
 
   it("caps role grants at the actor base role and capabilities (anti-escalation)", () => {
@@ -184,7 +202,7 @@ describe("GeoHive Core Libraries", () => {
     const stewardCaps = {
       events: true, cms: false, tlm: true, media: false, configs: false,
       deploys: false, applications: false, expenses: false, roles: true,
-      profile: true, links: true,
+      email: false, profile: true, links: true,
     };
 
     assert.equal(rbac.roleBaseRank("core_admin"), 3);
@@ -271,6 +289,7 @@ describe("GeoHive Core Libraries", () => {
     assert.equal(emailLib.formatEmailSubject("tlm", "Quiz"), "[GeoHive · TLM] Quiz");
     assert.equal(emailLib.formatEmailSubject("transactional", "Reset"), "[GeoHive · Transactional] Reset");
     assert.equal(emailLib.formatEmailSubject("keepalive", "Heartbeat"), "[GeoHive · Keepalive] Heartbeat");
+    assert.equal(emailLib.formatEmailSubject("invites", "Welcome"), "[GeoHive · Invites] Welcome");
     assert.equal(emailLib.formatEmailSubject("events", "[GeoHive · Events] Workshop"), "[GeoHive · Events] Workshop");
 
     const originalFetch = globalThis.fetch;
@@ -355,6 +374,37 @@ describe("GeoHive Core Libraries", () => {
     } finally {
       globalThis.fetch = originalFetch;
     }
+  });
+
+  it("builds roster invite and role-change emails with the login link and role", () => {
+    const invite = inviteEmailLib.buildInviteEmail({
+      origin: "https://geohive.example.org/",
+      kind: "invite",
+      recipientName: "Asha <script>alert(1)</script>",
+      recipientEmail: "asha@example.org",
+      roleLabel: "Chapter Coordinator",
+      roleSlug: "chapter_coordinator",
+      chapterCode: "in",
+    });
+    assert.equal(invite.subject, "You're invited to I-GYM GeoHive");
+    assert.ok(invite.text.includes("https://geohive.example.org/login"));
+    assert.ok(invite.text.includes("Chapter Coordinator (IN)"));
+    assert.ok(!invite.html.includes("<script>alert(1)</script>"));
+    assert.ok(invite.html.includes("&lt;script&gt;"));
+
+    const roleChange = inviteEmailLib.buildInviteEmail({
+      origin: "https://geohive.example.org",
+      kind: "role_change",
+      recipientName: "Asha",
+      recipientEmail: "asha@example.org",
+      roleLabel: "Core Admin",
+      roleSlug: "core_admin",
+      chapterCode: null,
+      previousRoleLabel: "Member",
+    });
+    assert.equal(roleChange.subject, "Your I-GYM GeoHive role changed");
+    assert.ok(roleChange.text.includes("from Member to Core Admin"));
+    assert.ok(roleChange.text.includes("https://geohive.example.org/login"));
   });
 
   it("decodes Firestore typed REST fields accurately", () => {
@@ -644,11 +694,16 @@ describe("GeoHive Core Libraries", () => {
     const coord = { id: "3", email: "c@x.org", displayName: "C", role: "chapter_coordinator", chapterCode: "in", status: "active" };
     const allCaps = {
       events: true, cms: true, links: true, tlm: true, media: true, expenses: true,
-      profile: true, configs: true, deploys: true, applications: true, roles: true,
+      profile: true, configs: true, deploys: true, applications: true, roles: true, email: true,
     };
     assert.deepEqual(
       dashboardTabsLib.visibleTabsForUser(admin, allCaps).map(([k]) => k),
-      ["events", "chapters", "geomaps", "links", "tlm", "media", "expenses", "deploys", "igymweb", "configs", "users", "profile"],
+      ["events", "chapters", "geomaps", "links", "tlm", "media", "expenses", "deploys", "igymweb", "configs", "users", "emails", "profile"],
+    );
+    // Email Oracle tab is Core-Admin-only even with the email capability on.
+    assert.deepEqual(
+      dashboardTabsLib.visibleTabsForUser(member, { profile: true, email: true }).map(([k]) => k),
+      ["profile"],
     );
     assert.deepEqual(
       dashboardTabsLib.visibleTabsForUser(member, { profile: true }).map(([k]) => k),
@@ -1032,6 +1087,7 @@ describe("GeoHive Core Libraries", () => {
     assert.equal(capsNoGrant.expenses, false);
     assert.equal(capsNoGrant.applications, true);
     assert.equal(capsNoGrant.media, false);
+    assert.equal(capsNoGrant.email, false);
 
     const capsWithGrant = rbac.resolveUserCapabilities(coord, { expenses: true }, true);
     assert.equal(capsWithGrant.expenses, true);
@@ -1063,6 +1119,7 @@ describe("GeoHive Core Libraries", () => {
     assert.equal(rbac.hasFeatureAccess(steward, "roles", { roles: false }, false), false);
 
     assert.equal(validation.validateKnownConfigPayload("geohive.feature_toggles", { expenses: false, roles: true }).ok, true);
+    assert.equal(validation.validateKnownConfigPayload("geohive.feature_toggles", { email: true }).ok, true);
     assert.equal(validation.validateKnownConfigPayload("geohive.feature_toggles", { bogus: true }).ok, false);
 
     assert.equal(financeLib.hasPortfolioPermission("approver", "submitter"), true);

@@ -91,7 +91,11 @@ const user = await getSessionUser(Astro.request, env);
             <code>geohive@i-gymyouth.org</code> using a multi-provider pipeline (<strong>Brevo</strong>,{" "}
             <strong>Resend</strong>, and <strong>Gmail API</strong>). Every{" "}
             <code>[GeoHive · Events Broadcast]</code> update includes your personal signed pass link so you can cancel
-            your registration and stop future updates for that event at any time.
+            your registration and stop future updates for that event at any time. Human-authored event and broadcast
+            emails are first queued in GeoHive (Email Oracle) and are only delivered after a Core Admin approves
+            them; queued messages, plus a send record for automatic mail such as registration/ticket confirmations
+            and roster invite or role-change emails sent to allowlisted addresses, are stored in GeoHive D1 and
+            visible only to Core Admins. Queued-mail alerts are sent to <code>igymyouth@gmail.com</code>.
           </li>
           <li>
             <strong>Bot &amp; Abuse Protection (Cloudflare Turnstile):</strong> Public event registration forms use
@@ -139,7 +143,8 @@ const user = await getSessionUser(Astro.request, env);
           Retention periods: session cookies expire after 12 hours (revoked-token hashes are pruned at expiry);
           signed event pass links remain valid for 180 days unless the registration is cancelled; shortlink hit
           rate-limiting addresses are processed only transiently in memory (hours at most) and are not stored.
-          Event registrations, TLM progress records, application-triage records, deploy-job history (which records
+          Event registrations, Email Oracle outbox records (queued messages and send ledger for automatic mail),
+          TLM progress records, application-triage records, deploy-job history (which records
           the initiating operator's name and email, also sent as GitHub Actions dispatch inputs), and organizational
           finance/audit logs (whose metadata may include actor/registrant names and emails for accountability) are
           retained only as long as needed to operate chapters, honor pass access, and maintain non-profit governance

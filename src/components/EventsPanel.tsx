@@ -148,7 +148,12 @@ export default function EventsPanel({
     const data = (await res.json().catch(() => ({}))) as {
       error?: string;
       registration?: RegistrationRecord;
-      emailResult?: { ok: boolean; provider: string | null } | null;
+      emailResult?: {
+        ok: boolean;
+        queued?: boolean;
+        provider: string | null;
+        error?: string;
+      } | null;
     };
     if (!res.ok || !data.registration) {
       onBanner({ kind: "err", text: data.error || "Failed to update registration." });
@@ -157,9 +162,13 @@ export default function EventsPanel({
     setRegistrations((prev) => prev.map((r) => (r.id === reg.id ? data.registration! : r)));
     await onEventsReload();
     const emailNote = data.emailResult
-      ? data.emailResult.ok
-        ? ` Email sent via ${data.emailResult.provider}.`
-        : " Email delivery failed (check provider keys)."
+      ? data.emailResult.queued
+        ? " Email queued for Core Admin approval in Email Oracle."
+        : data.emailResult.error
+          ? ` Email not sent: ${data.emailResult.error}`
+          : data.emailResult.ok
+            ? ` Email sent via ${data.emailResult.provider}.`
+            : " Email delivery failed (check provider keys)."
       : "";
     onBanner({ kind: "ok", text: `Updated ${reg.full_name} (${data.registration.status}).${emailNote}` });
   };
@@ -181,6 +190,8 @@ export default function EventsPanel({
       });
       const data = (await res.json().catch(() => ({}))) as {
         error?: string;
+        queued?: boolean;
+        queuedCount?: number;
         sentCount?: number;
         failedCount?: number;
         total?: number;
@@ -190,10 +201,12 @@ export default function EventsPanel({
         return;
       }
       onBanner({
-        kind: (data.sentCount ?? 0) > 0 ? "ok" : "err",
-        text: `Broadcast processed: ${data.sentCount ?? 0}/${data.total ?? 0} sent, ${data.failedCount ?? 0} failed.`,
+        kind: "ok",
+        text: data.queued
+          ? `Broadcast queued for Core Admin approval: ${data.queuedCount ?? 0}/${data.total ?? 0} email(s) waiting in Email Oracle. Nothing has been sent yet.`
+          : `Broadcast processed: ${data.sentCount ?? 0}/${data.total ?? 0} sent, ${data.failedCount ?? 0} failed.`,
       });
-      if ((data.sentCount ?? 0) > 0) {
+      if (data.queued || (data.sentCount ?? 0) > 0) {
         setBcSubject("");
         setBcMessageMd("");
       }

@@ -17,6 +17,7 @@ export type DashboardTabKey =
   | "configs"
   | "deploys"
   | "users"
+  | "emails"
   | "igymweb";
 
 export function canManageAnyEvent(user: SessionUser, caps: FeatureMap): boolean {
@@ -44,6 +45,9 @@ export function visibleTabsForUser(
     ...(caps.applications ? ([["igymweb", "Applications & Audit"]] as Array<[DashboardTabKey, string]>) : []),
     ...(caps.configs ? ([["configs", "Config & Flags"]] as Array<[DashboardTabKey, string]>) : []),
     ...(caps.roles ? ([["users", "RBAC & Roles"]] as Array<[DashboardTabKey, string]>) : []),
+    // Email Oracle is Core-Admin-only for now (see canApproveEmail in rbac.ts);
+    // the underlying APIs enforce the same gate regardless of tab visibility.
+    ...(isCoreAdmin(user) ? ([["emails", "Email Oracle"]] as Array<[DashboardTabKey, string]>) : []),
     ...(caps.profile ? ([["profile", "My Personal Page"]] as Array<[DashboardTabKey, string]>) : []),
   ];
 }

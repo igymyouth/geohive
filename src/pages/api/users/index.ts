@@ -8,12 +8,62 @@ import {
   parseFeatureOverrides,
 } from "../../../lib/rbac";
 import { isValidEmail, normalizeChapterCode } from "../../../lib/validation";
+import { sendEmail, type EmailResult } from "../../../lib/email";
+import { buildInviteEmail, type InviteEmailKind } from "../../../lib/invite-email";
 import { writeAuditLog } from "../../../lib/audit";
-import type { DbUser, RbacRoleRecord, UserStatus } from "../../../lib/types";
+import type { DbUser, GeoHiveEnv, RbacRoleRecord, SessionUser, UserStatus } from "../../../lib/types";
 
 export const prerender = false;
 
 const VALID_STATUSES = new Set<UserStatus>(["active", "invited", "suspended"]);
+
+/**
+ * Roster allowlist mail via the normal transactional sender (Brevo/Resend
+ * with Gmail fallback, geohive@i-gymyouth.org). Best-effort by design: the
+ * roster mutation has already landed, so a provider failure is reported in
+ * the response/audit log but never rolls back the invite or role change.
+ */
+async function sendRosterEmail(
+  env: GeoHiveEnv,
+  actor: SessionUser,
+  origin: string,
+  kind: InviteEmailKind,
+  target: { id: string; email: string; displayName: string },
+  roleLabel: string,
+  roleSlug: string,
+  chapterCode: string | null,
+  previousRoleLabel?: string | null,
+): Promise<EmailResult> {
+  const rendered = buildInviteEmail({
+    origin,
+    kind,
+    recipientName: target.displayName,
+    recipientEmail: target.email,
+    roleLabel: roleLabel.trim() || roleSlug,
+    roleSlug,
+    chapterCode,
+    previousRoleLabel,
+  });
+  return sendEmail(
+    env,
+    {
+      to: target.email,
+      toName: target.displayName,
+      category: "invites",
+      subject: rendered.subject,
+      text: rendered.text,
+      html: rendered.html,
+    },
+    "transactional",
+    {
+      requestedById: actor.id,
+      requestedByEmail: actor.email,
+      requestedByName: actor.displayName,
+      relatedType: "user",
+      relatedId: target.id,
+    },
+  );
+}
 
 export const GET: APIRoute = async ({ request }) => {
   const env = await getRuntimeEnv();
@@ -36,7 +86,7 @@ export const GET: APIRoute = async ({ request }) => {
   return Response.json({ users: res.results ?? [] }, { headers: { "cache-control": "no-store" } });
 };
 
-export const POST: APIRoute = async ({ request }) => {
+export const POST: APIRoute = async ({ request, url }) => {
   const env = await getRuntimeEnv();
   const gate = await requireFeatureAccess(env, request, "roles");
   if (!gate.ok) return gate.response;
@@ -48,6 +98,8 @@ export const POST: APIRoute = async ({ request }) => {
     role?: string;
     chapterCode?: string | null;
     featureOverrides?: unknown;
+    /** Invite email toggle: defaults on; only an explicit false turns it off. */
+    sendEmailNotification?: boolean;
   };
 
   const email = (body.email || "").trim().toLowerCase();
@@ -141,20 +193,52 @@ export const POST: APIRoute = async ({ request }) => {
     return Response.json({ error: "Failed to create user." }, { status: 500 });
   }
 
+  const sendInviteEmail = body.sendEmailNotification !== false;
   await writeAuditLog(env, {
     actorId: user.id,
     actorEmail: user.email,
     action: "user.invited",
     targetType: "user",
     targetId: id,
-    metadata: { email, role: roleRow.slug, chapterCode },
+    metadata: { email, role: roleRow.slug, chapterCode, sendEmailNotification: sendInviteEmail },
   });
 
+  const inviteRes = sendInviteEmail
+    ? await sendRosterEmail(
+        env,
+        user,
+        url.origin,
+        "invite",
+        { id, email, displayName },
+        roleRow.name,
+        roleRow.slug,
+        chapterCode,
+      )
+    : null;
+  if (inviteRes) {
+    await writeAuditLog(env, {
+      actorId: user.id,
+      actorEmail: user.email,
+      action: "user.invite_emailed",
+      targetType: "user",
+      targetId: id,
+      metadata: { email, role: roleRow.slug, emailSent: inviteRes.ok, provider: inviteRes.provider },
+    });
+  }
+
   const created = await env.DB.prepare("SELECT * FROM users WHERE id = ?1").bind(id).first<DbUser>();
-  return Response.json({ user: created }, { status: 201 });
+  return Response.json(
+    {
+      user: created,
+      emailSent: inviteRes?.ok ?? false,
+      emailProvider: inviteRes?.provider ?? null,
+      emailSkipped: !sendInviteEmail,
+    },
+    { status: 201 },
+  );
 };
 
-export const PATCH: APIRoute = async ({ request }) => {
+export const PATCH: APIRoute = async ({ request, url }) => {
   const env = await getRuntimeEnv();
   const gate = await requireFeatureAccess(env, request, "roles");
   if (!gate.ok) return gate.response;
@@ -166,6 +250,8 @@ export const PATCH: APIRoute = async ({ request }) => {
     chapterCode?: string | null;
     status?: UserStatus;
     featureOverrides?: unknown;
+    /** Role-change email toggle: defaults on; only an explicit false turns it off. */
+    sendEmailNotification?: boolean;
   };
 
   if (!body.id) return Response.json({ error: "User id is required." }, { status: 400 });
@@ -278,6 +364,8 @@ export const PATCH: APIRoute = async ({ request }) => {
     }
   }
 
+  const roleChanged = body.role !== undefined && nextRole !== existing.role;
+
   await env.DB.prepare(
     `UPDATE users
      SET role = ?1, chapter_code = ?2, status = ?3, feature_overrides_json = ?4,
@@ -293,11 +381,56 @@ export const PATCH: APIRoute = async ({ request }) => {
     action: "user.updated",
     targetType: "user",
     targetId: existing.id,
-    metadata: { nextRole, nextChapter, nextStatus, featureOverrides: nextOverridesJson },
+    metadata: {
+      nextRole,
+      nextChapter,
+      nextStatus,
+      featureOverrides: nextOverridesJson,
+      sendEmailNotification: body.sendEmailNotification !== false,
+    },
   });
+
+  // Role-change mail (invite category): only when the role slug actually
+  // changed, and only when the caller didn't turn the notification toggle
+  // off (default on). Best-effort like the invite send — never rolls back
+  // the update.
+  const sendEmailNotification = body.sendEmailNotification !== false;
+  let roleEmailRes: EmailResult | null = null;
+  if (roleChanged && sendEmailNotification) {
+    roleEmailRes = await sendRosterEmail(
+      env,
+      user,
+      url.origin,
+      "role_change",
+      { id: existing.id, email: existing.email, displayName: existing.display_name },
+      nextRoleRow?.name ?? nextRole,
+      nextRole,
+      nextChapter,
+      currentRoleRow?.name ?? existing.role,
+    );
+    await writeAuditLog(env, {
+      actorId: user.id,
+      actorEmail: user.email,
+      action: "user.role_change_emailed",
+      targetType: "user",
+      targetId: existing.id,
+      metadata: {
+        email: existing.email,
+        previousRole: existing.role,
+        role: nextRole,
+        emailSent: roleEmailRes.ok,
+        provider: roleEmailRes.provider,
+      },
+    });
+  }
 
   const updated = await env.DB.prepare("SELECT * FROM users WHERE id = ?1")
     .bind(existing.id)
     .first<DbUser>();
-  return Response.json({ user: updated });
+  return Response.json({
+    user: updated,
+    emailSent: roleEmailRes?.ok ?? null,
+    emailProvider: roleEmailRes?.provider ?? null,
+    emailSkipped: roleChanged && !sendEmailNotification,
+  });
 };

@@ -80,6 +80,13 @@ export const POST: APIRoute = async ({ request, url }) => {
         </div>`,
       },
       "transactional",
+      {
+        relatedType: "application_triage",
+        relatedId: "digest",
+        requestedById: user?.id ?? null,
+        requestedByEmail: user?.email ?? "cron@geohive",
+        requestedByName: user?.displayName ?? null,
+      },
     );
     if (res.ok) emailed = true;
   }

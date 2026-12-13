@@ -12,6 +12,7 @@ export type FeatureKey =
   | "applications"
   | "expenses"
   | "roles"
+  | "email"
   | "profile"
   | "links";
 
@@ -270,6 +271,39 @@ export interface AuditLogRecord {
   target_id: string;
   metadata_json: string;
   created_at: string;
+}
+
+// Email Oracle outbox (migration 0022). Queued rows are human-authored mail
+// awaiting Core Admin approval; sent/failed rows also record automatic system
+// mail so the Email Oracle panel is a single global view by category.
+export type EmailOutboxStatus = "queued" | "sending" | "sent" | "failed" | "rejected";
+
+export interface EmailOutboxRecord {
+  id: string;
+  campaign_id: string | null;
+  category: string;
+  mode: string;
+  to_address: string;
+  to_name: string | null;
+  subject: string;
+  text_body: string;
+  html_body: string;
+  reply_to: string | null;
+  status: EmailOutboxStatus;
+  requested_by_id: string | null;
+  requested_by_email: string | null;
+  requested_by_name: string | null;
+  approved_by_id: string | null;
+  approved_by_email: string | null;
+  approved_at: string | null;
+  rejection_reason: string | null;
+  provider_used: string | null;
+  provider_message_id: string | null;
+  last_error: string | null;
+  related_type: string | null;
+  related_id: string | null;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface TlmCollectionRecord {

@@ -30,6 +30,7 @@ const FEATURE_LABELS: Record<FeatureKey, string> = {
   applications: "Applications & Audit",
   expenses: "Expenses & Budgets (portfolio-gated)",
   roles: "RBAC & Roles Table",
+  email: "Email Oracle Queue (events/broadcast)",
   profile: "My Personal Page",
 };
 
@@ -43,6 +44,7 @@ const USER_OVERRIDE_KEYS: FeatureKey[] = [
   "deploys",
   "applications",
   "roles",
+  "email",
   "profile",
 ];
 
@@ -57,6 +59,7 @@ const EMPTY_CAPS: FeatureMap = {
   applications: false,
   expenses: false,
   roles: false,
+  email: false,
   profile: true,
 };
 
@@ -81,6 +84,11 @@ export default function RbacRolesPanel({ initialUser, onBanner, onAuthRefresh }:
   const [newName, setNewName] = useState("");
   const [newRole, setNewRole] = useState("chapter_coordinator");
   const [newChapter, setNewChapter] = useState("");
+  // Invite email notification toggle: on by default, admin can turn it off
+  // per invite (mirrors the API's sendEmailNotification flag).
+  const [sendInviteEmail, setSendInviteEmail] = useState(true);
+  // Per-row role-change email toggles; absent = on (the default).
+  const [roleEmailToggles, setRoleEmailToggles] = useState<Record<string, boolean>>({});
 
   const loadAll = useCallback(async () => {
     const [rolesRes, usersRes] = await Promise.all([fetch("/api/roles"), fetch("/api/users")]);
@@ -92,6 +100,7 @@ export default function RbacRolesPanel({ initialUser, onBanner, onAuthRefresh }:
       const data = (await usersRes.json()) as { users: RosterUser[] };
       setUsers(data.users || []);
       setUserDrafts({});
+      setRoleEmailToggles({});
     }
   }, []);
 
@@ -167,9 +176,10 @@ export default function RbacRolesPanel({ initialUser, onBanner, onAuthRefresh }:
         displayName: newName,
         role: newRole,
         chapterCode: newChapter || null,
+        sendEmailNotification: sendInviteEmail,
       }),
     });
-    const data = (await res.json().catch(() => ({}))) as { error?: string };
+    const data = (await res.json().catch(() => ({}))) as { error?: string; emailSent?: boolean };
     if (!res.ok) {
       onBanner({ kind: "err", text: data.error || "Failed to invite user." });
       return;
@@ -177,7 +187,14 @@ export default function RbacRolesPanel({ initialUser, onBanner, onAuthRefresh }:
     setNewEmail("");
     setNewName("");
     setNewChapter("");
-    onBanner({ kind: "ok", text: "User invited to GeoHive roster." });
+    onBanner({
+      kind: "ok",
+      text: sendInviteEmail
+        ? data.emailSent
+          ? "User invited to GeoHive roster — invite email sent."
+          : "User invited to GeoHive roster (invite email delivery failed — see Email Oracle)."
+        : "User invited to GeoHive roster (invite email turned off).",
+    });
     await loadAll();
   };
 
@@ -191,14 +208,26 @@ export default function RbacRolesPanel({ initialUser, onBanner, onAuthRefresh }:
         id: u.id,
         role: draft.role,
         chapterCode: draft.chapterCode.trim() || null,
+        sendEmailNotification: roleEmailToggles[u.id] !== false,
       }),
     });
-    const data = (await res.json().catch(() => ({}))) as { error?: string };
+    const data = (await res.json().catch(() => ({}))) as { error?: string; emailSent?: boolean | null };
     if (!res.ok) {
       onBanner({ kind: "err", text: data.error || "Failed to update user role." });
       return;
     }
-    onBanner({ kind: "ok", text: `Updated role assignment for ${u.display_name}.` });
+    onBanner({
+      kind: "ok",
+      text: `Updated role assignment for ${u.display_name}.${
+        data.emailSent === null
+          ? ""
+          : data.emailSent
+            ? " Role-change email sent."
+            : roleEmailToggles[u.id] === false
+              ? " Role-change email turned off."
+              : " Role-change email delivery failed (see Email Oracle)."
+      }`,
+    });
     await Promise.all([loadAll(), onAuthRefresh()]);
   };
 
@@ -519,6 +548,19 @@ export default function RbacRolesPanel({ initialUser, onBanner, onAuthRefresh }:
                               </button>
                             )}
                           </div>
+                          <label
+                            style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", margin: 0, fontSize: "0.78rem" }}
+                            title="When the role actually changes on Save, email this member about it (on by default)"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={roleEmailToggles[u.id] !== false}
+                              onChange={(e) =>
+                                setRoleEmailToggles((prev) => ({ ...prev, [u.id]: e.target.checked }))
+                              }
+                            />
+                            Email on role change
+                          </label>
                         </div>
                       </td>
                       <td>
@@ -603,6 +645,16 @@ export default function RbacRolesPanel({ initialUser, onBanner, onAuthRefresh }:
                 placeholder="ca, in, gb..."
               />
             </div>
+          </div>
+          <div style={{ marginBottom: "0.85rem" }}>
+            <label style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", margin: 0 }}>
+              <input
+                type="checkbox"
+                checked={sendInviteEmail}
+                onChange={(e) => setSendInviteEmail(e.target.checked)}
+              />
+              Send invite email to this address
+            </label>
           </div>
           <button type="submit" className="btn btn-primary">
             Add to Allowlist

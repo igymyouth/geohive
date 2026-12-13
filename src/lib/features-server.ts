@@ -7,6 +7,7 @@ import type {
 } from "./types";
 import { getSessionUser } from "./session";
 import {
+  canApproveEmail,
   isActiveUser,
   parseFeatureOverrides,
   resolveUserCapabilities,
@@ -78,6 +79,31 @@ export async function getEffectiveCapabilities(
     hasFinanceGrant,
     capabilities: resolveUserCapabilities(user, globalFlags, hasFinanceGrant),
   };
+}
+
+/**
+ * Email Oracle gate: only Core Admins (see canApproveEmail in rbac.ts) may
+ * view the global outbox or approve/reject queued mail. Returns the same
+ * 401/403 JSON shapes as requireFeatureAccess.
+ */
+export async function requireEmailApprover(
+  env: GeoHiveEnv,
+  request: Request,
+): Promise<{ ok: true; user: SessionUser } | { ok: false; response: Response }> {
+  const user = await getSessionUser(request, env);
+  if (!isActiveUser(user)) {
+    return { ok: false, response: Response.json({ error: "Unauthorized" }, { status: 401 }) };
+  }
+  if (!canApproveEmail(user)) {
+    return {
+      ok: false,
+      response: Response.json(
+        { error: "Forbidden: Email Oracle is restricted to Core Admins." },
+        { status: 403 },
+      ),
+    };
+  }
+  return { ok: true, user };
 }
 
 export async function requireFeatureAccess(

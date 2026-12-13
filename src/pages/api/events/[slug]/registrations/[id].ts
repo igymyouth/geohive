@@ -3,7 +3,7 @@ import { getRuntimeEnv } from "../../../../../lib/cf-env";
 import { requireFeatureAccess } from "../../../../../lib/features-server";
 import { canManageEvent } from "../../../../../lib/rbac";
 import { createTicketToken } from "../../../../../lib/tickets";
-import { sendEmail } from "../../../../../lib/email";
+import { queueEmails, type QueueEmailMessage } from "../../../../../lib/email-outbox";
 import { escapeHtml, formatEventDateRange } from "../../../../../lib/validation";
 import { writeAuditLog } from "../../../../../lib/audit";
 import type { EventRecord, RegistrationRecord } from "../../../../../lib/types";
@@ -114,7 +114,13 @@ export const PATCH: APIRoute = async ({ params, request, url }) => {
     });
   }
 
-  let emailResult: { ok: boolean; provider: string | null } | null = null;
+  let emailResult: {
+    ok: boolean;
+    queued?: boolean;
+    provider: string | null;
+    outboxId?: string;
+    error?: string;
+  } | null = null;
   if (body.resendPass || (nextStatus === "confirmed" && reg.status !== "confirmed")) {
     let passUrl = `${url.origin}/events/${encodeURIComponent(event.slug)}`;
     if (env.TICKET_SIGNING_SECRET && env.TICKET_SIGNING_SECRET.length >= 16) {
@@ -125,9 +131,7 @@ export const PATCH: APIRoute = async ({ params, request, url }) => {
       passUrl = `${url.origin}/events/${encodeURIComponent(event.slug)}/pass?t=${encodeURIComponent(token)}`;
     }
     const when = formatEventDateRange(event.starts_at, event.ends_at, event.timezone);
-    const sendRes = await sendEmail(
-      env,
-      {
+    const emailMessage: QueueEmailMessage = {
         to: reg.email,
         toName: reg.full_name,
         category: "events",
@@ -155,20 +159,75 @@ export const PATCH: APIRoute = async ({ params, request, url }) => {
             </p>
           </div>
         `,
-      },
-      "transactional",
-    );
+    };
 
-    emailResult = { ok: sendRes.ok, provider: sendRes.provider };
-    await env.DB.prepare(
-      `UPDATE registrations
-       SET email_delivery_status = ?1,
-           email_provider_used = ?2,
-           updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-       WHERE id = ?3`,
-    )
-      .bind(sendRes.ok ? "sent" : "failed", sendRes.provider, reg.id)
-      .run();
+    // Email Oracle: coordinator-triggered event mail queues for Core Admin
+    // approval and requires the `email` capability. The status change itself
+    // above is not blocked — only the email is. Without the capability the
+    // mail is neither sent nor queued.
+    if (!gate.capabilities.email) {
+      emailResult = {
+        ok: false,
+        queued: false,
+        provider: null,
+        error: "Email capability disabled for your account (ask a Core Admin to turn on emailing).",
+      };
+      await writeAuditLog(env, {
+        actorId: user.id,
+        actorEmail: user.email,
+        action: "registration.email_blocked",
+        targetType: "registration",
+        targetId: reg.id,
+        metadata: { eventSlug: event.slug, status: nextStatus, resendPass: Boolean(body.resendPass) },
+      });
+    } else {
+      try {
+        const queued = await queueEmails(env, url.origin, user, "transactional", [
+          { ...emailMessage, relatedType: "registration", relatedId: reg.id },
+        ]);
+        emailResult = { ok: true, queued: true, provider: null, outboxId: queued.ids[0] };
+        await env.DB.prepare(
+          `UPDATE registrations
+           SET email_delivery_status = 'pending',
+               email_provider_used = NULL,
+               updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+          WHERE id = ?1`,
+        )
+          .bind(reg.id)
+          .run();
+        await writeAuditLog(env, {
+          actorId: user.id,
+          actorEmail: user.email,
+          action: "registration.email_queued",
+          targetType: "registration",
+          targetId: reg.id,
+          metadata: {
+            eventSlug: event.slug,
+            status: nextStatus,
+            resendPass: Boolean(body.resendPass),
+            outboxId: queued.ids[0] ?? null,
+            alertOk: queued.alertOk,
+          },
+        });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error("registration email queue failed:", err);
+        emailResult = {
+          ok: false,
+          queued: false,
+          provider: null,
+          error: "Failed to queue email for approval.",
+        };
+        await writeAuditLog(env, {
+          actorId: user.id,
+          actorEmail: user.email,
+          action: "registration.email_queue_failed",
+          targetType: "registration",
+          targetId: reg.id,
+          metadata: { eventSlug: event.slug, status: nextStatus, error: msg.slice(0, 200) },
+        });
+      }
+    }
   }
 
   const updated = await env.DB.prepare("SELECT * FROM registrations WHERE id = ?1")

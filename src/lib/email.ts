@@ -8,6 +8,7 @@ export type EmailCategory =
   | "applications"
   | "tlm"
   | "transactional"
+  | "invites"
   | "keepalive";
 
 export interface EmailMessage {
@@ -26,6 +27,7 @@ const CATEGORY_TAGS: Record<EmailCategory, string> = {
   applications: "[GeoHive · Applications]",
   tlm: "[GeoHive · TLM]",
   transactional: "[GeoHive · Transactional]",
+  invites: "[GeoHive · Invites]",
   keepalive: "[GeoHive · Keepalive]",
 };
 
@@ -313,6 +315,73 @@ async function sendViaProvider(
   return sendWithResend(env, msg);
 }
 
+export interface SendEmailOptions {
+  /** Record this automatic send in the Email Oracle outbox (default true when a DB is bound). */
+  record?: boolean;
+  requestedById?: string | null;
+  requestedByEmail?: string | null;
+  requestedByName?: string | null;
+  campaignId?: string | null;
+  relatedType?: string | null;
+  relatedId?: string | null;
+}
+
+interface OutboxRecordInput extends SendEmailOptions {
+  category: EmailCategory;
+  mode: EmailMode;
+  msg: EmailMessage;
+  status: "sent" | "failed";
+  providerUsed: string | null;
+  providerMessageId?: string | null;
+  lastError?: string | null;
+}
+
+/**
+ * Best-effort Email Oracle ledger row for an automatic send. Recording must
+ * never break the send path itself (same posture as writeAuditLog), and it
+ * no-ops when no DB is bound (unit tests call these helpers with plain envs).
+ */
+async function recordEmailOutbox(
+  env: Partial<GeoHiveEnv>,
+  input: OutboxRecordInput,
+): Promise<void> {
+  if (!env.DB || input.record === false) return;
+  try {
+    const id = `eml_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
+    await env.DB.prepare(
+      `INSERT INTO email_outbox (
+         id, campaign_id, category, mode, to_address, to_name, subject, text_body, html_body,
+         reply_to, status, requested_by_id, requested_by_email, requested_by_name,
+         provider_used, provider_message_id, last_error, related_type, related_id
+       ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)`,
+    )
+      .bind(
+        id,
+        input.campaignId ?? null,
+        input.category,
+        input.mode,
+        input.msg.to,
+        input.msg.toName ?? null,
+        input.msg.subject,
+        input.msg.text,
+        input.msg.html,
+        input.msg.replyTo ?? null,
+        input.status,
+        input.requestedById ?? null,
+        input.requestedByEmail ?? null,
+        input.requestedByName ?? null,
+        input.providerUsed,
+        input.providerMessageId ?? null,
+        input.lastError?.slice(0, 500) ?? null,
+        input.relatedType ?? null,
+        input.relatedId ?? null,
+      )
+      .run();
+  } catch (err) {
+    console.error("recordEmailOutbox failed:", err);
+  }
+}
+
 export async function sendProviderKeepalives(
   env: Partial<GeoHiveEnv>,
   options?: { to?: string; providers?: EmailProviderName[] },
@@ -350,6 +419,15 @@ export async function sendProviderKeepalives(
     };
 
     const attempt = await sendViaProvider(provider, env, msg);
+    await recordEmailOutbox(env, {
+      category: "keepalive",
+      mode: "transactional",
+      msg,
+      status: attempt.ok ? "sent" : "failed",
+      providerUsed: attempt.provider,
+      providerMessageId: attempt.messageId ?? null,
+      lastError: attempt.error ?? null,
+    });
     results.push({
       provider,
       configured: true,
@@ -372,7 +450,13 @@ export async function sendProviderKeepalives(
   };
 }
 
-export async function sendEmail(
+/**
+ * Dispatch a message through the provider chain immediately, with no outbox
+ * recording. This is the primitive the Email Oracle uses to send a queued
+ * row after Core Admin approval — the queued row itself is the ledger, so
+ * recording here would double-count it.
+ */
+export async function sendNow(
   env: Partial<GeoHiveEnv>,
   msg: EmailMessage,
   mode: EmailMode = "transactional",
@@ -406,4 +490,39 @@ export async function sendEmail(
     provider: null,
     attempts,
   };
+}
+
+/**
+ * Automatic (system) send path: dispatch now and record the outcome in the
+ * Email Oracle outbox so Core Admins see every category in one global view.
+ * Human-authored mail must NOT use this — it goes through queueEmails in
+ * email-outbox.ts and is only dispatched (via sendNow) after approval.
+ */
+export async function sendEmail(
+  env: Partial<GeoHiveEnv>,
+  msg: EmailMessage,
+  mode: EmailMode = "transactional",
+  options: SendEmailOptions = {},
+): Promise<EmailResult> {
+  const category: EmailCategory =
+    msg.category || (mode === "broadcast" ? "events-broadcast" : "transactional");
+  const normalizedMsg: EmailMessage = {
+    ...msg,
+    subject: formatEmailSubject(category, msg.subject),
+  };
+
+  const result = await sendNow(env, normalizedMsg, mode);
+  await recordEmailOutbox(env, {
+    ...options,
+    category,
+    mode,
+    msg: normalizedMsg,
+    status: result.ok ? "sent" : "failed",
+    providerUsed: result.provider,
+    providerMessageId: result.messageId ?? null,
+    lastError: result.ok
+      ? null
+      : (result.attempts.find((a) => a.error)?.error ?? "All email providers failed"),
+  });
+  return result;
 }

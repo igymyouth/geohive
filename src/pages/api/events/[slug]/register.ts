@@ -227,6 +227,7 @@ export const POST: APIRoute = async ({ params, request, url }) => {
       `,
     },
     "transactional",
+    { relatedType: "registration", relatedId: regId },
   );
 
   await env.DB.prepare(

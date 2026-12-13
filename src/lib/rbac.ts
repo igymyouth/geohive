@@ -16,6 +16,7 @@ export const ALL_FEATURES: readonly FeatureKey[] = [
   "applications",
   "expenses",
   "roles",
+  "email",
   "profile",
   "links",
 ];
@@ -123,6 +124,11 @@ export function buildFullRoleCapabilities(raw: unknown, fallbackBase: BaseUserRo
     applications: parsed.applications ?? isBaseAdmin,
     expenses: parsed.expenses ?? true,
     roles: parsed.roles ?? isBaseAdmin,
+    // Email Oracle: queueing human-authored event/broadcast mail is a trust
+    // decision, so it defaults on only for Core Admins. A privileged role can
+    // turn it on per-user/per-role in RBAC & Roles; approving stays Core-Admin
+    // only (see canApproveEmail) until a dedicated approver capability exists.
+    email: parsed.email ?? isBaseAdmin,
     profile: parsed.profile ?? true,
     links: parsed.links ?? (isBaseAdmin || isBaseCoord),
   };
@@ -163,6 +169,7 @@ export function resolveUserCapabilities(
     applications: false,
     expenses: false,
     roles: false,
+    email: false,
     profile: false,
     links: false,
   };
@@ -182,6 +189,7 @@ export function resolveUserCapabilities(
     applications: isAdmin,
     expenses: isAdmin || hasFinancePortfolioGrant,
     roles: isAdmin,
+    email: isAdmin,
     profile: true,
     links: isAdmin || isCoord,
   };
@@ -254,6 +262,29 @@ export function canReadApplications(
   globalToggles: FeatureOverrides = {},
 ): boolean {
   return hasFeatureAccess(user, "applications", globalToggles);
+}
+
+/**
+ * Email Oracle request gate: only users a privileged role has granted the
+ * `email` capability may queue human-authored event/broadcast mail for
+ * approval. Defaults off for everyone except Core Admins (see
+ * buildFullRoleCapabilities), so a not-yet-trusted team member cannot even
+ * queue a message until a Core Admin turns it on for them.
+ */
+export function canRequestEmail(user: SessionUser | null): boolean {
+  if (!isActiveUser(user)) return false;
+  if (user.capabilities) return Boolean(user.capabilities.email);
+  return hasFeatureAccess(user, "email");
+}
+
+/**
+ * Email Oracle approval gate. For now only Core Admins can see the global
+ * Email Oracle view or approve/reject queued mail (self-approval included).
+ * Isolated here so a future custom-role approver capability can be slotted
+ * in without touching the email routes.
+ */
+export function canApproveEmail(user: SessionUser | null): boolean {
+  return isCoreAdmin(user);
 }
 
 export function canManageEvent(user: SessionUser | null, eventChapterCode: string | null): boolean {

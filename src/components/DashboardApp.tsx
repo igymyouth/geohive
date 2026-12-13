@@ -9,6 +9,7 @@ import MediaLibraryPanel from "./MediaLibraryPanel";
 import MemberProfilePanel from "./MemberProfilePanel";
 import FinancePanel from "./FinancePanel";
 import RbacRolesPanel from "./RbacRolesPanel";
+import EmailPanel from "./EmailPanel";
 import ConfigsPanel from "./ConfigsPanel";
 import DeploysPanel from "./DeploysPanel";
 import LinksPanel from "./LinksPanel";
@@ -148,6 +149,8 @@ export default function DashboardApp({ initialUser }: Props) {
       {tab === "users" && caps.roles && (
         <RbacRolesPanel initialUser={currentUser} onBanner={setBanner} onAuthRefresh={refreshMe} />
       )}
+
+      {tab === "emails" && isCoreAdmin && <EmailPanel onBanner={setBanner} />}
 
       {tab === "chapters" && caps.cms && (
         <ChaptersPanel user={currentUser} onBanner={setBanner} />
