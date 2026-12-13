@@ -24,12 +24,16 @@ export default function MediaLibraryPanel({ user, onBanner }: Props) {
   const [search, setSearch] = useState("");
 
   // Upload form state
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [visibility, setVisibility] = useState<"public" | "tlm">("public");
   const [chapterCode, setChapterCode] = useState(user.chapterCode || "");
   const [convertWebp, setConvertWebp] = useState(true);
   const [maxWidth, setMaxWidth] = useState(1600);
   const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  // Absolute public URLs and failures from the most recent batch upload.
+  const [batchUrls, setBatchUrls] = useState<string[]>([]);
+  const [batchFailures, setBatchFailures] = useState<string[]>([]);
 
   const loadAssets = useCallback(async () => {
     const qs = visibilityFilter === "all" ? "" : `?visibility=${visibilityFilter}`;
@@ -50,30 +54,66 @@ export default function MediaLibraryPanel({ user, onBanner }: Props) {
 
   const handleUpload = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!selectedFile) return;
+    if (selectedFiles.length === 0) return;
 
     setUploading(true);
-    try {
-      const { asset, convertedWebp } = await uploadGeoHiveMedia({
-        file: selectedFile,
-        visibility,
-        chapterCode: canChooseChapter ? chapterCode || null : user.chapterCode,
-        convertWebp,
-        maxWidth,
-      });
-      setSelectedFile(null);
-      const inputEl = document.getElementById("media-file-input") as HTMLInputElement | null;
-      if (inputEl) inputEl.value = "";
+    setBatchUrls([]);
+    setBatchFailures([]);
+    const urls: string[] = [];
+    const failures: string[] = [];
+    let lastOk: { asset: SerializedMediaAsset; convertedWebp: boolean } | null = null;
+    // Sequential on purpose: one worker -> B2 stream at a time keeps uploads reliable.
+    for (let i = 0; i < selectedFiles.length; i++) {
+      const file = selectedFiles[i];
+      setProgress({ done: i, total: selectedFiles.length });
+      try {
+        const result = await uploadGeoHiveMedia({
+          file,
+          visibility,
+          chapterCode: canChooseChapter ? chapterCode || null : user.chapterCode,
+          convertWebp,
+          maxWidth,
+        });
+        lastOk = result;
+        if (result.asset.publicUrl) {
+          urls.push(new URL(result.asset.publicUrl, window.location.origin).href);
+        }
+      } catch (err) {
+        failures.push(`${file.name}: ${err instanceof Error ? err.message : "Upload failed."}`);
+      }
+    }
+    setProgress(null);
+    setSelectedFiles([]);
+    const inputEl = document.getElementById("media-file-input") as HTMLInputElement | null;
+    if (inputEl) inputEl.value = "";
+    setBatchUrls(urls);
+    setBatchFailures(failures);
+
+    if (selectedFiles.length === 1 && lastOk) {
       onBanner({
         kind: "ok",
-        text: `Uploaded ${asset.filename} (${formatBytes(asset.bytes)})${convertedWebp ? " · optimized to WebP" : ""}.`,
+        text: `Uploaded ${lastOk.asset.filename} (${formatBytes(lastOk.asset.bytes)})${lastOk.convertedWebp ? " · optimized to WebP" : ""}.`,
       });
-      await loadAssets();
-    } catch (err) {
-      onBanner({ kind: "err", text: err instanceof Error ? err.message : "Upload failed." });
-    } finally {
-      setUploading(false);
+    } else if (failures.length === 0) {
+      onBanner({ kind: "ok", text: `Uploaded ${selectedFiles.length} files.` });
+    } else {
+      onBanner({
+        kind: "err",
+        text: `Uploaded ${selectedFiles.length - failures.length} of ${selectedFiles.length} files. First error: ${failures[0]}`,
+      });
     }
+    await loadAssets();
+    setUploading(false);
+  };
+
+  const downloadBatchLinks = () => {
+    const blob = new Blob([batchUrls.join("\n") + "\n"], { type: "text/plain" });
+    const href = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = href;
+    a.download = "links.txt";
+    a.click();
+    URL.revokeObjectURL(href);
   };
 
   const handleDelete = async (asset: SerializedMediaAsset) => {
@@ -122,13 +162,17 @@ export default function MediaLibraryPanel({ user, onBanner }: Props) {
         </p>
 
         <div className="field">
-          <label htmlFor="media-file-input">Select File (Image, PDF, Video, CSV, ZIP)</label>
+          <label htmlFor="media-file-input">Select Files (Image, PDF, Video, CSV, ZIP)</label>
           <input
             id="media-file-input"
             type="file"
+            multiple
             required
-            onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
+            onChange={(e) => setSelectedFiles(Array.from(e.target.files ?? []))}
           />
+          {selectedFiles.length > 1 && (
+            <small>{selectedFiles.length} files selected; they upload one after another.</small>
+          )}
         </div>
 
         <div className="grid-2">
@@ -179,9 +223,49 @@ export default function MediaLibraryPanel({ user, onBanner }: Props) {
           </div>
         </div>
 
-        <button type="submit" disabled={!selectedFile || uploading || !b2Configured} className="btn btn-primary">
-          {uploading ? "Uploading to B2..." : "Upload File"}
+        <button
+          type="submit"
+          disabled={selectedFiles.length === 0 || uploading || !b2Configured}
+          className="btn btn-primary"
+        >
+          {uploading
+            ? progress && progress.total > 1
+              ? `Uploading ${progress.done + 1} of ${progress.total}...`
+              : "Uploading to B2..."
+            : selectedFiles.length > 1
+              ? `Upload ${selectedFiles.length} Files`
+              : "Upload File"}
         </button>
+
+        {(batchUrls.length > 0 || batchFailures.length > 0) && (
+          <div style={{ marginTop: "1rem" }}>
+            {batchUrls.length > 0 && (
+              <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap", alignItems: "center" }}>
+                <span style={{ fontSize: "0.86rem" }}>Last upload: {batchUrls.length} public URLs</span>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => copyText(`${batchUrls.length} URLs`, batchUrls.join("\n"))}
+                >
+                  Copy all URLs
+                </button>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={downloadBatchLinks}>
+                  Download links.txt
+                </button>
+              </div>
+            )}
+            {batchFailures.length > 0 && (
+              <div className="notice notice--err" style={{ marginTop: "0.6rem", fontSize: "0.8rem" }}>
+                {batchFailures.length} failed:
+                <ul style={{ margin: "0.3rem 0 0", paddingLeft: "1.2rem" }}>
+                  {batchFailures.map((f) => (
+                    <li key={f}>{f}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        )}
       </form>
 
       <div className="card">
