@@ -1,27 +1,72 @@
-import { formatMinorCurrency, hasPortfolioPermission, type PortfolioWithPerm } from "../lib/finance";
-import type { FinanceEntryRecord, FinanceEntryStatus } from "../lib/types";
+import {
+  financePersonLabel,
+  formatMinorCurrency,
+  hasPortfolioPermission,
+  type PortfolioWithPerm,
+} from "../lib/finance";
+import type { FinanceEntryRecord, FinanceEntryStatus, FinancePersonRecord } from "../lib/types";
+
+export interface FinanceEntryPersonPatch {
+  assignedToUserId?: string | null;
+  executorUserId?: string | null;
+  beneficiaryUserId?: string | null;
+}
 
 interface Props {
   portfolios: PortfolioWithPerm[];
   visibleEntries: FinanceEntryRecord[];
   portfolioMap: Map<string, PortfolioWithPerm>;
+  people: FinancePersonRecord[];
   filterPortfolio: string;
   setFilterPortfolio: (v: string) => void;
   filterKind: string;
   setFilterKind: (v: string) => void;
+  filterPerson: string;
+  setFilterPerson: (v: string) => void;
   onStatusChange: (entryId: string, status: FinanceEntryStatus) => void;
+  onPersonChange: (entryId: string, patch: FinanceEntryPersonPatch) => void;
 }
 
 export default function FinanceLedgerCard({
   portfolios,
   visibleEntries,
   portfolioMap,
+  people,
   filterPortfolio,
   setFilterPortfolio,
   filterKind,
   setFilterKind,
+  filterPerson,
+  setFilterPerson,
   onStatusChange,
+  onPersonChange,
 }: Props) {
+  const peopleById = new Map(people.map((p) => [p.id, p]));
+
+  const personSelect = (
+    label: string,
+    value: string | null,
+    disabled: boolean,
+    onChange: (userId: string | null) => void,
+  ) => (
+    <label style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
+      <span style={{ minWidth: "6.2rem" }}>{label}:</span>
+      <select
+        aria-label={label}
+        value={value ?? ""}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.value || null)}
+        style={{ width: "auto", maxWidth: "11rem", fontSize: "0.75rem", padding: "0.15rem 0.3rem" }}
+      >
+        <option value="">— None —</option>
+        {people.map((p) => (
+          <option key={p.id} value={p.id}>
+            {financePersonLabel(p, p.id)}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
   return (
         <div className="card">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", flexWrap: "wrap", marginBottom: "0.75rem" }}>
@@ -50,6 +95,19 @@ export default function FinanceLedgerCard({
                 <option value="event_grant">Event Grants</option>
                 <option value="inflow">Inflows</option>
                 <option value="reimbursement">Reimbursements</option>
+              </select>
+              <select
+                aria-label="Filter person"
+                value={filterPerson}
+                onChange={(e) => setFilterPerson(e.target.value)}
+                style={{ width: "auto" }}
+              >
+                <option value="all">All People</option>
+                {people.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {financePersonLabel(p, p.id)}
+                  </option>
+                ))}
               </select>
             </div>
           </div>
@@ -84,6 +142,35 @@ export default function FinanceLedgerCard({
                           {entry.vendor_or_source && (
                             <div style={{ fontSize: "0.78rem" }}>{entry.vendor_or_source}</div>
                           )}
+                          <div
+                            className="mono"
+                            style={{
+                              fontSize: "0.74rem",
+                              color: "var(--ink-soft)",
+                              marginTop: "0.3rem",
+                              display: "flex",
+                              flexDirection: "column",
+                              gap: "0.2rem",
+                            }}
+                          >
+                            {personSelect("Responsible", entry.assigned_to_user_id, !canApprove, (v) =>
+                              onPersonChange(entry.id, { assignedToUserId: v }),
+                            )}
+                            {personSelect("Executor", entry.executor_user_id, !canApprove, (v) =>
+                              onPersonChange(entry.id, { executorUserId: v }),
+                            )}
+                            {personSelect("Beneficiary", entry.beneficiary_user_id, !canApprove, (v) =>
+                              onPersonChange(entry.id, { beneficiaryUserId: v }),
+                            )}
+                            {entry.beneficiary_name && <span>Beneficiary: {entry.beneficiary_name}</span>}
+                            <span>
+                              Submitted by{" "}
+                              {financePersonLabel(peopleById.get(entry.submitted_by ?? ""), entry.submitted_by)}
+                              {entry.approved_by
+                                ? ` · Approved by ${financePersonLabel(peopleById.get(entry.approved_by), entry.approved_by)}`
+                                : ""}
+                            </span>
+                          </div>
                           {entry.receipt_object_key && (
                             <a
                               href={`/api/finance/receipt?entryId=${encodeURIComponent(entry.id)}`}

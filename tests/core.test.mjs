@@ -1049,6 +1049,55 @@ describe("GeoHive Core Libraries", () => {
       ["e1", "e4"],
     );
 
+    // People: filter matches responsible/executor/beneficiary/submitter/approver;
+    // responsible rollups fall back to the submitter when unassigned.
+    const peopleLedger = [
+      {
+        id: "p1", portfolio_id: "pf1", entry_kind: "expense", amount_minor: 1000, currency: "USD", status: "paid",
+        submitted_by: "u_sub", approved_by: "u_app", assigned_to_user_id: "u_alice",
+        executor_user_id: "u_bob", beneficiary_user_id: "u_carol", beneficiary_name: "",
+      },
+      {
+        id: "p2", portfolio_id: "pf1", entry_kind: "expense", amount_minor: 2000, currency: "USD", status: "pending",
+        submitted_by: "u_dan", approved_by: null, assigned_to_user_id: null,
+        executor_user_id: null, beneficiary_user_id: null, beneficiary_name: "Village school",
+      },
+      {
+        id: "p3", portfolio_id: "pf1", entry_kind: "inflow", amount_minor: 5000, currency: "USD", status: "paid",
+        submitted_by: "u_sub", approved_by: "u_app", assigned_to_user_id: "u_alice",
+        executor_user_id: "u_bob", beneficiary_user_id: null, beneficiary_name: "",
+      },
+      {
+        id: "p4", portfolio_id: "pf1", entry_kind: "expense", amount_minor: 9999, currency: "USD", status: "rejected",
+        submitted_by: "u_sub", approved_by: null, assigned_to_user_id: "u_alice",
+        executor_user_id: null, beneficiary_user_id: null, beneficiary_name: "",
+      },
+    ];
+    assert.deepEqual(
+      financeLib.filterFinanceEntries(peopleLedger, { portfolioId: "all", kind: "all", personId: "u_carol" }).map((e) => e.id),
+      ["p1"],
+    );
+    assert.deepEqual(
+      financeLib.filterFinanceEntries(peopleLedger, { portfolioId: "all", kind: "all", personId: "u_bob" }).map((e) => e.id),
+      ["p1", "p3"],
+    );
+    assert.deepEqual(
+      financeLib.filterFinanceEntries(peopleLedger, { portfolioId: "all", kind: "all", personId: "u_dan" }).map((e) => e.id),
+      ["p2"],
+    );
+    const responsibleRollups = financeLib.computeResponsibleRollups(peopleLedger);
+    assert.deepEqual(
+      responsibleRollups.map((r) => [r.personId, r.paidMinor, r.committedMinor, r.inflowMinor, r.entryCount]),
+      [
+        ["u_alice", 1000, 0, 5000, 2],
+        ["u_dan", 0, 2000, 0, 1],
+      ],
+    );
+    assert.equal(financeLib.responsibleUserId(peopleLedger[1]), "u_dan");
+    assert.equal(financeLib.financePersonLabel({ display_name: "Asha", email: "a@x.org" }, "u1"), "Asha");
+    assert.equal(financeLib.financePersonLabel(undefined, "u123456789"), "User u1234567");
+    assert.equal(financeLib.financePersonLabel(undefined, null), "Unassigned");
+
     const rollups = financeLib.computePortfolioRollups(
       [
         {
@@ -1105,6 +1154,10 @@ describe("GeoHive Core Libraries", () => {
           notes: "",
           submitted_by: null,
           approved_by: null,
+          assigned_to_user_id: null,
+          executor_user_id: null,
+          beneficiary_user_id: null,
+          beneficiary_name: "",
           paid_at: null,
           created_at: "",
           updated_at: "",
@@ -1129,6 +1182,10 @@ describe("GeoHive Core Libraries", () => {
           notes: "",
           submitted_by: null,
           approved_by: null,
+          assigned_to_user_id: null,
+          executor_user_id: null,
+          beneficiary_user_id: null,
+          beneficiary_name: "",
           paid_at: null,
           created_at: "",
           updated_at: "",

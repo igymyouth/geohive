@@ -1,7 +1,7 @@
 import type {
-  DbUser,
   EventRecord,
   FinancePermission,
+  FinancePersonRecord,
   FinancePortfolioKind,
 } from "../lib/types";
 import type { GrantWithUser, PortfolioWithPerm } from "../lib/finance";
@@ -12,7 +12,7 @@ interface Props {
   portfolios: PortfolioWithPerm[];
   managedPortfolios: PortfolioWithPerm[];
   events: EventOption[];
-  rosterUsers: DbUser[];
+  rosterUsers: FinancePersonRecord[];
   grants: GrantWithUser[];
   links: Array<{ id: string }>;
   portfolioMap: Map<string, PortfolioWithPerm>;

@@ -1,14 +1,16 @@
-import type { PortfolioWithPerm } from "../lib/finance";
+import { financePersonLabel, type PortfolioWithPerm } from "../lib/finance";
 import type {
   EventRecord,
   FinanceCadence,
   FinanceEntryKind,
+  FinancePersonRecord,
 } from "../lib/types";
 
 type EventOption = Pick<EventRecord, "id" | "slug" | "title" | "chapter_code" | "starts_at">;
 
 interface Props {
   submittablePortfolios: PortfolioWithPerm[];
+  people: FinancePersonRecord[];
   events: EventOption[];
   entryPortfolioId: string;
   setEntryPortfolioId: (v: string) => void;
@@ -30,17 +32,39 @@ interface Props {
   setEntryEventId: (v: string) => void;
   entryNotes: string;
   setEntryNotes: (v: string) => void;
+  entryAssignedToId: string;
+  setEntryAssignedToId: (v: string) => void;
+  entryExecutorId: string;
+  setEntryExecutorId: (v: string) => void;
+  entryBeneficiaryId: string;
+  setEntryBeneficiaryId: (v: string) => void;
+  entryBeneficiaryName: string;
+  setEntryBeneficiaryName: (v: string) => void;
   setEntryReceiptFile: (f: File | null) => void;
   onSubmit: (e: React.SyntheticEvent<HTMLFormElement>) => void;
 }
 
 export default function FinanceEntryForm(props: Props) {
   const {
-    submittablePortfolios, events, entryPortfolioId, setEntryPortfolioId, entryKind, setEntryKind,
+    submittablePortfolios, people, events, entryPortfolioId, setEntryPortfolioId, entryKind, setEntryKind,
     entryTitle, setEntryTitle, entryVendor, setEntryVendor, entryCategory, setEntryCategory,
     entryAmountMajor, setEntryAmountMajor, entryCadence, setEntryCadence, entryDueAt, setEntryDueAt,
-    entryEventId, setEntryEventId, entryNotes, setEntryNotes, setEntryReceiptFile, onSubmit,
+    entryEventId, setEntryEventId, entryNotes, setEntryNotes,
+    entryAssignedToId, setEntryAssignedToId, entryExecutorId, setEntryExecutorId,
+    entryBeneficiaryId, setEntryBeneficiaryId, entryBeneficiaryName, setEntryBeneficiaryName,
+    setEntryReceiptFile, onSubmit,
   } = props;
+
+  const peopleOptions = (emptyLabel: string) => (
+    <>
+      <option value="">{emptyLabel}</option>
+      {people.map((p) => (
+        <option key={p.id} value={p.id}>
+          {financePersonLabel(p, p.id)}
+        </option>
+      ))}
+    </>
+  );
 
   return (
           <form onSubmit={onSubmit} className="card">
@@ -107,6 +131,49 @@ export default function FinanceEntryForm(props: Props) {
                   placeholder="Spaceship, Backblaze, IGEO..."
                 />
               </div>
+            </div>
+
+            <div className="grid-3">
+              <div className="field">
+                <label htmlFor="fin-responsible">Responsible (Assignee)</label>
+                <select
+                  id="fin-responsible"
+                  value={entryAssignedToId}
+                  onChange={(e) => setEntryAssignedToId(e.target.value)}
+                >
+                  {peopleOptions("Submitter (default)")}
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="fin-executor">Executor</label>
+                <select
+                  id="fin-executor"
+                  value={entryExecutorId}
+                  onChange={(e) => setEntryExecutorId(e.target.value)}
+                >
+                  {peopleOptions("Submitter (default)")}
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="fin-beneficiary">Beneficiary (System User)</label>
+                <select
+                  id="fin-beneficiary"
+                  value={entryBeneficiaryId}
+                  onChange={(e) => setEntryBeneficiaryId(e.target.value)}
+                >
+                  {peopleOptions("— None —")}
+                </select>
+              </div>
+            </div>
+
+            <div className="field">
+              <label htmlFor="fin-beneficiary-name">Beneficiary Name (external person / group, optional)</label>
+              <input
+                id="fin-beneficiary-name"
+                value={entryBeneficiaryName}
+                onChange={(e) => setEntryBeneficiaryName(e.target.value)}
+                placeholder="School, chapter group, external recipient…"
+              />
             </div>
 
             <div className="grid-2">

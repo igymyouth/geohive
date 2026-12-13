@@ -100,7 +100,8 @@ const user = await getSessionUser(Astro.request, env);
           <li>
             <strong>Operational Audit &amp; Portfolio Finance Logs:</strong> Authenticated administrative, publishing,
             chapter, RBAC, and finance actions record actor ID/email, action timestamp, and target metadata in D1 for
-            organizational accountability and security.
+            organizational accountability and security. Finance entries also record the responsible assignee,
+            executor, and beneficiary for each spend (a system user and/or a free-text external beneficiary name).
           </li>
           <li>
             <strong>GeoLinks, Shortlinks &amp; QR Codes (<code>links.i-gymyouth.org</code>):</strong> Published Linktree

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  computeResponsibleRollups,
   filterFinanceEntries,
   formatMinorCurrency,
   hasPortfolioPermission,
@@ -9,18 +10,19 @@ import {
   type PortfolioWithPerm,
 } from "../lib/finance";
 import FinancePortfoliosCard from "./FinancePortfoliosCard";
-import FinanceLedgerCard from "./FinanceLedgerCard";
+import FinancePeopleCard from "./FinancePeopleCard";
+import FinanceLedgerCard, { type FinanceEntryPersonPatch } from "./FinanceLedgerCard";
 import FinanceEntryForm from "./FinanceEntryForm";
 import FinancePortfolioAdmin from "./FinancePortfolioAdmin";
 import { isCoreAdmin as checkCoreAdmin } from "../lib/rbac";
 import type {
-  DbUser,
   EventRecord,
   FinanceCadence,
   FinanceEntryKind,
   FinanceEntryRecord,
   FinanceEntryStatus,
   FinancePermission,
+  FinancePersonRecord,
   FinancePortfolioKind,
   FinancePortfolioLinkRecord,
   FinancePortfolioRecord,
@@ -40,11 +42,12 @@ export default function FinancePanel({ user, onBanner }: Props) {
   const [grants, setGrants] = useState<GrantWithUser[]>([]);
   const [rollups, setRollups] = useState<Record<string, PortfolioRollup>>({});
   const [events, setEvents] = useState<Array<Pick<EventRecord, "id" | "slug" | "title" | "chapter_code" | "starts_at">>>([]);
-  const [rosterUsers, setRosterUsers] = useState<DbUser[]>([]);
+  const [people, setPeople] = useState<FinancePersonRecord[]>([]);
 
   // Filter state
   const [filterPortfolio, setFilterPortfolio] = useState("all");
   const [filterKind, setFilterKind] = useState("all");
+  const [filterPerson, setFilterPerson] = useState("all");
 
   // Entry submit form
   const [entryPortfolioId, setEntryPortfolioId] = useState("");
@@ -57,6 +60,10 @@ export default function FinancePanel({ user, onBanner }: Props) {
   const [entryDueAt, setEntryDueAt] = useState("");
   const [entryEventId, setEntryEventId] = useState("");
   const [entryNotes, setEntryNotes] = useState("");
+  const [entryAssignedToId, setEntryAssignedToId] = useState("");
+  const [entryExecutorId, setEntryExecutorId] = useState("");
+  const [entryBeneficiaryId, setEntryBeneficiaryId] = useState("");
+  const [entryBeneficiaryName, setEntryBeneficiaryName] = useState("");
   const [entryReceiptFile, setEntryReceiptFile] = useState<File | null>(null);
 
   // Portfolio create form
@@ -86,6 +93,7 @@ export default function FinancePanel({ user, onBanner }: Props) {
       entries: FinanceEntryRecord[];
       links: FinancePortfolioLinkRecord[];
       grants: GrantWithUser[];
+      people: FinancePersonRecord[];
       rollups: Record<string, PortfolioRollup>;
       events: Array<Pick<EventRecord, "id" | "slug" | "title" | "chapter_code" | "starts_at">>;
     };
@@ -94,6 +102,7 @@ export default function FinancePanel({ user, onBanner }: Props) {
     setEntries(data.entries || []);
     setLinks(data.links || []);
     setGrants(data.grants || []);
+    setPeople(data.people || []);
     setRollups(data.rollups || {});
     setEvents(data.events || []);
 
@@ -106,13 +115,7 @@ export default function FinancePanel({ user, onBanner }: Props) {
 
   useEffect(() => {
     loadFinance();
-    if (isCoreAdmin) {
-      fetch("/api/users")
-        .then((r) => (r.ok ? r.json() : { users: [] }))
-        .then((d: unknown) => setRosterUsers(((d as { users?: DbUser[] }).users) || []))
-        .catch(() => {});
-    }
-  }, [loadFinance, isCoreAdmin]);
+  }, [loadFinance]);
 
   const portfolioMap = new Map(portfolios.map((p) => [p.id, p]));
   const submittablePortfolios = portfolios.filter((p) => hasPortfolioPermission(p.myPermission, "submitter"));
@@ -121,7 +124,14 @@ export default function FinancePanel({ user, onBanner }: Props) {
 
   const upcomingBills = openRecurringBills(entries);
 
-  const visibleEntries = filterFinanceEntries(entries, { portfolioId: filterPortfolio, kind: filterKind });
+  const visibleEntries = filterFinanceEntries(entries, {
+    portfolioId: filterPortfolio,
+    kind: filterKind,
+    personId: filterPerson,
+  });
+  const responsibleRows = computeResponsibleRollups(
+    filterFinanceEntries(entries, { portfolioId: filterPortfolio, kind: filterKind }),
+  );
 
   const handleCreatePortfolio = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -169,6 +179,10 @@ export default function FinancePanel({ user, onBanner }: Props) {
         nextDueAt: entryDueAt || null,
         eventId: entryEventId || null,
         notes: entryNotes,
+        assignedToUserId: entryAssignedToId || null,
+        executorUserId: entryExecutorId || null,
+        beneficiaryUserId: entryBeneficiaryId || null,
+        beneficiaryName: entryBeneficiaryName.trim(),
       }),
     });
     const data = (await res.json().catch(() => ({}))) as { error?: string; entry?: FinanceEntryRecord };
@@ -195,6 +209,10 @@ export default function FinancePanel({ user, onBanner }: Props) {
     setEntryTitle("");
     setEntryVendor("");
     setEntryNotes("");
+    setEntryAssignedToId("");
+    setEntryExecutorId("");
+    setEntryBeneficiaryId("");
+    setEntryBeneficiaryName("");
     setEntryReceiptFile(null);
     onBanner({ kind: "ok", text: `Saved ${entryKind.replace("_", " ")} "${data.entry.title}".` });
     await loadFinance();
@@ -217,6 +235,19 @@ export default function FinancePanel({ user, onBanner }: Props) {
         ? `Marked paid and scheduled next recurring bill cycle.`
         : `Updated entry status to ${status}.`,
     });
+    await loadFinance();
+  };
+
+  const handlePersonChange = async (entryId: string, patch: FinanceEntryPersonPatch) => {
+    const res = await fetch("/api/finance/entries", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id: entryId, ...patch }),
+    });
+    const data = (await res.json().catch(() => ({}))) as { error?: string };
+    if (!res.ok) {
+      onBanner({ kind: "err", text: data.error || "Failed to update entry people." });
+    }
     await loadFinance();
   };
 
@@ -278,21 +309,28 @@ export default function FinancePanel({ user, onBanner }: Props) {
 
       <FinancePortfoliosCard portfolios={portfolios} rollups={rollups} portfolioMap={portfolioMap} />
 
+      <FinancePeopleCard rows={responsibleRows} people={people} portfolioMap={portfolioMap} />
+
       <div className="grid-2" style={{ alignItems: "start" }}>
         <FinanceLedgerCard
           portfolios={portfolios}
           visibleEntries={visibleEntries}
           portfolioMap={portfolioMap}
+          people={people}
           filterPortfolio={filterPortfolio}
           setFilterPortfolio={setFilterPortfolio}
           filterKind={filterKind}
           setFilterKind={setFilterKind}
+          filterPerson={filterPerson}
+          setFilterPerson={setFilterPerson}
           onStatusChange={handleStatusChange}
+          onPersonChange={handlePersonChange}
         />
 
         {submittablePortfolios.length > 0 && (
           <FinanceEntryForm
             submittablePortfolios={submittablePortfolios}
+            people={people}
             events={events}
             entryPortfolioId={entryPortfolioId}
             setEntryPortfolioId={setEntryPortfolioId}
@@ -314,6 +352,14 @@ export default function FinancePanel({ user, onBanner }: Props) {
             setEntryEventId={setEntryEventId}
             entryNotes={entryNotes}
             setEntryNotes={setEntryNotes}
+            entryAssignedToId={entryAssignedToId}
+            setEntryAssignedToId={setEntryAssignedToId}
+            entryExecutorId={entryExecutorId}
+            setEntryExecutorId={setEntryExecutorId}
+            entryBeneficiaryId={entryBeneficiaryId}
+            setEntryBeneficiaryId={setEntryBeneficiaryId}
+            entryBeneficiaryName={entryBeneficiaryName}
+            setEntryBeneficiaryName={setEntryBeneficiaryName}
             setEntryReceiptFile={setEntryReceiptFile}
             onSubmit={handleSubmitEntry}
           />
@@ -325,7 +371,7 @@ export default function FinancePanel({ user, onBanner }: Props) {
           portfolios={portfolios}
           managedPortfolios={managedPortfolios}
           events={events}
-          rosterUsers={rosterUsers}
+          rosterUsers={people}
           grants={grants}
           links={links}
           portfolioMap={portfolioMap}

@@ -379,6 +379,13 @@ export interface FinancePortfolioGrantRecord {
   created_at: string;
 }
 
+/** Minimal user option returned by `/api/finance` for assignee/executor/beneficiary pickers. */
+export interface FinancePersonRecord {
+  id: string;
+  email: string;
+  display_name: string;
+}
+
 export interface FinanceEntryRecord {
   id: string;
   portfolio_id: string;
@@ -399,6 +406,14 @@ export interface FinanceEntryRecord {
   notes: string;
   submitted_by: string | null;
   approved_by: string | null;
+  /** Responsible assignee — the user accountable for this spend (defaults to the submitter). */
+  assigned_to_user_id: string | null;
+  /** User who actually carried out the purchase/activity (defaults to the submitter). */
+  executor_user_id: string | null;
+  /** Beneficiary system user (who benefited / was reimbursed), when they are a GeoHive user. */
+  beneficiary_user_id: string | null;
+  /** Free-text beneficiary for an external person/group who is not a GeoHive user. */
+  beneficiary_name: string;
   paid_at: string | null;
   created_at: string;
   updated_at: string;

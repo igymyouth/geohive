@@ -926,6 +926,11 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     });
     assert.equal(billCreate.status, 201);
     const billJson = await billCreate.json();
+    // Responsible assignee + executor default to the submitter when not picked.
+    assert.equal(billJson.entry.assigned_to_user_id, "usr_coord_in");
+    assert.equal(billJson.entry.executor_user_id, "usr_coord_in");
+    assert.equal(billJson.entry.beneficiary_user_id, null);
+    assert.equal(billJson.entry.beneficiary_name, "");
 
     // Segregation of duties + state machine: pending cannot jump straight to
     // paid, and the submitter (coord) cannot approve their own entry.
@@ -958,6 +963,75 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     assert.equal(billPay.status, 200);
     const billPayJson = await billPay.json();
     assert.ok(billPayJson.spawnedNextId);
+
+    // Entry people (0018): responsible assignee, executor, beneficiary user + free-text name.
+    const badAssignee = await worker.fetch("http://geohive.local/api/finance/entries", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: coordCookie },
+      body: JSON.stringify({
+        portfolioId: pfChildJson.portfolio.id,
+        entryKind: "expense",
+        title: "Ghost Assignee Entry",
+        amountMinor: 100,
+        assignedToUserId: "usr_missing",
+      }),
+    });
+    assert.equal(badAssignee.status, 400);
+
+    const peopleCreate = await worker.fetch("http://geohive.local/api/finance/entries", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: coordCookie },
+      body: JSON.stringify({
+        portfolioId: pfChildJson.portfolio.id,
+        entryKind: "reimbursement",
+        title: "Fieldwork Reimbursement",
+        amountMinor: 2500,
+        assignedToUserId: "usr_admin",
+        executorUserId: "usr_coord_in",
+        beneficiaryUserId: "usr_member1",
+        beneficiaryName: "India chapter students",
+      }),
+    });
+    assert.equal(peopleCreate.status, 201);
+    const peopleJson = await peopleCreate.json();
+    assert.equal(peopleJson.entry.assigned_to_user_id, "usr_admin");
+    assert.equal(peopleJson.entry.executor_user_id, "usr_coord_in");
+    assert.equal(peopleJson.entry.beneficiary_user_id, "usr_member1");
+    assert.equal(peopleJson.entry.beneficiary_name, "India chapter students");
+
+    // Approver/manager can reassign people on an existing entry (null clears).
+    const reassign = await worker.fetch("http://geohive.local/api/finance/entries", {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({
+        id: peopleJson.entry.id,
+        assignedToUserId: "usr_coord_in",
+        executorUserId: "usr_member1",
+        beneficiaryUserId: null,
+        beneficiaryName: "Village school",
+      }),
+    });
+    assert.equal(reassign.status, 200);
+    const reassignJson = await reassign.json();
+    assert.equal(reassignJson.entry.assigned_to_user_id, "usr_coord_in");
+    assert.equal(reassignJson.entry.executor_user_id, "usr_member1");
+    assert.equal(reassignJson.entry.beneficiary_user_id, null);
+    assert.equal(reassignJson.entry.beneficiary_name, "Village school");
+
+    // Workspace people list covers grant holders + users referenced by entries,
+    // and the spawned recurring cycle inherits the original entry's people.
+    const coordFinAfter = await worker.fetch("http://geohive.local/api/finance", {
+      headers: { cookie: coordCookie },
+    });
+    assert.equal(coordFinAfter.status, 200);
+    const coordFinAfterJson = await coordFinAfter.json();
+    for (const expectedPersonId of ["usr_admin", "usr_coord_in", "usr_member1"]) {
+      assert.ok(coordFinAfterJson.people.some((p) => p.id === expectedPersonId), `people missing ${expectedPersonId}`);
+    }
+    const spawnedEntry = coordFinAfterJson.entries.find((e) => e.id === billPayJson.spawnedNextId);
+    assert.ok(spawnedEntry);
+    assert.equal(spawnedEntry.assigned_to_user_id, "usr_coord_in");
+    assert.equal(spawnedEntry.executor_user_id, "usr_coord_in");
 
     // 9. Global surgical per-user feature override kills media access on API
     const disableMedia = await worker.fetch("http://geohive.local/api/users", {

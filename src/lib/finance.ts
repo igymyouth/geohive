@@ -2,6 +2,7 @@ import type {
   FinanceCadence,
   FinanceEntryKind,
   FinanceEntryRecord,
+  FinancePersonRecord,
   FinancePermission,
   FinancePortfolioGrantRecord,
   FinancePortfolioRecord,
@@ -49,13 +50,90 @@ export function openRecurringBills(entries: FinanceEntryRecord[]): FinanceEntryR
 
 export function filterFinanceEntries(
   entries: FinanceEntryRecord[],
-  filters: { portfolioId: string; kind: string },
+  filters: { portfolioId: string; kind: string; personId?: string },
 ): FinanceEntryRecord[] {
   return entries.filter((e) => {
     if (filters.portfolioId !== "all" && e.portfolio_id !== filters.portfolioId) return false;
     if (filters.kind !== "all" && e.entry_kind !== filters.kind) return false;
+    if (filters.personId && filters.personId !== "all") {
+      const people = [
+        e.assigned_to_user_id,
+        e.executor_user_id,
+        e.beneficiary_user_id,
+        e.submitted_by,
+        e.approved_by,
+      ];
+      if (!people.includes(filters.personId)) return false;
+    }
     return true;
   });
+}
+
+/**
+ * The user accountable for an entry: the responsible assignee when set,
+ * otherwise the submitter (pre-0018/legacy entries have no assignee).
+ */
+export function responsibleUserId(entry: FinanceEntryRecord): string | null {
+  return entry.assigned_to_user_id ?? entry.submitted_by ?? null;
+}
+
+export interface ResponsibleRollup {
+  personId: string | null;
+  portfolioId: string;
+  currency: string;
+  paidMinor: number;
+  committedMinor: number;
+  inflowMinor: number;
+  entryCount: number;
+}
+
+/**
+ * "Who spent what, in which project": totals grouped by responsible assignee
+ * (falling back to the submitter) × portfolio × currency. Rejected/cancelled
+ * entries are excluded; inflows count separately from paid/committed outflows.
+ */
+export function computeResponsibleRollups(entries: FinanceEntryRecord[]): ResponsibleRollup[] {
+  const byKey = new Map<string, ResponsibleRollup>();
+  for (const e of entries) {
+    if (e.status === "rejected" || e.status === "cancelled") continue;
+    const personId = responsibleUserId(e);
+    const currency = normalizeCurrencyCode(e.currency);
+    const key = `${personId ?? ""}|${e.portfolio_id}|${currency}`;
+    const bucket =
+      byKey.get(key) ??
+      ({
+        personId,
+        portfolioId: e.portfolio_id,
+        currency,
+        paidMinor: 0,
+        committedMinor: 0,
+        inflowMinor: 0,
+        entryCount: 0,
+      } satisfies ResponsibleRollup);
+    if (isInflowEntryKind(e.entry_kind)) {
+      if (e.status === "approved" || e.status === "paid") bucket.inflowMinor += e.amount_minor;
+    } else if (e.status === "paid") {
+      bucket.paidMinor += e.amount_minor;
+    } else {
+      bucket.committedMinor += e.amount_minor;
+    }
+    bucket.entryCount += 1;
+    byKey.set(key, bucket);
+  }
+  return [...byKey.values()].sort(
+    (a, b) =>
+      a.currency.localeCompare(b.currency) ||
+      (a.personId ?? "").localeCompare(b.personId ?? "") ||
+      a.portfolioId.localeCompare(b.portfolioId),
+  );
+}
+
+export function financePersonLabel(
+  person: Pick<FinancePersonRecord, "email" | "display_name"> | null | undefined,
+  fallbackId?: string | null,
+): string {
+  if (person) return person.display_name?.trim() || person.email || fallbackId || "Unknown user";
+  return fallbackId ? `User ${fallbackId.slice(0, 8)}` : "Unassigned";
 }
 
 export function advanceRecurringDueDate(isoDate: string | null | undefined, cadence: FinanceCadence): string | null {

@@ -14,6 +14,7 @@ import type {
   FinanceEntryKind,
   FinanceEntryRecord,
   FinanceEntryStatus,
+  GeoHiveEnv,
 } from "../../../lib/types";
 
 export const prerender = false;
@@ -33,6 +34,25 @@ const VALID_STATUSES = new Set<FinanceEntryStatus>([
   "rejected",
   "cancelled",
 ]);
+
+function cleanFinanceUserId(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== "string") return "__invalid_user_id__";
+  const trimmed = value.trim().slice(0, 128);
+  return trimmed || null;
+}
+
+async function validateFinancePeople(
+  env: GeoHiveEnv,
+  people: Array<[string | null, string]>,
+): Promise<Response | null> {
+  for (const [userId, label] of people) {
+    if (!userId) continue;
+    const found = await env.DB.prepare("SELECT id FROM users WHERE id = ?1").bind(userId).first<{ id: string }>();
+    if (!found) return Response.json({ error: `${label} user not found.` }, { status: 400 });
+  }
+  return null;
+}
 
 export const POST: APIRoute = async ({ request }) => {
   const env = await getRuntimeEnv();
@@ -54,6 +74,10 @@ export const POST: APIRoute = async ({ request }) => {
     eventId?: string | null;
     notes?: string;
     autoApprove?: boolean;
+    assignedToUserId?: string | null;
+    executorUserId?: string | null;
+    beneficiaryUserId?: string | null;
+    beneficiaryName?: string;
   };
 
   const portfolioId = (body.portfolioId || "").trim();
@@ -97,6 +121,19 @@ export const POST: APIRoute = async ({ request }) => {
     if (!ev) return Response.json({ error: "Referenced event not found." }, { status: 400 });
   }
 
+  // Responsible assignee + executor default to the submitter when not picked;
+  // a beneficiary is only recorded when explicitly chosen/named.
+  const assignedToUserId = cleanFinanceUserId(body.assignedToUserId) ?? user.id;
+  const executorUserId = cleanFinanceUserId(body.executorUserId) ?? user.id;
+  const beneficiaryUserId = cleanFinanceUserId(body.beneficiaryUserId);
+  const peopleError = await validateFinancePeople(env, [
+    [assignedToUserId, "Responsible assignee"],
+    [executorUserId, "Executor"],
+    [beneficiaryUserId, "Beneficiary"],
+  ]);
+  if (peopleError) return peopleError;
+  const beneficiaryName = String(body.beneficiaryName ?? "").trim().slice(0, 120);
+
   // Segregation of duties: a new entry always starts pending — the submitter
   // can never auto-approve their own submission (autoApprove is ignored).
   const initialStatus: FinanceEntryStatus = "pending";
@@ -106,8 +143,9 @@ export const POST: APIRoute = async ({ request }) => {
     `INSERT INTO finance_entries (
        id, portfolio_id, entry_kind, title, vendor_or_source, category,
        amount_minor, currency, is_recurring, cadence, next_due_at, event_id,
-       status, notes, submitted_by, approved_by
-     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)`,
+       status, notes, submitted_by, approved_by,
+       assigned_to_user_id, executor_user_id, beneficiary_user_id, beneficiary_name
+     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)`,
   )
     .bind(
       id,
@@ -126,6 +164,10 @@ export const POST: APIRoute = async ({ request }) => {
       String(body.notes ?? "").trim().slice(0, 1000),
       user.id,
       null,
+      assignedToUserId,
+      executorUserId,
+      beneficiaryUserId,
+      beneficiaryName,
     )
     .run();
 
@@ -135,7 +177,16 @@ export const POST: APIRoute = async ({ request }) => {
     action: "finance.entry_created",
     targetType: "finance_entry",
     targetId: id,
-    metadata: { portfolioId, entryKind, amountMinor, currency, isRecurring },
+    metadata: {
+      portfolioId,
+      entryKind,
+      amountMinor,
+      currency,
+      isRecurring,
+      assignedToUserId,
+      executorUserId,
+      beneficiaryUserId,
+    },
   });
 
   const saved = await env.DB.prepare("SELECT * FROM finance_entries WHERE id = ?1")
@@ -155,6 +206,10 @@ export const PATCH: APIRoute = async ({ request }) => {
     status?: FinanceEntryStatus;
     notes?: string;
     advanceCycle?: boolean;
+    assignedToUserId?: string | null;
+    executorUserId?: string | null;
+    beneficiaryUserId?: string | null;
+    beneficiaryName?: string;
   };
 
   const entryId = (body.id || "").trim();
@@ -167,6 +222,22 @@ export const PATCH: APIRoute = async ({ request }) => {
 
   const access = await requirePortfolioPermission(env, user, existing.portfolio_id, "approver");
   if (!access.ok) return access.response;
+
+  // People fields are optional patches: omit to keep, pass null/"" to clear.
+  const nextAssignedTo =
+    body.assignedToUserId !== undefined ? cleanFinanceUserId(body.assignedToUserId) : existing.assigned_to_user_id;
+  const nextExecutor =
+    body.executorUserId !== undefined ? cleanFinanceUserId(body.executorUserId) : existing.executor_user_id;
+  const nextBeneficiary =
+    body.beneficiaryUserId !== undefined ? cleanFinanceUserId(body.beneficiaryUserId) : existing.beneficiary_user_id;
+  const nextBeneficiaryName =
+    body.beneficiaryName !== undefined ? String(body.beneficiaryName).trim().slice(0, 120) : existing.beneficiary_name;
+  const peopleError = await validateFinancePeople(env, [
+    [nextAssignedTo, "Responsible assignee"],
+    [nextExecutor, "Executor"],
+    [nextBeneficiary, "Beneficiary"],
+  ]);
+  if (peopleError) return peopleError;
 
   const nextStatus: FinanceEntryStatus = VALID_STATUSES.has(body.status as FinanceEntryStatus)
     ? body.status!
@@ -221,14 +292,22 @@ export const PATCH: APIRoute = async ({ request }) => {
          notes = ?2,
          approved_by = ?3,
          paid_at = ?4,
+         assigned_to_user_id = ?5,
+         executor_user_id = ?6,
+         beneficiary_user_id = ?7,
+         beneficiary_name = ?8,
          updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-     WHERE id = ?5 AND status = ?6`,
+     WHERE id = ?9 AND status = ?10`,
   )
     .bind(
       nextStatus,
       body.notes !== undefined ? String(body.notes).trim().slice(0, 1000) : existing.notes,
       approvedBy,
       paidAt,
+      nextAssignedTo,
+      nextExecutor,
+      nextBeneficiary,
+      nextBeneficiaryName,
       existing.id,
       existing.status,
     )
@@ -254,8 +333,9 @@ export const PATCH: APIRoute = async ({ request }) => {
       `INSERT INTO finance_entries (
          id, portfolio_id, entry_kind, title, vendor_or_source, category,
          amount_minor, currency, is_recurring, cadence, next_due_at, event_id,
-         status, notes, submitted_by
-       ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 1, ?9, ?10, ?11, 'pending', ?12, ?13)`,
+         status, notes, submitted_by,
+         assigned_to_user_id, executor_user_id, beneficiary_user_id, beneficiary_name
+       ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 1, ?9, ?10, ?11, 'pending', ?12, ?13, ?14, ?15, ?16, ?17)`,
     )
       .bind(
         spawnedNextId,
@@ -271,6 +351,10 @@ export const PATCH: APIRoute = async ({ request }) => {
         existing.event_id,
         existing.notes,
         existing.submitted_by ?? user.id,
+        nextAssignedTo,
+        nextExecutor,
+        nextBeneficiary,
+        nextBeneficiaryName,
       )
       .run();
   }
@@ -281,7 +365,13 @@ export const PATCH: APIRoute = async ({ request }) => {
     action: "finance.entry_updated",
     targetType: "finance_entry",
     targetId: existing.id,
-    metadata: { nextStatus, spawnedNextId },
+    metadata: {
+      nextStatus,
+      spawnedNextId,
+      assignedToUserId: nextAssignedTo,
+      executorUserId: nextExecutor,
+      beneficiaryUserId: nextBeneficiary,
+    },
   });
 
   const updated = await env.DB.prepare("SELECT * FROM finance_entries WHERE id = ?1")

@@ -44,15 +44,17 @@ export const PUT: APIRoute = async ({ request, url }) => {
   // (Replacement deletes the previous B2 object, so this gate matters.)
   const isManager = hasPortfolioPermission(access.permission, "manager");
   const isSubmitter = entry.submitted_by === gate.user.id;
+  const isResponsibleOrExecutor =
+    entry.assigned_to_user_id === gate.user.id || entry.executor_user_id === gate.user.id;
   if ((entry.status === "approved" || entry.status === "paid") && !isManager) {
     return Response.json(
       { error: "Only portfolio managers can replace receipts on approved or paid entries." },
       { status: 403 },
     );
   }
-  if (!isSubmitter && !isManager) {
+  if (!isSubmitter && !isResponsibleOrExecutor && !isManager) {
     return Response.json(
-      { error: "Forbidden: only the submitter or a portfolio manager can attach a receipt." },
+      { error: "Forbidden: only the submitter, responsible assignee, executor, or a portfolio manager can attach a receipt." },
       { status: 403 },
     );
   }
