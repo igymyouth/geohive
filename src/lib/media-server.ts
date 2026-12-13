@@ -1,5 +1,5 @@
 import type { GeoHiveEnv, MediaAssetRecord, SessionUser } from "./types";
-import { canManageEvent, getEffectiveBaseRole, isActiveUser, isCoreAdmin } from "./rbac";
+import { canManageEvent, getEffectiveBaseRole, isActiveUser, isGlobalMediaAdmin } from "./rbac";
 import { normalizeChapterCode } from "./validation";
 import { writeAuditLog } from "./audit";
 import {
@@ -18,7 +18,7 @@ export function buildMediaPublicUrl(objectKey: string): string {
 
 export function canUserManageAsset(user: SessionUser, chapterCode: string | null): boolean {
   if (!isActiveUser(user)) return false;
-  if (isCoreAdmin(user)) return true;
+  if (isGlobalMediaAdmin(user)) return true;
   if (getEffectiveBaseRole(user) !== "chapter_coordinator") return false;
   return Boolean(
     chapterCode &&
@@ -49,18 +49,21 @@ export function validateUploadParams(
       objectKey: string;
     }
   | { ok: false; status: number; error: string } {
-  if (!isCoreAdmin(user) && !(isActiveUser(user) && getEffectiveBaseRole(user) === "chapter_coordinator")) {
-    return { ok: false, status: 403, error: "Coordinator or Core Admin role required." };
+  const globalMedia = isGlobalMediaAdmin(user);
+  if (!globalMedia && !(isActiveUser(user) && getEffectiveBaseRole(user) === "chapter_coordinator")) {
+    return { ok: false, status: 403, error: "Coordinator, Media Admin, or Core Admin role required." };
   }
 
   const visibility: MediaVisibility = params.visibility === "tlm" ? "tlm" : "public";
   const rawChapter = normalizeChapterCode(params.chapterCode);
-  const chapterCode = isCoreAdmin(user) ? rawChapter : normalizeChapterCode(user.chapterCode);
+  // Global media admins (incl. Core Admins) may choose any chapter scope or none (global);
+  // coordinators are forced to their own chapter.
+  const chapterCode = globalMedia ? rawChapter : normalizeChapterCode(user.chapterCode);
 
-  if (!isCoreAdmin(user) && rawChapter && rawChapter !== chapterCode) {
+  if (!globalMedia && rawChapter && rawChapter !== chapterCode) {
     return { ok: false, status: 403, error: "Forbidden for another chapter." };
   }
-  if (!isCoreAdmin(user) && visibility === "public" && !chapterCode) {
+  if (!globalMedia && visibility === "public" && !chapterCode) {
     return { ok: false, status: 403, error: "Chapter coordinators must scope uploads to their chapter." };
   }
 
@@ -194,7 +197,7 @@ export async function canUserAccessAssetDelete(
   user: SessionUser,
   asset: MediaAssetRecord,
 ): Promise<boolean> {
-  if (isCoreAdmin(user)) return true;
+  if (isGlobalMediaAdmin(user)) return true;
   if (!isActiveUser(user) || user.role !== "chapter_coordinator") return false;
   if (asset.uploaded_by === user.id) return true;
   if (asset.chapter_code && canManageEvent(user, asset.chapter_code)) return true;

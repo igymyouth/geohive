@@ -1274,6 +1274,47 @@ describe("GeoHive Built Worker + D1 Integration", () => {
       headers: { cookie: coordCookie },
     });
     assert.equal(mediaDenied.status, 403);
+
+    // Media Admin role (0021): seeded template, assignable by Core Admins, grants
+    // global (unscoped) media listing without Core Admin. Restored afterwards.
+    const mediaRoleRes = await worker.fetch("http://geohive.local/api/users", {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({ id: "usr_member1", role: "media_admin" }),
+    });
+    assert.equal(mediaRoleRes.status, 200);
+    const mediaRoleJson = await mediaRoleRes.json();
+    assert.equal(mediaRoleJson.user.role, "media_admin");
+
+    const mediaAdminList = await worker.fetch("http://geohive.local/api/media", {
+      headers: { cookie: memberCookie },
+    });
+    assert.equal(mediaAdminList.status, 200);
+    const mediaAdminListJson = await mediaAdminList.json();
+    assert.ok(Array.isArray(mediaAdminListJson.assets));
+
+    const mediaAdminDash = await (await worker.fetch("http://geohive.local/dashboard", { headers: { cookie: memberCookie } })).text();
+    assert.ok(mediaAdminDash.includes("Media &amp; B2"));
+
+    // Capability passed (503 = B2 unconfigured in harness, not a 403 capability/role denial).
+    const mediaAdminUploadUrl = await worker.fetch("http://geohive.local/api/media/upload-url", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: memberCookie },
+      body: JSON.stringify({ filename: "test.png", contentType: "image/png", visibility: "public", bytes: 10 }),
+    });
+    assert.equal(mediaAdminUploadUrl.status, 503);
+
+    const mediaRoleRestore = await worker.fetch("http://geohive.local/api/users", {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: adminCookie },
+      body: JSON.stringify({ id: "usr_member1", role: "member" }),
+    });
+    assert.equal(mediaRoleRestore.status, 200);
+
+    const mediaAfterRestore = await worker.fetch("http://geohive.local/api/media", {
+      headers: { cookie: memberCookie },
+    });
+    assert.equal(mediaAfterRestore.status, 403);
   });
 
   it("serves /privacy and /terms compliance pages, legal footer links, and enforces explicit registration consent", async () => {

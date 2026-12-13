@@ -2,7 +2,7 @@ import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../lib/cf-env";
 import { requireFeatureAccess } from "../../../lib/features-server";
 import { getB2Object, isAllowedMediaMime, isSafeObjectKey, parseB2Config } from "../../../lib/b2";
-import { canManageEvent } from "../../../lib/rbac";
+import { canManageEvent, isGlobalMediaAdmin } from "../../../lib/rbac";
 import {
   MAX_PRESIGNED_UPLOAD_BYTES,
   recordMediaAsset,
@@ -72,7 +72,7 @@ export const POST: APIRoute = async ({ request }) => {
       .bind(body.tlmItemId)
       .first<{ chapter_code: string | null }>();
     if (!tlmItem) return Response.json({ error: "Referenced TLM item not found." }, { status: 400 });
-    if (!canManageEvent(user, tlmItem.chapter_code)) {
+    if (!canManageEvent(user, tlmItem.chapter_code) && !isGlobalMediaAdmin(user)) {
       return Response.json({ error: "Forbidden for this TLM item's chapter." }, { status: 403 });
     }
   }

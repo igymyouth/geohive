@@ -71,10 +71,11 @@ describe("GeoHive Core Libraries", () => {
   let dashboardEventsLib;
   let cmsEventsLib;
   let geoMapsLib;
+  let mediaServerLib;
 
   before(async () => {
     fs.mkdirSync(TMP_TEST_OUT, { recursive: true });
-    [rbac, tickets, emailLib, validation, firestore, firebaseJwt, icsLib, tlmLib, githubLib, b2Lib, membersLib, financeLib, eventsEmailLib, cmsLib, linksLib, qrLib, htmlSanitize, sessionLib, cfPurgeLib, previewLib, dashboardTabsLib, chaptersCsvLib, turnstileLib, dashboardEventsLib, cmsEventsLib, geoMapsLib] = await Promise.all([
+    [rbac, tickets, emailLib, validation, firestore, firebaseJwt, icsLib, tlmLib, githubLib, b2Lib, membersLib, financeLib, eventsEmailLib, cmsLib, linksLib, qrLib, htmlSanitize, sessionLib, cfPurgeLib, previewLib, dashboardTabsLib, chaptersCsvLib, turnstileLib, dashboardEventsLib, cmsEventsLib, geoMapsLib, mediaServerLib] = await Promise.all([
       loadTsModule("src/lib/rbac.ts"),
       loadTsModule("src/lib/tickets.ts"),
       loadTsModule("src/lib/email.ts"),
@@ -101,6 +102,7 @@ describe("GeoHive Core Libraries", () => {
       loadTsModule("src/lib/dashboard-events.ts"),
       loadTsModule("src/lib/cms-events.ts"),
       loadTsModule("src/lib/geo-maps.ts"),
+      loadTsModule("src/lib/media-server.ts"),
     ]);
   });
 
@@ -125,6 +127,45 @@ describe("GeoHive Core Libraries", () => {
     assert.equal(rbac.canManageEvent(coordIn, null), false);
     assert.equal(rbac.canManageEvent(member, "in"), false);
     assert.equal(rbac.canManageEvent(suspended, "in"), false);
+
+    // Global Media Admin (0021): media scope everywhere, no chapter lock, no Core Admin needed.
+    const mediaAdmin = { id: "4", email: "d@x.org", displayName: "D", role: "media_admin", chapterCode: null, status: "active" };
+    assert.equal(rbac.isGlobalMediaAdmin(mediaAdmin), true);
+    assert.equal(rbac.isGlobalMediaAdmin(core), true);
+    assert.equal(rbac.isGlobalMediaAdmin(coordIn), false);
+    assert.equal(rbac.isGlobalMediaAdmin(member), false);
+    assert.equal(rbac.isGlobalMediaAdmin({ ...mediaAdmin, status: "suspended" }), false);
+    const globalUpload = mediaServerLib.validateUploadParams(mediaAdmin, {
+      filename: "Hero.PNG",
+      contentType: "image/png",
+      visibility: "public",
+      chapterCode: null,
+      bytes: 10,
+      maxBytes: 1000,
+    });
+    assert.equal(globalUpload.ok, true);
+    assert.equal(globalUpload.chapterCode, null);
+    assert.ok(globalUpload.objectKey.startsWith("public/global/"));
+    const chapterUpload = mediaServerLib.validateUploadParams(mediaAdmin, {
+      filename: "fall.jpg",
+      contentType: "image/jpeg",
+      visibility: "public",
+      chapterCode: "ca",
+      bytes: 10,
+      maxBytes: 1000,
+    });
+    assert.equal(chapterUpload.ok, true);
+    assert.equal(chapterUpload.chapterCode, "ca");
+    assert.ok(chapterUpload.objectKey.startsWith("public/ca/"));
+    assert.equal(
+      mediaServerLib.validateUploadParams(member, {
+        filename: "x.png", contentType: "image/png", visibility: "public", chapterCode: "in", bytes: 1, maxBytes: 1000,
+      }).ok,
+      false,
+    );
+    assert.equal(mediaServerLib.canUserManageAsset(mediaAdmin, "ca"), true);
+    assert.equal(mediaServerLib.canUserManageAsset(mediaAdmin, null), true);
+    assert.equal(mediaServerLib.canUserManageAsset(member, "in"), false);
 
     assert.equal(rbac.canDispatchDeploy(coordIn, "chapter"), true);
     assert.equal(rbac.canDispatchDeploy(coordIn, "global"), false);

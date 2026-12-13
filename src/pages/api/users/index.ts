@@ -78,6 +78,14 @@ export const POST: APIRoute = async ({ request }) => {
       { status: 400 },
     );
   }
+  // The global Media Admin role is Core-Admin-only to assign: its holders act
+  // across every chapter, beyond any delegated role editor's own scope.
+  if (requestedRole === "media_admin" && !isCoreAdmin(user)) {
+    return Response.json(
+      { error: "Forbidden: Core Admin required to assign the Media Admin role." },
+      { status: 403 },
+    );
+  }
 
   // Chapter tenancy: non-Core-Admin editors may only create users in their
   // own chapter (rank/capability ceiling is enforced separately below).
@@ -189,6 +197,12 @@ export const PATCH: APIRoute = async ({ request }) => {
       return Response.json(
         { error: `Unknown RBAC role "${candidate}". Create it in the Role Table first.` },
         { status: 400 },
+      );
+    }
+    if (candidate === "media_admin" && !isCoreAdmin(user)) {
+      return Response.json(
+        { error: "Forbidden: Core Admin required to assign the Media Admin role." },
+        { status: 403 },
       );
     }
     nextRole = nextRoleRow.slug;

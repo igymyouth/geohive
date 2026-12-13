@@ -136,6 +136,18 @@ export function isCoreAdmin(user: SessionUser | null): boolean {
   return isActiveUser(user) && getEffectiveBaseRole(user) === "core_admin";
 }
 
+/**
+ * Global media administrators: Core Admins plus holders of the seeded
+ * `media_admin` role (migration 0021). Unlike chapter coordinators they are
+ * not chapter-locked — they may upload/list/delete media in any scope.
+ * Assigning the media_admin role itself is Core-Admin-only (see /api/users).
+ */
+export function isGlobalMediaAdmin(user: SessionUser | null): boolean {
+  if (!isActiveUser(user)) return false;
+  if (isCoreAdmin(user)) return true;
+  return normalizeRoleSlug(user.role ?? "") === "media_admin";
+}
+
 export function resolveUserCapabilities(
   user: SessionUser | null,
   globalToggles: FeatureOverrides = {},

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { uploadGeoHiveMedia, type SerializedMediaAsset } from "../lib/client-media";
-import { isCoreAdmin as checkCoreAdmin } from "../lib/rbac";
+import { isCoreAdmin as checkCoreAdmin, isGlobalMediaAdmin as checkGlobalMediaAdmin } from "../lib/rbac";
 import type { SessionUser } from "../lib/types";
 
 interface Props {
@@ -16,6 +16,8 @@ function formatBytes(bytes: number): string {
 
 export default function MediaLibraryPanel({ user, onBanner }: Props) {
   const isCoreAdmin = checkCoreAdmin(user);
+  // Global media admins choose any chapter scope (or global) like Core Admins do.
+  const canChooseChapter = isCoreAdmin || checkGlobalMediaAdmin(user);
   const [b2Configured, setB2Configured] = useState(true);
   const [assets, setAssets] = useState<SerializedMediaAsset[]>([]);
   const [visibilityFilter, setVisibilityFilter] = useState<"all" | "public" | "tlm">("all");
@@ -55,7 +57,7 @@ export default function MediaLibraryPanel({ user, onBanner }: Props) {
       const { asset, convertedWebp } = await uploadGeoHiveMedia({
         file: selectedFile,
         visibility,
-        chapterCode: isCoreAdmin ? chapterCode || null : user.chapterCode,
+        chapterCode: canChooseChapter ? chapterCode || null : user.chapterCode,
         convertWebp,
         maxWidth,
       });
@@ -145,10 +147,10 @@ export default function MediaLibraryPanel({ user, onBanner }: Props) {
             <label htmlFor="media-chap">Chapter Scope (ISO-2)</label>
             <input
               id="media-chap"
-              value={isCoreAdmin ? chapterCode : user.chapterCode || ""}
-              disabled={!isCoreAdmin}
+              value={canChooseChapter ? chapterCode : user.chapterCode || ""}
+              disabled={!canChooseChapter}
               onChange={(e) => setChapterCode(e.target.value)}
-              placeholder={isCoreAdmin ? "global or in, ca..." : user.chapterCode || ""}
+              placeholder={canChooseChapter ? "global or in, ca..." : user.chapterCode || ""}
             />
           </div>
         </div>
