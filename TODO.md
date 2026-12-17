@@ -22,6 +22,9 @@
   4. Optional: Dedicated Chapter Geo Maps CMS Panel and GeoLinks 1-click shortlink shortcuts.
   5. Visual redesign of the GeoHive control panel (dashboard) — see dedicated section below.
 
+## Recently Completed (2026-12-17 — PR preview URLs fixed; branch `fix/preview-urls`)
+- [x] `pr-<N>-geohive.geohive.workers.dev` previews returned Cloudflare error 1042 (seen on PR #3): the custom-domain `routes` entry turns `workers_dev` off and preview URLs followed it. `wrangler.jsonc` now sets `workers_dev: false` (production stays on `geohive.i-gymyouth.org`) + `preview_urls: true`, same fix as igymweb `496e029`. Previews come back after the next production deploy (merge to `main`). Note: PR previews bind the **production** D1, so a preview of a PR with a new migration fails on the new tables/columns until that migration is applied remotely.
+
 ## Recently Completed (2026-12-14 — Media Library multi-file upload; branch `feat/media-multi-upload`, not pushed)
 - [x] **Media Library batch upload:** the upload field accepts multiple files and uploads them one after another through the existing `uploadGeoHiveMedia` / `PUT /api/media/upload` path (same RBAC, visibility, chapter scope and WebP options per file). The button shows "Uploading N of M", failures are listed per file instead of aborting the batch, and the last batch offers **Copy all URLs** / **Download links.txt** (absolute public URLs). UI-only change in `src/components/MediaLibraryPanel.tsx`; no API, schema or storage changes. Motivation: uploading the igymweb chapter-atlas photo sets (Sri Lanka 69, Austria 123, Australia 143 WebP files). Verified: `cf-typegen`, lint (style + `astro check` 0 errors + `tsc`), build, test 52/52.
 
