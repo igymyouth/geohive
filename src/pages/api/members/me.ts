@@ -1,16 +1,34 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../lib/cf-env";
 import { requireFeatureAccess } from "../../../lib/features-server";
-import { normalizeSlug } from "../../../lib/validation";
-import {
-  correlateUserWithChapterMembers,
-  sanitizePublicUrl,
-  validateMemberLinks,
-} from "../../../lib/members";
+import { correlateUserWithChapterMembers } from "../../../lib/members";
 import { writeAuditLog } from "../../../lib/audit";
-import type { ChapterMemberRecord } from "../../../lib/types";
+import { purgeWaitUntil, queueCachePurge } from "../../../lib/cf-purge";
+import {
+  applyProfileEdit,
+  buildProfileEdit,
+  canReviewChapter,
+  isMemberSlugTaken,
+  memberPagePurgeUrls,
+  parsePendingProfile,
+  profileEditFromMember,
+  type ProfileEditBody,
+} from "../../../lib/leaders";
+import type { ChapterMemberRecord, SessionUser } from "../../../lib/types";
 
 export const prerender = false;
+
+function serializeSelf(profile: ChapterMemberRecord | null, user: SessionUser) {
+  if (!profile) return { profile: null, pending: null, reviewNote: "", canSelfPublish: false };
+  const { pending_json, pending_submitted_at, review_note, ...live } = profile;
+  return {
+    profile: live,
+    pending: parsePendingProfile(pending_json),
+    pendingSubmittedAt: pending_submitted_at ?? null,
+    reviewNote: review_note ?? "",
+    canSelfPublish: canReviewChapter(user, profile.chapter_code),
+  };
+}
 
 export const GET: APIRoute = async ({ request }) => {
   const env = await getRuntimeEnv();
@@ -23,13 +41,16 @@ export const GET: APIRoute = async ({ request }) => {
     .bind(user.id)
     .first<ChapterMemberRecord>();
 
-  return Response.json(
-    { profile: profile ?? null },
-    { headers: { "cache-control": "no-store" } },
-  );
+  return Response.json(serializeSelf(profile ?? null, user), { headers: { "cache-control": "no-store" } });
 };
 
-export const PUT: APIRoute = async ({ request }) => {
+/**
+ * Members edit their own public page. Chapter coordinators and core admins
+ * (who could approve it anyway) publish directly; everyone else's edit is
+ * stored as pending and stays off the public site until a coordinator
+ * approves it in the Reviews tab. The live version stays up meanwhile.
+ */
+export const PUT: APIRoute = async ({ request, locals }) => {
   const env = await getRuntimeEnv();
   const gate = await requireFeatureAccess(env, request, "profile");
   if (!gate.ok) return gate.response;
@@ -45,17 +66,7 @@ export const PUT: APIRoute = async ({ request }) => {
     );
   }
 
-  const body = (await request.json().catch(() => ({}))) as {
-    slug?: string;
-    institution?: string;
-    photoUrl?: string;
-    bio?: string;
-    bioMd?: string;
-    researchInterests?: string;
-    linksJson?: unknown;
-    consentAccepted?: unknown;
-  };
-
+  const body = (await request.json().catch(() => ({}))) as ProfileEditBody & { consentAccepted?: unknown };
   if (body.consentAccepted !== true) {
     return Response.json(
       { error: "Please confirm the public profile and under-16 guardian notice before saving your page." },
@@ -63,67 +74,40 @@ export const PUT: APIRoute = async ({ request }) => {
     );
   }
 
-  let nextSlug = existing.slug;
-  if (body.slug !== undefined) {
-    const normalized = normalizeSlug(body.slug);
-    if (!normalized || normalized.length < 2) {
-      return Response.json({ error: "Profile slug must be at least 2 characters." }, { status: 400 });
-    }
-    const dupe = await env.DB.prepare("SELECT id FROM chapter_members WHERE slug = ?1 AND id != ?2")
-      .bind(normalized, existing.id)
-      .first<{ id: string }>();
-    if (dupe) {
-      return Response.json({ error: `Slug "${normalized}" is already in use.` }, { status: 409 });
-    }
-    nextSlug = normalized;
+  const selfPublish = canReviewChapter(user, existing.chapter_code);
+  // Successive edits build on the pending version so nothing typed is lost.
+  const base = (!selfPublish && parsePendingProfile(existing.pending_json)) || profileEditFromMember(existing);
+  const built = buildProfileEdit(base, body);
+  if (!built.ok) return Response.json({ error: built.error }, { status: 400 });
+  const edit = built.edit;
+  if (edit.slug !== existing.slug && (await isMemberSlugTaken(env.DB, edit.slug, existing.id))) {
+    return Response.json({ error: `Slug "${edit.slug}" is already in use.` }, { status: 409 });
   }
 
-  let nextLinksJson = existing.links_json;
-  if (body.linksJson !== undefined) {
-    const check = validateMemberLinks(body.linksJson);
-    if (!check.ok) return Response.json({ error: check.error }, { status: 400 });
-    nextLinksJson = check.json;
-  }
-
-  await env.DB.prepare(
-    `UPDATE chapter_members
-     SET slug = ?1,
-         institution = ?2,
-         photo_url = ?3,
-         bio = ?4,
-         bio_md = ?5,
-         research_interests = ?6,
-         links_json = ?7,
-         updated_by = ?8,
-         updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-     WHERE id = ?9`,
-  )
-    .bind(
-      nextSlug,
-      body.institution !== undefined ? body.institution.trim().slice(0, 160) : existing.institution,
-      body.photoUrl !== undefined ? sanitizePublicUrl(body.photoUrl, true) : existing.photo_url,
-      body.bio !== undefined ? body.bio.trim().slice(0, 1000) : existing.bio,
-      body.bioMd !== undefined ? body.bioMd.trim().slice(0, 12000) : existing.bio_md,
-      body.researchInterests !== undefined
-        ? body.researchInterests.trim().slice(0, 300)
-        : existing.research_interests,
-      nextLinksJson,
-      user.id,
-      existing.id,
+  if (selfPublish) {
+    await applyProfileEdit(env.DB, existing.id, edit, user.id);
+    queueCachePurge(env, "igymweb", memberPagePurgeUrls(existing.slug, edit.slug), purgeWaitUntil(locals));
+  } else {
+    await env.DB.prepare(
+      `UPDATE chapter_members
+       SET pending_json = ?1, pending_submitted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), review_note = ''
+       WHERE id = ?2`,
     )
-    .run();
+      .bind(JSON.stringify(edit), existing.id)
+      .run();
+  }
 
   await writeAuditLog(env, {
     actorId: user.id,
     actorEmail: user.email,
-    action: "member_profile.updated",
+    action: selfPublish ? "member_profile.updated" : "member_profile.submitted",
     targetType: "chapter_member",
     targetId: existing.id,
-    metadata: { slug: nextSlug, consentAccepted: true },
+    metadata: { slug: edit.slug, consentAccepted: true, awaitingReview: !selfPublish },
   });
 
   const updated = await env.DB.prepare("SELECT * FROM chapter_members WHERE id = ?1")
     .bind(existing.id)
     .first<ChapterMemberRecord>();
-  return Response.json({ profile: updated });
+  return Response.json({ ...serializeSelf(updated ?? null, user), awaitingReview: !selfPublish });
 };

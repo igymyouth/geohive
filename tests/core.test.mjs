@@ -698,26 +698,26 @@ describe("GeoHive Core Libraries", () => {
     };
     assert.deepEqual(
       dashboardTabsLib.visibleTabsForUser(admin, allCaps).map(([k]) => k),
-      ["events", "chapters", "geomaps", "links", "tlm", "media", "expenses", "deploys", "igymweb", "configs", "users", "emails", "profile"],
+      ["events", "chapters", "reviews", "geomaps", "links", "tlm", "media", "expenses", "deploys", "igymweb", "configs", "users", "emails", "profile", "outreach"],
     );
     // Email Oracle tab is Core-Admin-only even with the email capability on.
     assert.deepEqual(
       dashboardTabsLib.visibleTabsForUser(member, { profile: true, email: true }).map(([k]) => k),
-      ["profile"],
+      ["profile", "outreach"],
     );
     assert.deepEqual(
       dashboardTabsLib.visibleTabsForUser(member, { profile: true }).map(([k]) => k),
-      ["profile"],
+      ["profile", "outreach"],
     );
     // TLM tab requires manage-any-event: a plain member with only the tlm
     // flag sees no TLM tab; a coordinator does.
     assert.deepEqual(
       dashboardTabsLib.visibleTabsForUser(member, { tlm: true, profile: true }).map(([k]) => k),
-      ["profile"],
+      ["profile", "outreach"],
     );
     assert.deepEqual(
       dashboardTabsLib.visibleTabsForUser(coord, { tlm: true, profile: true }).map(([k]) => k),
-      ["tlm", "profile"],
+      ["tlm", "profile", "outreach"],
     );
     assert.equal(dashboardTabsLib.canManageAnyEvent(member, {}), false);
     assert.equal(dashboardTabsLib.canManageAnyEvent(member, { cms: true }), true);

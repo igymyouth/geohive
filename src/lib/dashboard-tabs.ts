@@ -14,6 +14,8 @@ export type DashboardTabKey =
   | "media"
   | "expenses"
   | "profile"
+  | "outreach"
+  | "reviews"
   | "configs"
   | "deploys"
   | "users"
@@ -36,6 +38,7 @@ export function visibleTabsForUser(
   return [
     ...(caps.events ? ([["events", "Events & Registration"]] as Array<[DashboardTabKey, string]>) : []),
     ...(caps.cms ? ([["chapters", "Members Sheet & CMS"]] as Array<[DashboardTabKey, string]>) : []),
+    ...(caps.cms ? ([["reviews", "Leader Reviews"]] as Array<[DashboardTabKey, string]>) : []),
     ...(caps.cms ? ([["geomaps", "Geo Maps"]] as Array<[DashboardTabKey, string]>) : []),
     ...(caps.links ? ([["links", "GeoLinks & QR"]] as Array<[DashboardTabKey, string]>) : []),
     ...(caps.tlm && manageAny ? ([["tlm", "TLM / LMS"]] as Array<[DashboardTabKey, string]>) : []),
@@ -49,5 +52,6 @@ export function visibleTabsForUser(
     // the underlying APIs enforce the same gate regardless of tab visibility.
     ...(isCoreAdmin(user) ? ([["emails", "Email Oracle"]] as Array<[DashboardTabKey, string]>) : []),
     ...(caps.profile ? ([["profile", "My Personal Page"]] as Array<[DashboardTabKey, string]>) : []),
+    ...(caps.profile ? ([["outreach", "My Outreach"]] as Array<[DashboardTabKey, string]>) : []),
   ];
 }

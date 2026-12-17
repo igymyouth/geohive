@@ -25,6 +25,7 @@ interface Props {
   handleSaveSheetRow: (m: ChapterMemberRecord) => void;
   startEditMember: (m: ChapterMemberRecord) => void;
   handleDeleteMember: (m: ChapterMemberRecord) => void;
+  handleLinkMember: (m: ChapterMemberRecord) => void;
   handleExportCsv: () => void;
 }
 
@@ -50,6 +51,7 @@ export default function MemberSheetTable(props: Props) {
     handleSaveSheetRow,
     startEditMember,
     handleDeleteMember,
+    handleLinkMember,
     handleExportCsv,
   } = props;
 
@@ -300,6 +302,16 @@ export default function MemberSheetTable(props: Props) {
                                 >
                                   Bio
                                 </button>
+                                {!m.user_id && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleLinkMember(m)}
+                                    className="btn btn-ghost btn-sm"
+                                    title="Link a GeoHive account (or send an invite) so this leader can edit their own page and plan outreach"
+                                  >
+                                    Link account
+                                  </button>
+                                )}
                                 <button
                                   type="button"
                                   onClick={() => handleDeleteMember(m)}
