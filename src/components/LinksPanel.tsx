@@ -245,13 +245,13 @@ export default function LinksPanel({ user, onBanner }: Props) {
   return (
     <div style={{ display: "grid", gap: "1.5rem" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem" }}>
-        <div style={{ display: "flex", gap: "0.5rem" }}>
+        <div className="subtabs" role="group" aria-label="Short links sections">
           <button
             type="button"
             className={`btn btn-sm ${subTab === "links" ? "btn-primary" : "btn-ghost"}`}
             onClick={() => setSubTab("links")}
           >
-            Links, Shortlinks &amp; QR ({links.length})
+            Links &amp; QR codes ({links.length})
           </button>
           <button
             type="button"

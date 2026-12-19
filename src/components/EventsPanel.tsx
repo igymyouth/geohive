@@ -293,7 +293,7 @@ export default function EventsPanel({
   };
 
   return (
-        <div className="grid-2" style={{ alignItems: "start" }}>
+        <div className="grid-2 grid-2--list" style={{ alignItems: "start" }}>
           <EventsListCard
             initialUser={initialUser}
             isCoreAdmin={isCoreAdmin}

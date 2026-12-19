@@ -236,6 +236,7 @@ export default function DashboardApp({ initialUser }: Props) {
           <span className="eyebrow">{TAB_META[tab] ? groups.find((g) => g.group === TAB_META[tab].group)?.label : "GeoHive"}</span>
           <h2>{activeLabel}</h2>
           {TAB_META[tab] && <p>{TAB_META[tab].blurb}</p>}
+          <div className="dash-panel-meta">
           {TAB_META[tab]?.steps.length > 0 && (
             <details className="dash-howto">
               <summary>How this works</summary>
@@ -247,6 +248,7 @@ export default function DashboardApp({ initialUser }: Props) {
             </details>
           )}
           <p className="dash-panel-hint">Save before switching sections: unsaved changes are not kept.</p>
+          </div>
         </header>
 
         {banner && (

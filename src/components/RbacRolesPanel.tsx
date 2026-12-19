@@ -263,7 +263,7 @@ export default function RbacRolesPanel({ initialUser, onBanner, onAuthRefresh }:
       onBanner({ kind: "err", text: data.error || "Failed to update override." });
       return;
     }
-    onBanner({ kind: "ok", text: `Updated surgical "${feature}" gate for ${targetUser.display_name}.` });
+    onBanner({ kind: "ok", text: `Updated "${feature}" access for ${targetUser.display_name}.` });
     await Promise.all([loadAll(), onAuthRefresh()]);
   };
 
@@ -284,7 +284,7 @@ export default function RbacRolesPanel({ initialUser, onBanner, onAuthRefresh }:
               </p>
             </div>
             <button type="button" className="btn btn-ghost btn-sm" onClick={resetRoleForm}>
-              + New Custom Role
+              + New role
             </button>
           </div>
 
@@ -350,7 +350,7 @@ export default function RbacRolesPanel({ initialUser, onBanner, onAuthRefresh }:
 
         <form onSubmit={handleSaveRole} className="card">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
-            <h3 style={{ marginTop: 0 }}>{editingSlug ? `Edit Role: ${editingSlug}` : "Create Custom Role"}</h3>
+            <h3 style={{ marginTop: 0 }}>{editingSlug ? `Edit role · ${editingSlug}` : "New role"}</h3>
             {editingSlug && (
               <button type="button" className="btn btn-ghost btn-sm" onClick={resetRoleForm}>
                 Cancel Edit
@@ -473,7 +473,7 @@ export default function RbacRolesPanel({ initialUser, onBanner, onAuthRefresh }:
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Member &amp; Per-User Surgical Overrides</th>
+                  <th>Person &amp; extra access</th>
                   <th>Assigned Role / Chapter</th>
                   <th>Status &amp; Actions</th>
                 </tr>

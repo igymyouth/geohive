@@ -415,7 +415,7 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
-        <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap" }}>
+        <div className="subtabs" role="group" aria-label="Chapter & members sections">
           <button
             type="button"
             onClick={() => setSubView("sheet")}
@@ -443,14 +443,14 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
               onClick={() => setSubView("pages")}
               className={`btn btn-sm ${subView === "pages" ? "btn-primary" : "btn-ghost"}`}
             >
-              Normal Pages CMS
+              Site pages
             </button>
           )}
         </div>
 
         {isCoreAdmin && (
           <button type="button" onClick={handleImportFirestore} className="btn btn-ghost btn-sm">
-            Sync from igymweb Firestore
+            Import from i-gymyouth.org
           </button>
         )}
       </div>

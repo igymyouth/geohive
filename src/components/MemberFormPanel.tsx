@@ -46,7 +46,7 @@ export default function MemberFormPanel(props: Props) {
             <form onSubmit={onSubmit} className="card">
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
                 <h4 style={{ marginTop: 0 }}>
-                  {editingMemberId ? `Edit Full Profile: ${memName}` : "Add Member Row"}
+                  {editingMemberId ? `Edit member · ${memName}` : "Add a member"}
                 </h4>
                 {editingMemberId && (
                   <button type="button" className="btn btn-ghost btn-sm" onClick={onCancelEdit}>
@@ -104,7 +104,7 @@ export default function MemberFormPanel(props: Props) {
                 </div>
                 {isCoreAdmin && (
                   <div className="field">
-                    <label htmlFor="mem-uid">Correlated GeoHive User</label>
+                    <label htmlFor="mem-uid">Linked GeoHive account</label>
                     <select id="mem-uid" value={memUserId} onChange={(e) => setMemUserId(e.target.value)}>
                       <option value="">-- Unlinked --</option>
                       {rosterUsers.map((u) => (

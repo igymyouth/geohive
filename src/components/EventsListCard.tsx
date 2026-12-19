@@ -24,7 +24,7 @@ export default function EventsListCard(props: Props) {
           <div className="card">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap", marginBottom: "1rem" }}>
               <h3 style={{ margin: 0 }}>Events ({events.length})</h3>
-              <div style={{ display: "flex", gap: "0.4rem" }}>
+              <div className="seg" role="group" aria-label="View">
                 <button
                   type="button"
                   onClick={() => setEventsView("list")}

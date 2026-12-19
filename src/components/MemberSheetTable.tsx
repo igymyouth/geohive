@@ -60,12 +60,11 @@ export default function MemberSheetTable(props: Props) {
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap", marginBottom: "0.9rem" }}>
               <div>
                 <h3 style={{ margin: 0 }}>
-                  Members Directory Sheet ({filteredMembers.length}
+                  Member sheet ({filteredMembers.length}
                   {filteredMembers.length !== allMembers.length ? ` of ${allMembers.length}` : ""})
                 </h3>
                 <p style={{ margin: 0, fontSize: "0.84rem" }}>
-                  Spreadsheet-style editor replacing <em>GYM members 2026 Updated list</em>. Edit any allowed cell
-                  inline and click <strong>Save</strong>.
+                  Edit cells directly in the table, then press <strong>Save</strong> on that row.
                 </p>
               </div>
               <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexWrap: "wrap" }}>
@@ -300,7 +299,7 @@ export default function MemberSheetTable(props: Props) {
                                   onClick={() => startEditMember(m)}
                                   className="btn btn-ghost btn-sm"
                                 >
-                                  Bio
+                                  Edit
                                 </button>
                                 {!m.user_id && (
                                   <button
@@ -317,7 +316,7 @@ export default function MemberSheetTable(props: Props) {
                                   onClick={() => handleDeleteMember(m)}
                                   className="btn btn-ghost btn-sm"
                                 >
-                                  Del
+                                  Delete
                                 </button>
                               </div>
                             )}

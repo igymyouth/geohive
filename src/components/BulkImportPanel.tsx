@@ -12,7 +12,7 @@ export default function BulkImportPanel(props: Props) {
 
   return (
             <form onSubmit={onSubmit} className="card">
-              <h4 style={{ marginTop: 0 }}>Paste Rows from Spreadsheet (CSV / TSV)</h4>
+              <h4 style={{ marginTop: 0 }}>Paste from a spreadsheet</h4>
               <p style={{ fontSize: "0.84rem" }}>
                 One member per line: <code>chapter_code, full_name, role_title, email, institution, lead(true/false)</code>
               </p>
