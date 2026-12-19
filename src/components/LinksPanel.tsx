@@ -258,7 +258,7 @@ export default function LinksPanel({ user, onBanner }: Props) {
             className={`btn btn-sm ${subTab === "profiles" ? "btn-primary" : "btn-ghost"}`}
             onClick={() => setSubTab("profiles")}
           >
-            Linktree Profiles ({profiles.length})
+            Link pages ({profiles.length})
           </button>
         </div>
 
@@ -451,7 +451,7 @@ export default function LinksPanel({ user, onBanner }: Props) {
             )}
 
             <div className="card">
-              <h3 style={{ marginBottom: "0.75rem" }}>Published Links &amp; Shortlinks</h3>
+              <h3 style={{ marginBottom: "0.75rem" }}>Links and short links</h3>
               {loading ? (
                 <p>Loading links...</p>
               ) : links.length === 0 ? (
@@ -507,7 +507,7 @@ export default function LinksPanel({ user, onBanner }: Props) {
       ) : (
         <div className="grid-2" style={{ alignItems: "start" }}>
           <form className="card" onSubmit={handleSaveProfile}>
-            <h3 style={{ marginBottom: "0.9rem" }}>Create / Update Linktree Profile</h3>
+            <h3 style={{ marginBottom: "0.9rem" }}>Create or edit a link page</h3>
             <div className="field">
               <label>Handle (global or ISO-2 e.g. ca, in)</label>
               <input value={profHandle} onChange={(e) => setProfHandle(e.target.value)} required />
@@ -540,7 +540,7 @@ export default function LinksPanel({ user, onBanner }: Props) {
           </form>
 
           <div className="card">
-            <h3 style={{ marginBottom: "0.75rem" }}>Active Linktree Profiles</h3>
+            <h3 style={{ marginBottom: "0.75rem" }}>Link pages</h3>
             <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: "0.6rem" }}>
               {profiles.map((p) => (
                 <li key={p.id} style={{ border: "1px solid var(--line)", padding: "0.75rem" }}>

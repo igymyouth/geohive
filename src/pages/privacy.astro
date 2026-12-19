@@ -64,6 +64,9 @@ const user = await getSessionUser(Astro.request, env);
             server-side.
             Signed event pass links (<code>/events/[slug]/pass?t=...</code>) are valid for 180 days from issuance unless
             the registration is cancelled. We do not use advertising, behavioral, or cross-site tracking cookies.
+            If you hide the dashboard's &ldquo;Start here&rdquo; guide, that choice is remembered only in your own
+            browser&rsquo;s local storage (<code>geohive.guide.hidden.&lt;role&gt;</code>); it contains no personal data
+            and is never sent to us.
           </li>
           <li>
             <strong>Correlated Member Personal Profiles (<code>/members/[slug]</code>):</strong> Signed-in members linked

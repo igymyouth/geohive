@@ -163,7 +163,7 @@ export default function EventsPanel({
     await onEventsReload();
     const emailNote = data.emailResult
       ? data.emailResult.queued
-        ? " Email queued for Core Admin approval in Email Oracle."
+        ? " The email is waiting for a Core Admin to approve it (Emails to approve)."
         : data.emailResult.error
           ? ` Email not sent: ${data.emailResult.error}`
           : data.emailResult.ok
@@ -203,7 +203,7 @@ export default function EventsPanel({
       onBanner({
         kind: "ok",
         text: data.queued
-          ? `Broadcast queued for Core Admin approval: ${data.queuedCount ?? 0}/${data.total ?? 0} email(s) waiting in Email Oracle. Nothing has been sent yet.`
+          ? `Broadcast queued for Core Admin approval: ${data.queuedCount ?? 0}/${data.total ?? 0} email(s) waiting in Emails to approve. Nothing has been sent yet.`
           : `Broadcast processed: ${data.sentCount ?? 0}/${data.total ?? 0} sent, ${data.failedCount ?? 0} failed.`,
       });
       if (data.queued || (data.sentCount ?? 0) > 0) {

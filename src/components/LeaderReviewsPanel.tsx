@@ -38,7 +38,7 @@ interface Props {
 }
 
 const FIELD_LABELS: Array<[keyof ProfileEdit, string]> = [
-  ["slug", "URL handle"],
+  ["slug", "Web address"],
   ["photoUrl", "Photo"],
   ["institution", "Institution"],
   ["researchInterests", "Interests"],
@@ -110,7 +110,7 @@ export default function LeaderReviewsPanel({ onBanner }: Props) {
         action === "decline"
           ? `Declined ${r.fullName}'s request.`
           : `${r.fullName} can now sign in${data.emailSent ? " (email sent)" : ""}.` +
-            (data.createdMember ? " A new unpublished member entry was created; publish it from the Members Sheet when ready." : ""),
+            (data.createdMember ? " A new member entry was made for them, hidden from the website until you show it in Chapter & members." : ""),
     });
     setRequests((prev) => prev.filter((x) => x.id !== r.id));
   }
@@ -178,7 +178,7 @@ export default function LeaderReviewsPanel({ onBanner }: Props) {
                 onChange={(e) => setLinkChoice({ ...linkChoice, [r.id]: e.target.value })}
                 style={{ maxWidth: "260px" }}
               >
-                <option value="new">New member entry (unpublished)</option>
+                <option value="new">New member entry (hidden from the website for now)</option>
                 {(claimable[r.chapterCode] || []).map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.fullName} — {m.roleTitle}

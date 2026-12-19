@@ -1490,7 +1490,7 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     }
 
     const memberDash = await (await worker.fetch("http://geohive.local/dashboard", { headers: { cookie: memberCookie } })).text();
-    assert.ok(memberDash.includes("Expenses &amp; Budgets"));
+    assert.ok(memberDash.includes("Expenses &amp; budgets"));
 
     // Read-only: submitting and approving both stay forbidden for a global viewer.
     const memberSubmit = await worker.fetch("http://geohive.local/api/finance/entries", {
@@ -1570,7 +1570,7 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     assert.ok(Array.isArray(mediaAdminListJson.assets));
 
     const mediaAdminDash = await (await worker.fetch("http://geohive.local/dashboard", { headers: { cookie: memberCookie } })).text();
-    assert.ok(mediaAdminDash.includes("Media &amp; B2"));
+    assert.ok(mediaAdminDash.includes("Photos &amp; files"));
 
     // Capability passed (503 = B2 unconfigured in harness, not a 403 capability/role denial).
     const mediaAdminUploadUrl = await worker.fetch("http://geohive.local/api/media/upload-url", {
@@ -1618,9 +1618,17 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     assert.ok(termsHtml.includes("Terms of Use"));
     assert.ok(termsHtml.includes("href=\"/privacy\""));
 
+    const helpRes = await worker.fetch("http://geohive.local/help");
+    assert.equal(helpRes.status, 200);
+    const helpHtml = await helpRes.text();
+    for (const section of ["id=\"sign-in\"", "id=\"leaders\"", "id=\"coordinators\"", "id=\"admins\"", "Request access", "Link account"]) {
+      assert.ok(helpHtml.includes(section), `/help missing ${section}`);
+    }
+
     const loginRes = await worker.fetch("http://geohive.local/login");
     assert.equal(loginRes.status, 200);
     const loginHtml = await loginRes.text();
+    assert.ok(loginHtml.includes("href=\"/help#sign-in\""));
     assert.ok(loginHtml.includes("href=\"/privacy\""));
     assert.ok(loginHtml.includes("href=\"/terms\""));
 

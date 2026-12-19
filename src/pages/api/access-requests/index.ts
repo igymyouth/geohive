@@ -98,12 +98,12 @@ export const POST: APIRoute = async ({ request, url }) => {
           text:
             `${fields.fullName} (${claims.email}) asked for access to GeoHive as part of the ${chapter.name} chapter.\n\n` +
             (fields.message ? `Their note: ${fields.message}\n\n` : "") +
-            `Review it in the Leader Reviews tab: ${reviewUrl}\n`,
+            `Review it in the Reviews section: ${reviewUrl}\n`,
           html:
             `<p><strong>${escapeHtml(fields.fullName)}</strong> (${escapeHtml(claims.email)}) asked for access to GeoHive ` +
             `as part of the ${escapeHtml(chapter.name)} chapter.</p>` +
             (fields.message ? `<p>Their note: ${escapeHtml(fields.message)}</p>` : "") +
-            `<p><a href="${escapeHtml(reviewUrl)}">Review it in the Leader Reviews tab</a></p>`,
+            `<p><a href="${escapeHtml(reviewUrl)}">Review it in the Reviews section</a></p>`,
         },
         "transactional",
         { relatedType: "access_request", relatedId: id },

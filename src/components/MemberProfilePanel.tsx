@@ -138,7 +138,7 @@ export default function MemberProfilePanel({ user, onBanner }: Props) {
   if (loading) {
     return (
       <div className="card">
-        <p style={{ margin: 0 }}>Loading your linked GeoHive member profile...</p>
+        <p style={{ margin: 0 }}>Loading your page…</p>
       </div>
     );
   }
@@ -146,11 +146,11 @@ export default function MemberProfilePanel({ user, onBanner }: Props) {
   if (!profile) {
     return (
       <div className="card">
-        <h3 style={{ marginTop: 0 }}>My Personal Member Page</h3>
+        <h3 style={{ marginTop: 0 }}>My page</h3>
         <p>
-          Your signed-in account (<code>{user.email}</code>) is not linked to a youth leader record yet. Ask your
-          chapter coordinator to use <strong>Link account</strong> on your entry in the{" "}
-          <strong>Members Sheet &amp; CMS</strong> tab.
+          Your account (<code>{user.email}</code>) isn't connected to your entry on your chapter's member list yet,
+          so there's no page to edit. Ask your chapter coordinator to press <strong>Link account</strong> next to
+          your name (in <strong>Chapter &amp; members</strong>). Then come back here.
         </p>
       </div>
     );
@@ -161,7 +161,7 @@ export default function MemberProfilePanel({ user, onBanner }: Props) {
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap", marginBottom: "1rem" }}>
         <div>
           <span className="eyebrow" style={{ marginBottom: "0.25rem" }}>
-            Correlated Member ID · {profile.id}
+            Your page
           </span>
           <h3 style={{ margin: 0 }}>
             {profile.full_name} ({profile.chapter_code.toUpperCase()} · {profile.role_title})
@@ -174,7 +174,7 @@ export default function MemberProfilePanel({ user, onBanner }: Props) {
             rel="noopener noreferrer"
             className="btn btn-ghost btn-sm"
           >
-            Preview /members/{profile.slug || slug} &#8599;
+            View public page
           </a>
         )}
       </div>
@@ -200,7 +200,7 @@ export default function MemberProfilePanel({ user, onBanner }: Props) {
 
       <div className="grid-2">
         <div className="field">
-          <label htmlFor="mp-slug">Personal URL Handle *</label>
+          <label htmlFor="mp-slug">Web address of your page * <small>(i-gymyouth.org/members/…)</small></label>
           <input
             id="mp-slug"
             required
@@ -257,7 +257,7 @@ export default function MemberProfilePanel({ user, onBanner }: Props) {
       </div>
 
       <div className="field">
-        <label htmlFor="mp-bio">Short Card Bio</label>
+        <label htmlFor="mp-bio">Short bio <small>(one line, shown on your card)</small></label>
         <input
           id="mp-bio"
           value={bio}
@@ -267,7 +267,7 @@ export default function MemberProfilePanel({ user, onBanner }: Props) {
       </div>
 
       <div className="field">
-        <label htmlFor="mp-md">Full Personal Page Bio (Markdown)</label>
+        <label htmlFor="mp-md">Longer bio for your page <small>(a few paragraphs; optional)</small></label>
         <textarea
           id="mp-md"
           value={bioMd}

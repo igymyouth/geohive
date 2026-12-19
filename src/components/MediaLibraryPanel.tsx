@@ -149,7 +149,7 @@ export default function MediaLibraryPanel({ user, onBanner }: Props) {
   return (
     <div className="grid-2" style={{ alignItems: "start" }}>
       <form onSubmit={handleUpload} className="card">
-        <h3 style={{ marginTop: 0 }}>Upload Media / Binary to Backblaze B2</h3>
+        <h3 style={{ marginTop: 0 }}>Upload a photo or file</h3>
         {!b2Configured && (
           <div className="notice notice--err" style={{ marginBottom: "1rem" }}>
             <code>B2_ENDPOINT</code>, <code>B2_BUCKET</code>, <code>B2_KEY_ID</code>, or{" "}
@@ -158,7 +158,7 @@ export default function MediaLibraryPanel({ user, onBanner }: Props) {
         )}
         <p style={{ fontSize: "0.86rem" }}>
           Public images are cached at Cloudflare Edge (<strong>\$0 Bandwidth Alliance egress</strong>).
-          Private TLM files stay locked behind GeoHive RBAC &amp; event pass verification.
+          Private learning files can only be opened by people with the right role or an event pass.
         </p>
 
         <div className="field">
@@ -270,7 +270,7 @@ export default function MediaLibraryPanel({ user, onBanner }: Props) {
 
       <div className="card">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap", marginBottom: "0.9rem" }}>
-          <h3 style={{ margin: 0 }}>B2 Media Library ({filtered.length})</h3>
+          <h3 style={{ margin: 0 }}>Photos and files ({filtered.length})</h3>
           <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
             <select
               aria-label="Filter visibility"

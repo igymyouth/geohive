@@ -62,7 +62,7 @@ export default function DeploysPanel({ initialUser, isCoreAdmin, canManageAnyEve
   return (
         <div className="grid-2" style={{ alignItems: "start" }}>
           <form onSubmit={handleTriggerDeploy} className="card">
-            <h3 style={{ marginTop: 0 }}>Trigger igymweb Build</h3>
+            <h3 style={{ marginTop: 0 }}>Rebuild i-gymyouth.org</h3>
             <p style={{ fontSize: "0.9rem" }}>
               Executed by <strong>IGYM Bot</strong> on GitHub Actions, recorded in D1 &amp; commit metadata for{" "}
               <span className="mono">
@@ -91,7 +91,7 @@ export default function DeploysPanel({ initialUser, isCoreAdmin, canManageAnyEve
 
           <div className="card">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", flexWrap: "wrap", marginBottom: "0.75rem" }}>
-              <h3 style={{ margin: 0 }}>Recent Deploy Jobs</h3>
+              <h3 style={{ margin: 0 }}>Recent website updates</h3>
               {publishState && (
                 <span className={`tag ${publishState.status === "building" ? "tag--warn" : "tag--ok"} mono`}>
                   lock: {publishState.status}{publishState.dirty ? " (dirty)" : ""}

@@ -1676,3 +1676,67 @@ describe("GeoHive Core Libraries", () => {
     );
   });
 });
+
+describe("Plain-language guides & messages", () => {
+  let guidesLib;
+  let messagesLib;
+  let tabsLib;
+
+  before(async () => {
+    fs.mkdirSync(TMP_TEST_OUT, { recursive: true });
+    [guidesLib, messagesLib, tabsLib] = await Promise.all([
+      loadTsModule("src/lib/guides.ts"),
+      loadTsModule("src/lib/friendly-messages.ts"),
+      loadTsModule("src/lib/dashboard-tabs.ts"),
+    ]);
+  });
+
+  after(() => {
+    fs.rmSync(TMP_TEST_OUT, { recursive: true, force: true });
+  });
+
+  it("gives every role a guide whose steps only point at tabs that role can see", () => {
+    const member = guidesLib.guideForRole("member", ["profile", "outreach"]);
+    assert.ok(member.steps.length >= 3);
+    assert.ok(member.steps.every((s) => !s.tab || ["profile", "outreach"].includes(s.tab)));
+    // A Media Admin (base role member) also gets the photos step.
+    const mediaAdmin = guidesLib.guideForRole("member", ["media", "profile", "outreach"]);
+    assert.ok(mediaAdmin.steps.some((s) => s.tab === "media"));
+    // A coordinator without the events capability gets no events step.
+    const coord = guidesLib.guideForRole("chapter_coordinator", ["chapters", "reviews", "profile", "outreach"]);
+    assert.ok(coord.steps.some((s) => s.tab === "reviews"));
+    assert.ok(!coord.steps.some((s) => s.tab === "events"));
+    assert.ok(guidesLib.guideForRole("core_admin", ["users", "reviews", "emails", "chapters"]).steps.length >= 4);
+    // Unknown/custom base roles fall back to the member guide.
+    assert.equal(guidesLib.guideForRole("something_else", ["profile"]).intro, guidesLib.ROLE_GUIDES.member.intro);
+  });
+
+  it("has plain tab names and a how-this-works list for every tab", () => {
+    const admin = { id: "1", email: "a@x.org", displayName: "A", role: "core_admin", chapterCode: null, status: "active" };
+    const allCaps = {
+      events: true, cms: true, links: true, tlm: true, media: true, expenses: true,
+      profile: true, configs: true, deploys: true, applications: true, roles: true, email: true,
+    };
+    const labels = tabsLib.visibleTabsForUser(admin, allCaps).map(([, label]) => label);
+    for (const jargon of ["RBAC", "CMS", "B2", "TLM", "Oracle", "Deploys", "Config & Flags"]) {
+      assert.ok(!labels.some((l) => l.includes(jargon)), `tab label still says ${jargon}`);
+    }
+    for (const [key, meta] of Object.entries(tabsLib.TAB_META)) {
+      assert.ok(meta.steps.length >= 2, `${key} needs how-this-works steps`);
+    }
+  });
+
+  it("turns technical server errors into everyday words and leaves plain ones alone", () => {
+    const f = messagesLib.friendlyMessage;
+    assert.match(f("Unauthorized"), /sign in again/);
+    assert.match(f("Forbidden."), /permission/);
+    assert.match(f("Forbidden for this chapter."), /your own chapter/);
+    assert.match(f("Forbidden: Core Admin required."), /Only Core Admins/);
+    assert.equal(f('Forbidden: "media" access is disabled for your account.'), "Your account can't use Photos & files. Ask a Core Admin if you need it.");
+    assert.match(f("userId is required."), /form is missing/);
+    assert.match(f("Failed to fetch"), /internet connection/);
+    assert.equal(f("Plan not found."), "Plan not found.");
+    assert.equal(f("This email is already registered for this event."), "This email is already registered for this event.");
+    assert.match(f(""), /went wrong/);
+  });
+});

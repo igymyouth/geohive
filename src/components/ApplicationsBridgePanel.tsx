@@ -142,7 +142,7 @@ export default function ApplicationsBridgePanel({ user, onBanner }: Props) {
     <div style={{ display: "flex", flexDirection: "column", gap: "1.5rem" }}>
       <div className="card">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
-          <h3 style={{ margin: 0 }}>Applications Monitor &amp; igymweb Bridge ({filtered.length})</h3>
+          <h3 style={{ margin: 0 }}>Get Involved applications ({filtered.length})</h3>
           <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
             {isCoreAdmin && (
               <>
@@ -274,7 +274,7 @@ export default function ApplicationsBridgePanel({ user, onBanner }: Props) {
 
       {isCoreAdmin && auditLogs.length > 0 && (
         <div className="card">
-          <h3 style={{ marginTop: 0 }}>Recent Audit Log ({auditLogs.length})</h3>
+          <h3 style={{ marginTop: 0 }}>Recent changes ({auditLogs.length})</h3>
           <div className="table-wrap">
             <table className="data-table">
               <thead>

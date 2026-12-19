@@ -170,10 +170,11 @@ export default function OutreachPlannerPanel({ onBanner }: Props) {
   if (!linked) {
     return (
       <div className="card" style={{ maxWidth: "780px" }}>
-        <h3 style={{ marginTop: 0 }}>My Outreach</h3>
+        <h3 style={{ marginTop: 0 }}>My outreach</h3>
         <p>
-          Your account is not linked to a youth leader record yet. Ask your chapter coordinator to use{" "}
-          <strong>Link account</strong> on your entry in the <strong>Members Sheet &amp; CMS</strong> tab.
+          Your account isn't connected to your entry on your chapter's member list yet, and every outreach is
+          credited to a youth leader. Ask your chapter coordinator to press <strong>Link account</strong> next to your
+          name (in <strong>Chapter &amp; members</strong>). Then come back here to plan your first outreach.
         </p>
       </div>
     );
@@ -347,7 +348,7 @@ export default function OutreachPlannerPanel({ onBanner }: Props) {
               <div style={{ marginTop: "1.25rem" }}>
                 <h4>After the event: your report</h4>
                 <div className="field">
-                  <label htmlFor="op-report">How did it go? (Markdown — the first paragraph becomes the story summary)</label>
+                  <label htmlFor="op-report">How did it go? A few short paragraphs; the first one becomes the story's summary</label>
                   <textarea
                     id="op-report"
                     rows={8}

@@ -15,7 +15,9 @@ import EmailPanel from "./EmailPanel";
 import ConfigsPanel from "./ConfigsPanel";
 import DeploysPanel from "./DeploysPanel";
 import LinksPanel from "./LinksPanel";
-import { isCoreAdmin as checkCoreAdmin, resolveUserCapabilities } from "../lib/rbac";
+import { isCoreAdmin as checkCoreAdmin, getEffectiveBaseRole, resolveUserCapabilities } from "../lib/rbac";
+import { guideForRole } from "../lib/guides";
+import { friendlyMessage } from "../lib/friendly-messages";
 import {
   TAB_META,
   canManageAnyEvent as resolveCanManageAnyEvent,
@@ -68,10 +70,38 @@ export default function DashboardApp({ initialUser }: Props) {
 
   const setTab = (key: DashboardTabKey) => {
     setTabState(key);
-    setBanner(null);
+    setBannerState(null);
     if (window.location.hash !== `#${key}`) window.history.pushState(null, "", `#${key}`);
   };
-  const [banner, setBanner] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const [banner, setBannerState] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  // Every panel reports through this, so server errors like "Forbidden" are
+  // shown in everyday words (see friendly-messages.ts).
+  const setBanner = useCallback((b: { kind: "ok" | "err"; text: string } | null) => {
+    setBannerState(b && b.kind === "err" ? { ...b, text: friendlyMessage(b.text) } : b);
+  }, []);
+
+  // "Start here" guide: shown until the person hides it (remembered per role
+  // in this browser). null = not read yet, so it never flashes on and off.
+  const baseRole = getEffectiveBaseRole(currentUser);
+  const guide = guideForRole(baseRole, visibleTabs.map(([k]) => k));
+  const guideKey = `geohive.guide.hidden.${baseRole}`;
+  const [guideOpen, setGuideOpen] = useState<boolean | null>(null);
+  useEffect(() => {
+    try {
+      setGuideOpen(window.localStorage.getItem(guideKey) !== "1");
+    } catch {
+      setGuideOpen(true);
+    }
+  }, [guideKey]);
+  const toggleGuide = (open: boolean) => {
+    setGuideOpen(open);
+    try {
+      if (open) window.localStorage.removeItem(guideKey);
+      else window.localStorage.setItem(guideKey, "1");
+    } catch {
+      // Private browsing: the choice just isn't remembered.
+    }
+  };
 
   // Events state
   const [events, setEvents] = useState<EventRecord[]>([]);
@@ -132,6 +162,18 @@ export default function DashboardApp({ initialUser }: Props) {
           ))}
         </nav>
 
+        <div className="dash-index-help">
+          <p className="dash-index-label">Need help?</p>
+          {guideOpen === false && guide.steps.length > 0 && (
+            <button type="button" className="dash-index-linkbtn" onClick={() => toggleGuide(true)}>
+              Show the Start here guide
+            </button>
+          )}
+          <a href="/help" target="_blank" rel="noopener">
+            Help &amp; how-tos
+          </a>
+        </div>
+
         <div className="dash-index-user">
           <p className="dash-index-label">Signed in</p>
           <strong>{initialUser.displayName}</strong>
@@ -147,10 +189,63 @@ export default function DashboardApp({ initialUser }: Props) {
       </aside>
 
       <div className="dash-main">
+        {guideOpen && guide.steps.length > 0 && (
+          <section className="dash-guide" aria-labelledby="dash-guide-title">
+            <div className="dash-guide-head">
+              <div>
+                <span className="eyebrow">New here?</span>
+                <h2 id="dash-guide-title">{guide.heading}</h2>
+                <p>{guide.intro}</p>
+              </div>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => toggleGuide(false)}>
+                Hide this
+              </button>
+            </div>
+            <ol className="dash-guide-steps">
+              {guide.steps.map((s, i) => (
+                <li key={s.title}>
+                  <span className="dash-guide-num" aria-hidden="true">
+                    {i + 1}
+                  </span>
+                  <div>
+                    <strong>{s.title}</strong>
+                    <p>{s.text}</p>
+                    {s.tab && s.tab !== tab && (
+                      <a
+                        href={`#${s.tab}`}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          setTab(s.tab as DashboardTabKey);
+                        }}
+                      >
+                        Open {visibleTabs.find(([k]) => k === s.tab)?.[1]} &rarr;
+                      </a>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ol>
+            <p className="dash-guide-foot">
+              More detail in <a href="/help" target="_blank" rel="noopener">Help &amp; how-tos</a>. You can bring
+              this box back from the menu.
+            </p>
+          </section>
+        )}
+
         <header className="dash-panel-head">
           <span className="eyebrow">{TAB_META[tab] ? groups.find((g) => g.group === TAB_META[tab].group)?.label : "GeoHive"}</span>
           <h2>{activeLabel}</h2>
           {TAB_META[tab] && <p>{TAB_META[tab].blurb}</p>}
+          {TAB_META[tab]?.steps.length > 0 && (
+            <details className="dash-howto">
+              <summary>How this works</summary>
+              <ol>
+                {TAB_META[tab].steps.map((step) => (
+                  <li key={step}>{step}</li>
+                ))}
+              </ol>
+            </details>
+          )}
           <p className="dash-panel-hint">Save before switching sections: unsaved changes are not kept.</p>
         </header>
 

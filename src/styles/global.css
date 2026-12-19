@@ -428,6 +428,81 @@ section { position: relative; }
   opacity: 0.85;
 }
 
+/* Sidebar "Need help?" block */
+.dash-index-help {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.3rem;
+  font-size: 0.9rem;
+}
+.dash-index-help a,
+.dash-index-linkbtn {
+  color: var(--ink-soft);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.dash-index-linkbtn {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.dash-index-help a:hover,
+.dash-index-linkbtn:hover { color: var(--rust); }
+
+/* "How this works" under each section title */
+.dash-howto { margin-top: 0.7rem; font-size: 0.92rem; }
+.dash-howto summary {
+  cursor: pointer;
+  width: fit-content;
+  font-weight: 600;
+  color: var(--rust);
+}
+.dash-howto summary:hover { text-decoration: underline; }
+.dash-howto ol { margin: 0.5rem 0 0; padding-left: 1.25rem; max-width: 70ch; line-height: 1.55; }
+.dash-howto li + li { margin-top: 0.2rem; }
+
+/* "Start here" guide at the top of the dashboard */
+.dash-guide {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--rust);
+  padding: 1.25rem 1.4rem;
+  margin-bottom: 1.75rem;
+}
+.dash-guide-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+.dash-guide-head .btn { white-space: nowrap; flex-shrink: 0; }
+.dash-guide-head h2 { font-size: var(--step-1); margin: 0.15rem 0 0.25rem; }
+.dash-guide-head p { margin: 0; }
+.dash-guide-steps {
+  list-style: none;
+  margin: 1.1rem 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 1rem 1.4rem;
+}
+.dash-guide-steps li { display: flex; gap: 0.7rem; align-items: flex-start; }
+.dash-guide-steps p { margin: 0.2rem 0 0.35rem; font-size: 0.9rem; line-height: 1.5; }
+.dash-guide-steps a { font-size: 0.88rem; font-weight: 600; color: var(--rust); }
+.dash-guide-num {
+  flex-shrink: 0;
+  width: 1.7rem;
+  height: 1.7rem;
+  border-radius: 50%;
+  background: var(--rust);
+  color: #fff;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  display: grid;
+  place-items: center;
+}
+.dash-guide-foot { margin: 1rem 0 0; font-size: 0.82rem; color: var(--ink-soft); }
+
 /* Two-column panels (e.g. My Outreach list + editor) */
 .split-panel {
   display: grid;
@@ -508,6 +583,9 @@ section { position: relative; }
   .dash-index-user .dash-index-label,
   .dash-index-email { display: none; }
   .dash-index-user .btn { margin: 0 0 0 auto; }
+  .dash-index-help { flex-direction: row; flex-wrap: wrap; gap: 0.3rem 1rem; }
+  .dash-index-help .dash-index-label { display: none; }
+  .dash-guide { padding: 1rem 1.1rem; }
 }
 
 @media (max-width: 860px) {

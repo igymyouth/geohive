@@ -36,23 +36,23 @@ export function visibleTabsForUser(
 ): Array<[DashboardTabKey, string]> {
   const manageAny = canManageAnyEvent(user, caps);
   return [
-    ...(caps.events ? ([["events", "Events & Registration"]] as Array<[DashboardTabKey, string]>) : []),
-    ...(caps.cms ? ([["chapters", "Members Sheet & CMS"]] as Array<[DashboardTabKey, string]>) : []),
-    ...(caps.cms ? ([["reviews", "Leader Reviews"]] as Array<[DashboardTabKey, string]>) : []),
-    ...(caps.cms ? ([["geomaps", "Geo Maps"]] as Array<[DashboardTabKey, string]>) : []),
-    ...(caps.links ? ([["links", "GeoLinks & QR"]] as Array<[DashboardTabKey, string]>) : []),
-    ...(caps.tlm && manageAny ? ([["tlm", "TLM / LMS"]] as Array<[DashboardTabKey, string]>) : []),
-    ...(caps.media ? ([["media", "Media & B2"]] as Array<[DashboardTabKey, string]>) : []),
-    ...(caps.expenses ? ([["expenses", "Expenses & Budgets"]] as Array<[DashboardTabKey, string]>) : []),
-    ...(caps.deploys ? ([["deploys", "Deploys"]] as Array<[DashboardTabKey, string]>) : []),
-    ...(caps.applications ? ([["igymweb", "Applications & Audit"]] as Array<[DashboardTabKey, string]>) : []),
-    ...(caps.configs ? ([["configs", "Config & Flags"]] as Array<[DashboardTabKey, string]>) : []),
-    ...(caps.roles ? ([["users", "RBAC & Roles"]] as Array<[DashboardTabKey, string]>) : []),
+    ...(caps.events ? ([["events", "Events"]] as Array<[DashboardTabKey, string]>) : []),
+    ...(caps.cms ? ([["chapters", "Chapter & members"]] as Array<[DashboardTabKey, string]>) : []),
+    ...(caps.cms ? ([["reviews", "Reviews"]] as Array<[DashboardTabKey, string]>) : []),
+    ...(caps.cms ? ([["geomaps", "Geo maps"]] as Array<[DashboardTabKey, string]>) : []),
+    ...(caps.links ? ([["links", "Short links & QR"]] as Array<[DashboardTabKey, string]>) : []),
+    ...(caps.tlm && manageAny ? ([["tlm", "Learning materials"]] as Array<[DashboardTabKey, string]>) : []),
+    ...(caps.media ? ([["media", "Photos & files"]] as Array<[DashboardTabKey, string]>) : []),
+    ...(caps.expenses ? ([["expenses", "Expenses & budgets"]] as Array<[DashboardTabKey, string]>) : []),
+    ...(caps.deploys ? ([["deploys", "Publish website"]] as Array<[DashboardTabKey, string]>) : []),
+    ...(caps.applications ? ([["igymweb", "Applications & history"]] as Array<[DashboardTabKey, string]>) : []),
+    ...(caps.configs ? ([["configs", "Settings"]] as Array<[DashboardTabKey, string]>) : []),
+    ...(caps.roles ? ([["users", "People & roles"]] as Array<[DashboardTabKey, string]>) : []),
     // Email Oracle is Core-Admin-only for now (see canApproveEmail in rbac.ts);
     // the underlying APIs enforce the same gate regardless of tab visibility.
-    ...(isCoreAdmin(user) ? ([["emails", "Email Oracle"]] as Array<[DashboardTabKey, string]>) : []),
-    ...(caps.profile ? ([["profile", "My Personal Page"]] as Array<[DashboardTabKey, string]>) : []),
-    ...(caps.profile ? ([["outreach", "My Outreach"]] as Array<[DashboardTabKey, string]>) : []),
+    ...(isCoreAdmin(user) ? ([["emails", "Emails to approve"]] as Array<[DashboardTabKey, string]>) : []),
+    ...(caps.profile ? ([["profile", "My page"]] as Array<[DashboardTabKey, string]>) : []),
+    ...(caps.profile ? ([["outreach", "My outreach"]] as Array<[DashboardTabKey, string]>) : []),
   ];
 }
 
@@ -67,22 +67,143 @@ export const TAB_GROUP_LABELS: Record<DashboardTabGroup, string> = {
   admin: "Administration",
 };
 
-export const TAB_META: Record<DashboardTabKey, { group: DashboardTabGroup; blurb: string }> = {
-  profile: { group: "mine", blurb: "Your public page on i-gymyouth.org: photo, bio, interests and links." },
-  outreach: { group: "mine", blurb: "Plan outreach, get it approved, then share how it went with photos." },
-  reviews: { group: "chapter", blurb: "Access requests, page edits and outreach waiting for your decision." },
-  chapters: { group: "chapter", blurb: "Your chapter's member sheet, chapter pages and stories." },
-  events: { group: "chapter", blurb: "Schedule events and manage who has registered." },
-  geomaps: { group: "chapter", blurb: "The geological site maps shown on chapter pages." },
-  tlm: { group: "chapter", blurb: "Teaching and learning materials, modules and quizzes." },
-  media: { group: "content", blurb: "Upload and organise photos and files in GeoHive storage." },
-  links: { group: "content", blurb: "Short links, link pages and QR codes." },
-  igymweb: { group: "admin", blurb: "Get Involved applications and the audit trail." },
-  expenses: { group: "admin", blurb: "Budgets, expenses and receipts." },
-  deploys: { group: "admin", blurb: "Publish website updates and watch deploy jobs." },
-  configs: { group: "admin", blurb: "Site configuration and feature flags." },
-  users: { group: "admin", blurb: "People, roles and what each role can use." },
-  emails: { group: "admin", blurb: "Approve queued emails before they are sent." },
+export interface TabMeta {
+  group: DashboardTabGroup;
+  /** One line under the section title. */
+  blurb: string;
+  /** "How this works": a few short, plain steps shown under the title. */
+  steps: string[];
+}
+
+export const TAB_META: Record<DashboardTabKey, TabMeta> = {
+  profile: {
+    group: "mine",
+    blurb: "Your public page on i-gymyouth.org: photo, bio, interests and links.",
+    steps: [
+      "Fill in your photo, school or university, interests and a short bio.",
+      "Press Save & Send for Review: your coordinator checks the changes, then they go live. (Coordinators see Save & Publish instead.)",
+      "Use View public page to see how it looks on i-gymyouth.org.",
+    ],
+  },
+  outreach: {
+    group: "mine",
+    blurb: "Plan outreach, get it approved, then share how it went with photos.",
+    steps: [
+      "Press + Plan one and say what you will do, where and when. Save, then Submit for approval.",
+      "When your coordinator approves it, it shows as \"Coming up\" on the website (title, date and town only).",
+      "After the event, write a few lines, add up to 8 photos and press Submit report.",
+      "Your coordinator publishes it as an outreach story with your name on it.",
+    ],
+  },
+  reviews: {
+    group: "chapter",
+    blurb: "Everything waiting for your decision: people asking to join, page edits and outreach.",
+    steps: [
+      "Access requests: check the person, pick which member entry is theirs, then Approve or Decline.",
+      "Page edits: compare Live now with Proposed, then Approve & publish or Return with a note.",
+      "Outreach: approve plans before the event; after it, read the report and press Publish as story.",
+      "To send something back, write a short note first so the person knows what to change.",
+    ],
+  },
+  chapters: {
+    group: "chapter",
+    blurb: "Your chapter's member list, chapter page and outreach stories.",
+    steps: [
+      "Member Sheet: add or edit the people in your chapter, and choose who is shown on the website.",
+      "Link account connects someone's sign-in to their entry, so they can edit their page and plan outreach.",
+      "Chapters and Outreach & Past Events hold the text and photos on your chapter's public page.",
+    ],
+  },
+  events: {
+    group: "chapter",
+    blurb: "Schedule events and manage who has registered.",
+    steps: [
+      "Create an event with its date, place and number of seats.",
+      "Open an event to see who registered, check people in, or move people off the waitlist.",
+      "Emails you write to attendees wait for a Core Admin to approve them before they are sent.",
+    ],
+  },
+  geomaps: {
+    group: "chapter",
+    blurb: "The geological site maps shown on chapter pages.",
+    steps: [
+      "Pick a chapter to see its map.",
+      "Add a site with its name, location and a short description; it appears on that chapter's page.",
+    ],
+  },
+  tlm: {
+    group: "chapter",
+    blurb: "Teaching and learning materials, modules and quizzes.",
+    steps: [
+      "Create a collection (a module), then add materials to it.",
+      "Choose who can open it: everyone, people with an event pass, or particular roles.",
+    ],
+  },
+  media: {
+    group: "content",
+    blurb: "Upload and organise photos and files in GeoHive storage.",
+    steps: [
+      "Upload a photo or file and choose Public (can be shown on the website) or Private.",
+      "Copy a file's link to use it on a page. Keep photos small (under about 350 KB) so pages load fast.",
+    ],
+  },
+  links: {
+    group: "content",
+    blurb: "Short links, link pages and QR codes.",
+    steps: [
+      "Create a short link (for example geohive.i-gymyouth.org/s/join) that points to any web address.",
+      "Make a QR code for any link to print on posters or slides.",
+    ],
+  },
+  igymweb: {
+    group: "admin",
+    blurb: "Get Involved applications and the history of changes.",
+    steps: [
+      "See the applications sent from the Get Involved form on i-gymyouth.org.",
+      "The history lists who changed what, and when.",
+    ],
+  },
+  expenses: {
+    group: "admin",
+    blurb: "Budgets, expenses and receipts.",
+    steps: [
+      "Add an expense with its amount, who is responsible for it and a photo of the receipt.",
+      "Budgets show what has been spent against what was planned.",
+    ],
+  },
+  deploys: {
+    group: "admin",
+    blurb: "Publish website updates and watch them go live.",
+    steps: [
+      "Most changes reach the website by themselves within a few minutes.",
+      "Use this when a change needs a full rebuild of i-gymyouth.org, then watch it finish below.",
+    ],
+  },
+  configs: {
+    group: "admin",
+    blurb: "Site settings and switches for whole features.",
+    steps: [
+      "Each setting is a named value used by GeoHive or the public website.",
+      "Change one only if you know what it does: it takes effect straight away.",
+    ],
+  },
+  users: {
+    group: "admin",
+    blurb: "Who can sign in to GeoHive, and what each person can do.",
+    steps: [
+      "Invite someone by email, choose their role and chapter; they get an email with a sign-in link.",
+      "Roles: Core Admin (everything), Chapter Coordinator (one chapter), Member (own page and outreach).",
+      "Change a person's role or suspend them at any time; it applies on their next click.",
+    ],
+  },
+  emails: {
+    group: "admin",
+    blurb: "Emails written by coordinators wait here until you approve them.",
+    steps: [
+      "Open an email to preview it, then Approve to send it or Reject to stop it.",
+      "Automatic emails (like registration confirmations) are sent straight away and are listed for reference.",
+    ],
+  },
 };
 
 /** Visible tabs grouped for the sidebar, keeping visibleTabsForUser order. */

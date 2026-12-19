@@ -20,18 +20,18 @@ type RoleRowWithCount = RbacRoleRecord & { user_count?: number };
 type RosterUser = Omit<DbUser, "firebase_uid" | "auth_providers">;
 
 const FEATURE_LABELS: Record<FeatureKey, string> = {
-  events: "Events & Registration",
-  cms: "Members Sheet & CMS",
-  links: "GeoLinks, Shortlinks & QR",
-  tlm: "TLM / LMS",
-  media: "Media & B2",
-  configs: "Config & Flags",
-  deploys: "Deploys",
-  applications: "Applications & Audit",
-  expenses: "Expenses & Budgets (portfolio-gated)",
-  roles: "RBAC & Roles Table",
-  email: "Email Oracle Queue (events/broadcast)",
-  profile: "My Personal Page",
+  events: "Events",
+  cms: "Chapter & members (and Reviews, Geo maps)",
+  links: "Short links & QR",
+  tlm: "Learning materials",
+  media: "Photos & files",
+  configs: "Settings",
+  deploys: "Publish website",
+  applications: "Applications & history",
+  expenses: "Expenses & budgets (only portfolios they are given)",
+  roles: "People & roles",
+  email: "Write emails to attendees (sent after Core Admin approval)",
+  profile: "My page & My outreach",
 };
 
 const USER_OVERRIDE_KEYS: FeatureKey[] = [
@@ -143,7 +143,7 @@ export default function RbacRolesPanel({ initialUser, onBanner, onAuthRefresh }:
       });
       const data = (await res.json().catch(() => ({}))) as { error?: string; role?: RoleRowWithCount };
       if (!res.ok || !data.role) {
-        onBanner({ kind: "err", text: data.error || "Failed to save RBAC role." });
+        onBanner({ kind: "err", text: data.error || "Couldn't save the role." });
         return;
       }
       onBanner({ kind: "ok", text: `Saved role "${data.role.name}" (${data.role.slug}).` });
@@ -192,7 +192,7 @@ export default function RbacRolesPanel({ initialUser, onBanner, onAuthRefresh }:
       text: sendInviteEmail
         ? data.emailSent
           ? "User invited to GeoHive roster — invite email sent."
-          : "User invited to GeoHive roster (invite email delivery failed — see Email Oracle)."
+          : "User invited to GeoHive roster (the invite email didn't send — see Emails to approve)."
         : "User invited to GeoHive roster (invite email turned off).",
     });
     await loadAll();
@@ -225,7 +225,7 @@ export default function RbacRolesPanel({ initialUser, onBanner, onAuthRefresh }:
             ? " Role-change email sent."
             : roleEmailToggles[u.id] === false
               ? " Role-change email turned off."
-              : " Role-change email delivery failed (see Email Oracle)."
+              : " The email about the role change didn't send (see Emails to approve)."
       }`,
     });
     await Promise.all([loadAll(), onAuthRefresh()]);
@@ -276,7 +276,7 @@ export default function RbacRolesPanel({ initialUser, onBanner, onAuthRefresh }:
         <div className="card">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap", marginBottom: "0.75rem" }}>
             <div>
-              <h3 style={{ margin: 0 }}>RBAC Role Templates ({roles.length})</h3>
+              <h3 style={{ margin: 0 }}>Roles and what they can do ({roles.length})</h3>
               <p style={{ margin: 0, fontSize: "0.84rem" }}>
                 Every role—including built-in templates—can be customized, or create new roles (e.g.{" "}
                 <code>treasurer</code>, <code>content_lead</code>). Edit access itself requires the <code>roles</code>{" "}
@@ -468,7 +468,7 @@ export default function RbacRolesPanel({ initialUser, onBanner, onAuthRefresh }:
       {/* 2. Internal User Roster & Per-User Assignment */}
       <div className="grid-2" style={{ alignItems: "start" }}>
         <div className="card">
-          <h3 style={{ marginTop: 0 }}>Internal Roster ({users.length})</h3>
+          <h3 style={{ marginTop: 0 }}>People who can sign in ({users.length})</h3>
           <div className="table-wrap">
             <table className="data-table">
               <thead>
@@ -590,7 +590,7 @@ export default function RbacRolesPanel({ initialUser, onBanner, onAuthRefresh }:
         </div>
 
         <form onSubmit={handleInviteUser} className="card">
-          <h3 style={{ marginTop: 0 }}>Invite User to Allowlist</h3>
+          <h3 style={{ marginTop: 0 }}>Invite someone</h3>
           <div className="field">
             <label htmlFor="usr-email">Email *</label>
             <input

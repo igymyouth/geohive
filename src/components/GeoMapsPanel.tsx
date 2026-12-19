@@ -468,7 +468,7 @@ export default function GeoMapsPanel({ user, onBanner }: Props) {
       </form>
 
       <div className="card">
-        <h3 style={{ marginTop: 0 }}>Quick-Add a Point Site</h3>
+        <h3 style={{ marginTop: 0 }}>Add a site</h3>
         <p style={{ fontSize: "0.84rem" }}>
           No GIS tools handy? Append a point feature below — it lands in the GeoJSON above, then Save the map.
         </p>

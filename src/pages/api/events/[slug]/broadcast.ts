@@ -34,7 +34,7 @@ export const POST: APIRoute = async ({ params, request, url }) => {
     return Response.json(
       {
         error:
-          "Email capability is disabled for your account. Ask a Core Admin to turn on emailing (RBAC & Roles) before sending event email.",
+          "Email capability is disabled for your account. Ask a Core Admin to turn on emailing (People & roles) before sending event email.",
       },
       { status: 403 },
     );

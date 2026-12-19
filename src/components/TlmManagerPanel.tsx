@@ -161,7 +161,7 @@ export default function TlmManagerPanel({ user, events, onBanner }: Props) {
     <div className="grid-2" style={{ alignItems: "start" }}>
       <div className="card">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1rem" }}>
-          <h3 style={{ margin: 0 }}>TLM Modules ({collections.length})</h3>
+          <h3 style={{ margin: 0 }}>Learning modules ({collections.length})</h3>
           <a href="/learn" className="btn btn-ghost btn-sm">Open /learn</a>
         </div>
 
@@ -350,7 +350,7 @@ export default function TlmManagerPanel({ user, events, onBanner }: Props) {
             </div>
 
             <div className="card" style={{ background: "var(--stone)" }}>
-              <h4 style={{ marginTop: 0 }}>Fine-Grained Access Grants ({grants.length})</h4>
+              <h4 style={{ marginTop: 0 }}>Who can open this ({grants.length})</h4>
               <ul style={{ paddingLeft: "1.2rem" }}>
                 {grants.map((g) => (
                   <li key={g.id} className="mono" style={{ fontSize: "0.8rem", marginBottom: "0.3rem" }}>
@@ -387,7 +387,7 @@ export default function TlmManagerPanel({ user, events, onBanner }: Props) {
                     >
                       <option value="event">Event ID</option>
                       <option value="chapter">Chapter ISO-2</option>
-                      <option value="role">RBAC Role</option>
+                      <option value="role">Role</option>
                       <option value="user">User ID</option>
                     </select>
                   </div>
@@ -414,7 +414,7 @@ export default function TlmManagerPanel({ user, events, onBanner }: Props) {
                     </select>
                   </div>
                 </div>
-                <button type="submit" className="btn btn-primary btn-sm">Add Grant Rule</button>
+                <button type="submit" className="btn btn-primary btn-sm">Add access rule</button>
               </form>
             </div>
           </div>
@@ -422,7 +422,7 @@ export default function TlmManagerPanel({ user, events, onBanner }: Props) {
       </div>
 
       <form onSubmit={handleCreateCollection} className="card">
-        <h3 style={{ marginTop: 0 }}>Create TLM Collection / Module</h3>
+        <h3 style={{ marginTop: 0 }}>Create a learning module</h3>
         <div className="field">
           <label htmlFor="tlm-title">Title *</label>
           <input
@@ -490,7 +490,7 @@ export default function TlmManagerPanel({ user, events, onBanner }: Props) {
           />
           Published
         </label>
-        <button type="submit" className="btn btn-primary">Create Collection</button>
+        <button type="submit" className="btn btn-primary">Create module</button>
       </form>
     </div>
   );
