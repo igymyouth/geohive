@@ -70,7 +70,39 @@ export const GET: APIRoute = async ({ url }) => {
     if (!row) {
       return Response.json({ error: "Member profile not found." }, { status: 404, headers: { "cache-control": "no-store" } });
     }
-    return Response.json({ member: serializePublicMember(row) }, { headers });
+    // Outreach the leader has led: approved upcoming plans (title, date and
+    // town only) and published stories credited to them.
+    const today = new Date().toISOString().slice(0, 10);
+    const [upcomingRes, storiesRes] = await Promise.all([
+      env.DB.prepare(
+        `SELECT id, title, starts_on, place FROM outreach_plans
+         WHERE leader_member_id = ?1 AND status = 'approved' AND starts_on >= ?2
+         ORDER BY starts_on ASC LIMIT 20`,
+      )
+        .bind(row.id, today)
+        .all<{ id: string; title: string; starts_on: string; place: string }>(),
+      env.DB.prepare(
+        `SELECT slug, title, date_label, summary, images_json FROM outreach_items
+         WHERE leader_member_id = ?1 AND published = 1
+         ORDER BY created_at DESC LIMIT 20`,
+      )
+        .bind(row.id)
+        .all<{ slug: string | null; title: string; date_label: string; summary: string; images_json: string }>(),
+    ]);
+    const outreach = {
+      upcoming: (upcomingRes.results ?? []).map((p) => ({ id: p.id, title: p.title, startsOn: p.starts_on, place: p.place })),
+      stories: (storiesRes.results ?? []).map((s) => {
+        let image = "";
+        try {
+          const imgs = JSON.parse(s.images_json || "[]") as Array<{ url?: string }>;
+          image = sanitizePublicUrl(imgs[0]?.url, true);
+        } catch {
+          image = "";
+        }
+        return { slug: s.slug, title: s.title, dateLabel: s.date_label, summary: s.summary, image };
+      }),
+    };
+    return Response.json({ member: { ...serializePublicMember(row), outreach } }, { headers });
   }
 
   const stmt = chapter

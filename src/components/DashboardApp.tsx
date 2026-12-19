@@ -7,6 +7,8 @@ import TlmManagerPanel from "./TlmManagerPanel";
 import ApplicationsBridgePanel from "./ApplicationsBridgePanel";
 import MediaLibraryPanel from "./MediaLibraryPanel";
 import MemberProfilePanel from "./MemberProfilePanel";
+import OutreachPlannerPanel from "./OutreachPlannerPanel";
+import LeaderReviewsPanel from "./LeaderReviewsPanel";
 import FinancePanel from "./FinancePanel";
 import RbacRolesPanel from "./RbacRolesPanel";
 import EmailPanel from "./EmailPanel";
@@ -156,6 +158,10 @@ export default function DashboardApp({ initialUser }: Props) {
         <ChaptersPanel user={currentUser} onBanner={setBanner} />
       )}
 
+      {tab === "reviews" && caps.cms && (
+        <LeaderReviewsPanel user={currentUser} onBanner={setBanner} />
+      )}
+
       {tab === "geomaps" && caps.cms && (
         <GeoMapsPanel user={currentUser} onBanner={setBanner} />
       )}
@@ -182,6 +188,10 @@ export default function DashboardApp({ initialUser }: Props) {
 
       {tab === "profile" && caps.profile && (
         <MemberProfilePanel user={currentUser} onBanner={setBanner} />
+      )}
+
+      {tab === "outreach" && caps.profile && (
+        <OutreachPlannerPanel user={currentUser} onBanner={setBanner} />
       )}
     </div>
   );

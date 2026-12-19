@@ -164,6 +164,10 @@ export interface ChapterMemberRecord {
   updated_by: string | null;
   created_at: string;
   updated_at: string;
+  /** Proposed public-field edits awaiting coordinator review (migration 0023). */
+  pending_json?: string | null;
+  pending_submitted_at?: string | null;
+  review_note?: string;
 }
 
 export interface ChapterGeoMapRecord {
@@ -221,6 +225,43 @@ export interface OutreachItemRecord {
   sort_order: number;
   published: number;
   updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+  /** Youth leader credited for the story (migration 0023). */
+  leader_member_id?: string | null;
+}
+
+export type OutreachPlanStatus =
+  | "draft"
+  | "submitted"
+  | "changes_requested"
+  | "approved"
+  | "report_submitted"
+  | "published"
+  | "cancelled";
+
+export interface OutreachPlanRecord {
+  id: string;
+  chapter_code: string;
+  leader_member_id: string | null;
+  created_by: string | null;
+  title: string;
+  starts_on: string;
+  place: string;
+  venue: string;
+  audience: string;
+  expected_reach: number;
+  goals: string;
+  team: string;
+  needs: string;
+  status: OutreachPlanStatus;
+  review_note: string;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  report_md: string;
+  actual_reach: number;
+  images_json: string;
+  outreach_item_id: string | null;
   created_at: string;
   updated_at: string;
 }

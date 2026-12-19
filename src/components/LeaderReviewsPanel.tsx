@@ -1,0 +1,235 @@
+import { useCallback, useEffect, useState } from "react";
+import type { ProfileEdit } from "../lib/leaders";
+import type { SessionUser } from "../lib/types";
+import { PLAN_STATUS_LABELS, type PlanView } from "./OutreachPlannerPanel";
+
+interface PageReview {
+  memberId: string;
+  chapterCode: string;
+  fullName: string;
+  roleTitle: string;
+  submittedAt: string;
+  current: ProfileEdit;
+  proposed: ProfileEdit | null;
+}
+
+interface Props {
+  user: SessionUser;
+  onBanner: (b: { kind: "ok" | "err"; text: string }) => void;
+}
+
+const FIELD_LABELS: Array<[keyof ProfileEdit, string]> = [
+  ["slug", "URL handle"],
+  ["photoUrl", "Photo"],
+  ["institution", "Institution"],
+  ["researchInterests", "Interests"],
+  ["bio", "Card bio"],
+  ["bioMd", "Full bio"],
+  ["linksJson", "Links"],
+];
+
+async function postJson<T>(url: string, body: unknown): Promise<{ ok: boolean; data: T & { error?: string } }> {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return { ok: res.ok, data: (await res.json().catch(() => ({}))) as T & { error?: string } };
+}
+
+export default function LeaderReviewsPanel({ onBanner }: Props) {
+  const [loading, setLoading] = useState(true);
+  const [pages, setPages] = useState<PageReview[]>([]);
+  const [plans, setPlans] = useState<PlanView[]>([]);
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    const [p, o] = await Promise.all([
+      fetch("/api/members/reviews").then((r) => r.json().catch(() => ({}))),
+      fetch("/api/outreach-plans?scope=review").then((r) => r.json().catch(() => ({}))),
+    ]);
+    setPages((p as { reviews?: PageReview[] }).reviews || []);
+    setPlans((o as { plans?: PlanView[] }).plans || []);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function reviewPage(memberId: string, action: "approve" | "return") {
+    setBusy(memberId);
+    const { ok, data } = await postJson("/api/members/reviews", { memberId, action, note: notes[memberId] || "" });
+    setBusy(null);
+    if (!ok) return onBanner({ kind: "err", text: data.error || "Review failed." });
+    onBanner({ kind: "ok", text: action === "approve" ? "Page published." : "Returned to the youth leader." });
+    setPages((prev) => prev.filter((r) => r.memberId !== memberId));
+  }
+
+  async function reviewPlan(id: string, action: "approve" | "request_changes" | "publish") {
+    setBusy(id);
+    const { ok, data } = await postJson<{ plan: PlanView; storySlug: string | null }>(
+      `/api/outreach-plans/${id}/review`,
+      { action, note: notes[id] || "" },
+    );
+    setBusy(null);
+    if (!ok) return onBanner({ kind: "err", text: data.error || "Review failed." });
+    const text =
+      action === "publish"
+        ? `Published as outreach story "${data.storySlug}".`
+        : action === "approve"
+          ? "Plan approved. It now shows as upcoming outreach."
+          : "Sent back with your note.";
+    onBanner({ kind: "ok", text });
+    setPlans((prev) => prev.map((p) => (p.id === id && data.plan ? data.plan : p)));
+  }
+
+  const noteBox = (key: string) => (
+    <input
+      value={notes[key] || ""}
+      onChange={(e) => setNotes({ ...notes, [key]: e.target.value })}
+      placeholder="Note for the youth leader (needed to return)"
+      style={{ flex: "1 1 240px" }}
+    />
+  );
+
+  if (loading) return <div className="card">Loading reviews…</div>;
+
+  const waitingPlans = plans.filter((p) => p.status === "submitted" || p.status === "report_submitted");
+  const otherPlans = plans.filter((p) => !waitingPlans.includes(p));
+
+  return (
+    <div style={{ display: "grid", gap: "1.25rem" }}>
+      <div className="card">
+        <h3 style={{ marginTop: 0 }}>Personal page edits ({pages.length})</h3>
+        {pages.length === 0 && <p style={{ fontSize: "0.9rem" }}>Nothing waiting.</p>}
+        {pages.map((r) => (
+          <div key={r.memberId} style={{ borderTop: "1px solid var(--line)", paddingTop: "0.9rem", marginTop: "0.9rem" }}>
+            <strong>
+              {r.fullName} · {r.roleTitle} ({r.chapterCode.toUpperCase()})
+            </strong>{" "}
+            <small>submitted {r.submittedAt}</small>
+            <table style={{ width: "100%", fontSize: "0.86rem", marginTop: "0.5rem", borderCollapse: "collapse" }}>
+              <thead>
+                <tr>
+                  <th style={{ textAlign: "left", width: "8rem" }} />
+                  <th style={{ textAlign: "left" }}>Live now</th>
+                  <th style={{ textAlign: "left" }}>Proposed</th>
+                </tr>
+              </thead>
+              <tbody>
+                {FIELD_LABELS.filter(([k]) => r.proposed && r.proposed[k] !== r.current[k]).map(([k, label]) => (
+                  <tr key={k} style={{ verticalAlign: "top" }}>
+                    <td>{label}</td>
+                    {[r.current[k], r.proposed?.[k] ?? ""].map((v, i) => (
+                      <td key={i} style={{ whiteSpace: "pre-wrap", wordBreak: "break-word", paddingRight: "0.75rem" }}>
+                        {k === "photoUrl" && v ? (
+                          <img src={String(v)} alt="" width={72} height={72} style={{ objectFit: "cover", borderRadius: "50%" }} />
+                        ) : (
+                          String(v || "—")
+                        )}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginTop: "0.6rem" }}>
+              {noteBox(r.memberId)}
+              <button type="button" className="btn btn-primary btn-sm" disabled={busy === r.memberId} onClick={() => void reviewPage(r.memberId, "approve")}>
+                Approve &amp; publish
+              </button>
+              <button type="button" className="btn btn-ghost btn-sm" disabled={busy === r.memberId} onClick={() => void reviewPage(r.memberId, "return")}>
+                Return with note
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="card">
+        <h3 style={{ marginTop: 0 }}>Outreach waiting for you ({waitingPlans.length})</h3>
+        {waitingPlans.length === 0 && <p style={{ fontSize: "0.9rem" }}>Nothing waiting.</p>}
+        {waitingPlans.map((p) => (
+          <div key={p.id} style={{ borderTop: "1px solid var(--line)", paddingTop: "0.9rem", marginTop: "0.9rem" }}>
+            <span className="eyebrow">{PLAN_STATUS_LABELS[p.status]}</span>
+            <h4 style={{ margin: "0.2rem 0" }}>{p.title}</h4>
+            <small>
+              {p.leaderName} ({p.chapterCode.toUpperCase()}) · {p.startsOn} · {p.place}
+              {p.venue ? ` — ${p.venue}` : ""}
+            </small>
+            <dl style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: "0.3rem 1rem", fontSize: "0.88rem" }}>
+              <dt>Audience</dt>
+              <dd style={{ margin: 0 }}>
+                {p.audience} {p.expectedReach ? `(~${p.expectedReach})` : ""}
+              </dd>
+              <dt>Plan</dt>
+              <dd style={{ margin: 0, whiteSpace: "pre-wrap" }}>{p.goals}</dd>
+              {p.team && (
+                <>
+                  <dt>Team</dt>
+                  <dd style={{ margin: 0 }}>{p.team}</dd>
+                </>
+              )}
+              {p.needs && (
+                <>
+                  <dt>Needs</dt>
+                  <dd style={{ margin: 0, whiteSpace: "pre-wrap" }}>{p.needs}</dd>
+                </>
+              )}
+              {p.status === "report_submitted" && (
+                <>
+                  <dt>Report</dt>
+                  <dd style={{ margin: 0, whiteSpace: "pre-wrap" }}>
+                    {p.reportMd}
+                    {p.actualReach ? `\n\nPeople reached: ${p.actualReach}` : ""}
+                  </dd>
+                </>
+              )}
+            </dl>
+            {p.status === "report_submitted" && p.images.length > 0 && (
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(130px, 1fr))", gap: "0.5rem", margin: "0.6rem 0" }}>
+                {p.images.map((img) => (
+                  <figure key={img.url} style={{ margin: 0 }}>
+                    <img src={img.url} alt={img.alt} style={{ width: "100%", aspectRatio: "4 / 3", objectFit: "cover" }} />
+                    <figcaption style={{ fontSize: "0.78rem" }}>{img.caption}</figcaption>
+                  </figure>
+                ))}
+              </div>
+            )}
+            <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginTop: "0.6rem" }}>
+              {noteBox(p.id)}
+              {p.status === "submitted" ? (
+                <button type="button" className="btn btn-primary btn-sm" disabled={busy === p.id} onClick={() => void reviewPlan(p.id, "approve")}>
+                  Approve plan
+                </button>
+              ) : (
+                <button type="button" className="btn btn-primary btn-sm" disabled={busy === p.id} onClick={() => void reviewPlan(p.id, "publish")}>
+                  Publish as story
+                </button>
+              )}
+              <button type="button" className="btn btn-ghost btn-sm" disabled={busy === p.id} onClick={() => void reviewPlan(p.id, "request_changes")}>
+                Request changes
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {otherPlans.length > 0 && (
+        <div className="card">
+          <h3 style={{ marginTop: 0 }}>Other chapter outreach</h3>
+          <ul style={{ margin: 0, paddingLeft: "1.1rem", fontSize: "0.9rem" }}>
+            {otherPlans.map((p) => (
+              <li key={p.id}>
+                {p.startsOn} — <strong>{p.title}</strong> · {p.leaderName} · {PLAN_STATUS_LABELS[p.status] || p.status}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
