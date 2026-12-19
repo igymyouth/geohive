@@ -83,11 +83,11 @@ export default function LoginForm() {
 
   return (
     <div className="card" style={{ maxWidth: "460px", marginInline: "auto" }}>
-      <span className="eyebrow">Internal Access</span>
-      <h2 style={{ fontSize: "1.75rem" }}>Sign in to GeoHive</h2>
+      <span className="eyebrow">Sign in</span>
+      <h2 style={{ fontSize: "1.75rem" }}>Welcome back</h2>
       <p style={{ fontSize: "0.93rem" }}>
-        For the I-GYM Core Team, Chapter Coordinators, and Youth Leaders. New here? Sign in with Google and you can ask
-        your chapter to let you in.
+        Use the Google account your chapter knows you by. New here? Sign in with Google and you can ask your chapter to
+        let you in.
       </p>
 
       {error && (
@@ -115,7 +115,7 @@ export default function LoginForm() {
 
       <form onSubmit={handleEmailLogin}>
         <p className="mono" style={{ fontSize: "0.75rem", textTransform: "uppercase", marginBottom: "0.85rem" }}>
-          Non-Google Fallback (Verified Email)
+          Or use email &amp; password
         </p>
 
         <div className="field">

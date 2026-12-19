@@ -235,10 +235,10 @@ export default function OutreachPlannerPanel({ onBanner }: Props) {
   const reportEditable = selected && selected.status === "approved";
 
   return (
-    <div className="grid-2" style={{ gridTemplateColumns: "minmax(220px, 1fr) minmax(0, 2.4fr)", alignItems: "start" }}>
+    <div className="split-panel">
       <div className="card">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.75rem" }}>
-          <h3 style={{ margin: 0 }}>My Outreach</h3>
+          <h3 style={{ margin: 0 }}>Your plans</h3>
           <button type="button" className="btn btn-primary btn-sm" onClick={startNew}>
             + Plan one
           </button>
