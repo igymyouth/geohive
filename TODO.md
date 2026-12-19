@@ -22,10 +22,10 @@
   4. Optional: Dedicated Chapter Geo Maps CMS Panel and GeoLinks 1-click shortlink shortcuts.
   5. Visual redesign of the GeoHive control panel (dashboard) — see dedicated section below.
 
-## Recently Completed (2026-12-19 — Request access; branch `feat/request-access`)
+## Recently Completed (2026-12-19 — Request access; PR #5, merged + deployed)
 - [x] **Problem:** GeoHive is roster-only, so a new youth leader could not get in at all until a coordinator or admin invited their exact email. **Fix:** a verified sign-in that is not on the roster now sees a **Request access** form instead of an error (name, chapter, pick their own unclaimed chapter entry or "new", note). Requests land in **Leader Reviews**; the chapter coordinator (or a core admin) approves (basic `member` account, Firebase UID pinned, linked to the chosen entry or a new unpublished one, sign-in email sent) or declines. Coordinators get an email per new request. Still no dashboard access before approval.
 - [x] Migration `0024_access_requests.sql`; APIs `/api/access-requests` (POST file / GET list), `/api/access-requests/options`, `/api/access-requests/[id]` (approve / decline); `NotOnRosterError` in `src/lib/session.ts`; privacy page (access requests + retention). Verified: `cf-typegen`, lint 0/0/0, build, test **54/54** (new integration test: token required, options scoping, chapter-scoped review RBAC, claim vs new-record approval, double-approve 409, decline).
-- [ ] Merging deploys it and CI applies `0024` to production D1 automatically (same path as `0023`).
+- [x] **Live 2026-12-19:** PR #5 merged (`6d5bb86`); CI run `50447533784` applied `0024` and deployed. Smoke checks: `/api/health` 200, `/api/access-requests/options` lists 30 chapters, list without session 401, filing without token 400, login page shows the new copy.
 - Note: email/password sign-in only works for accounts that already exist in Firebase, so self-service requests in practice come through **Continue with Google**.
 
 ## Recently Completed (2026-12-17 — Youth leader pages + outreach planner; PR #3, merged + deployed 2026-12-19)
