@@ -94,7 +94,14 @@ describe("GeoHive Built Worker + D1 Integration", () => {
        INSERT INTO outreach_plans (id, chapter_code, leader_member_id, created_by, title, starts_on, place, audience, goals, status, images_json)
        VALUES ('opl_seed_report', 'in', 'cm_leader', 'usr_leader', 'Fossil Walk at Lonar', '2026-11-20', 'Lonar', 'Grade 7 students',
                'Walk the crater rim and explain impact geology to students.', 'approved',
-               '[{"url":"/api/media/public/in/test-walk.webp","alt":"Students at the rim","caption":"Students at the rim"}]');`,
+               '[{"url":"/api/media/public/in/test-walk.webp","alt":"Students at the rim","caption":"Students at the rim"}]');
+       INSERT INTO chapter_members (id, chapter_code, full_name, role_title, slug, published)
+       VALUES ('cm_unclaimed', 'in', 'Meera Unclaimed', 'Youth Leader', 'in-meera-unclaimed', 1);
+       INSERT INTO access_requests (id, email, firebase_uid, full_name, chapter_code, member_id, message)
+       VALUES ('acr_claim', 'meera@example.org', 'fb_meera', 'Meera Unclaimed', 'in', 'cm_unclaimed', 'That is me on the India page.'),
+              ('acr_new', 'nikhil@example.org', 'fb_nikhil', 'Nikhil New', 'in', NULL, 'Joined at the Pune workshop.'),
+              ('acr_decline', 'spam@example.org', 'fb_spam', 'Spam Person', 'in', NULL, ''),
+              ('acr_ca', 'casey@example.org', 'fb_casey', 'Casey Canada', 'ca', NULL, '');`,
     ]);
 
     worker = await unstable_startWorker({
@@ -2825,6 +2832,78 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     assert.equal(story.byline_name, "Youth Leader Asha Leader");
     pub = await (await worker.fetch(url("/api/public/members?slug=in-asha-leader"))).json();
     assert.ok(pub.member.outreach.stories.some((s) => s.slug === publishJson.storySlug));
+  });
+
+  it("lets people who are not on the roster request access, reviewed by their chapter coordinator", async () => {
+    const coordCookie = createSignedSessionCookie("usr_coord_rev", "coord-rev@i-gymyouth.org");
+    const leaderCookie = createSignedSessionCookie("usr_leader", "leader@i-gymyouth.org");
+    const adminCookie = createSignedSessionCookie("usr_admin", "admin@i-gymyouth.org");
+    const url = (p) => `http://geohive.local${p}`;
+    const post = (p, cookie, body) =>
+      worker.fetch(url(p), {
+        method: "POST",
+        headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) },
+        body: JSON.stringify(body),
+      });
+
+    // Filing needs a verified Firebase sign-in.
+    assert.equal((await post("/api/access-requests", null, { fullName: "X Y", chapterCode: "in" })).status, 400);
+    assert.equal((await post("/api/access-requests", null, { idToken: "not.a.token", fullName: "X Y", chapterCode: "in" })).status, 401);
+
+    // Form options: published chapters, and only unclaimed published records.
+    const opts = await (await worker.fetch(url("/api/access-requests/options"))).json();
+    assert.ok(opts.chapters.some((c) => c.code === "in"));
+    const inOpts = await (await worker.fetch(url("/api/access-requests/options?chapter=in"))).json();
+    assert.ok(inOpts.members.some((m) => m.id === "cm_unclaimed"));
+    assert.equal(inOpts.members.some((m) => m.id === "cm_leader"), false);
+
+    // Reviewing: members can't, coordinators see their own chapter only.
+    assert.equal((await worker.fetch(url("/api/access-requests"), { headers: { cookie: leaderCookie } })).status, 403);
+    const list = await (await worker.fetch(url("/api/access-requests"), { headers: { cookie: coordCookie } })).json();
+    const ids = list.requests.map((r) => r.id);
+    assert.ok(ids.includes("acr_claim") && ids.includes("acr_new") && ids.includes("acr_decline"));
+    assert.equal(ids.includes("acr_ca"), false);
+    assert.equal(list.requests.find((r) => r.id === "acr_claim").memberName, "Meera Unclaimed");
+    assert.equal((await post("/api/access-requests/acr_ca", coordCookie, { action: "approve" })).status, 403);
+    assert.equal((await post("/api/access-requests/acr_claim", leaderCookie, { action: "approve" })).status, 403);
+
+    // Approve a claim of an existing record: links it, no new record.
+    const claim = await post("/api/access-requests/acr_claim", coordCookie, { action: "approve" });
+    assert.equal(claim.status, 200);
+    const claimJson = await claim.json();
+    assert.equal(claimJson.memberId, "cm_unclaimed");
+    assert.equal(claimJson.createdMember, false);
+    assert.equal((await post("/api/access-requests/acr_claim", coordCookie, { action: "approve" })).status, 409);
+    const inOptsAfter = await (await worker.fetch(url("/api/access-requests/options?chapter=in"))).json();
+    assert.equal(inOptsAfter.members.some((m) => m.id === "cm_unclaimed"), false);
+
+    // Approve someone new: an unpublished member record linked to the new account.
+    const fresh = await post("/api/access-requests/acr_new", coordCookie, { action: "approve", memberId: "new" });
+    assert.equal(fresh.status, 200);
+    const freshJson = await fresh.json();
+    assert.equal(freshJson.createdMember, true);
+    const sheet = await (await worker.fetch(url("/api/chapters?include=members"), { headers: { cookie: adminCookie } })).json();
+    const created = sheet.members.find((m) => m.id === freshJson.memberId);
+    assert.equal(created.full_name, "Nikhil New");
+    assert.equal(created.published, 0);
+    assert.equal(created.user_id, freshJson.userId);
+    assert.equal(created.role_title, "Youth Leader");
+    const claimed = sheet.members.find((m) => m.id === "cm_unclaimed");
+    assert.equal(claimed.user_id, claimJson.userId);
+    assert.equal(claimed.contact, "meera@example.org");
+
+    // The approved email is now on the roster as a basic member, activated at first sign-in.
+    const roster = await (await worker.fetch(url("/api/users"), { headers: { cookie: adminCookie } })).json();
+    const rosterUsers = roster.users || roster;
+    const nikhil = rosterUsers.find((u) => u.email === "nikhil@example.org");
+    assert.equal(nikhil.role, "member");
+    assert.equal(nikhil.chapter_code, "in");
+    assert.equal(nikhil.status, "invited");
+
+    // Decline.
+    assert.equal((await post("/api/access-requests/acr_decline", coordCookie, { action: "decline", note: "Not a member." })).status, 200);
+    const listAfter = await (await worker.fetch(url("/api/access-requests"), { headers: { cookie: coordCookie } })).json();
+    assert.equal(listAfter.requests.length, 0);
   });
 
   it("normalises legacy external rows when migration 0015 is applied", () => {
