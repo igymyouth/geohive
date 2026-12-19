@@ -71,20 +71,35 @@ const current = Astro.url.pathname.replace(/\/$/, "") || "/";
             Control Centre
           </a>
         </li>
-        <li>
-          <a href="https://i-gymyouth.org" target="_blank" rel="noopener noreferrer">
-            Public Site &#8599;
+        <li class="nav-cta-item">
+          <a
+            href="https://i-gymyouth.org"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="nav-portal-btn"
+            title="Open i-gymyouth.org in a new tab"
+          >
+            <svg class="portal-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+              <path d="M2.8 12h18.4M12 2.8c2.6 2.6 3.9 5.7 3.9 9.2s-1.3 6.6-3.9 9.2c-2.6-2.6-3.9-5.7-3.9-9.2s1.3-6.6 3.9-9.2z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+            </svg>
+            <span class="portal-label">Public Site</span>
+            <span class="portal-arrow" aria-hidden="true">&#8599;&#xFE0E;</span>
           </a>
         </li>
       </ul>
 
       <div class="nav-actions">
         {user ? (
-          <a href="/dashboard" class="tag tag--ok" title={user.email}>
-            {user.displayName} ({user.roleName || user.role.replace(/_/g, " ")})
+          <a
+            href="/dashboard"
+            class="tag tag--ok nav-user-tag"
+            title={`${user.email} · ${user.roleName || user.role.replace(/_/g, " ")}`}
+          >
+            {user.displayName}
           </a>
         ) : (
-          <a href="/login" class="btn btn-primary btn-sm nav-signin-btn">Sign In</a>
+          <a href="/login" class="btn btn-ghost btn-sm nav-signin-btn">Sign In</a>
         )}
       </div>
 
@@ -219,6 +234,54 @@ const current = Astro.url.pathname.replace(/\/$/, "") || "/";
     border-color: var(--rust);
     color: var(--rust);
   }
+  /* The public site sits apart from the page links as a pill, mirroring the
+     GeoHive button in i-gymyouth.org's nav (divider, rust pill, arrow). */
+  .nav-links li.nav-cta-item {
+    display: flex;
+    align-items: center;
+    padding-left: 1.1rem;
+    border-left: 1px solid var(--line);
+    height: 36px;
+  }
+  .nav-links a.nav-portal-btn {
+    background: var(--rust);
+    color: #fff;
+    padding: 0.5rem 1rem 0.5rem 0.8rem;
+    border-radius: 999px;
+    border-bottom: 0;
+    font-size: 0.9rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    box-shadow: 0 1px 2px rgba(43, 29, 18, 0.18);
+    transition: background 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+  }
+  .nav-links a.nav-portal-btn:hover,
+  .nav-links a.nav-portal-btn:focus-visible {
+    background: var(--ink);
+    color: #fff;
+    box-shadow: 0 4px 12px -4px rgba(43, 29, 18, 0.45);
+    transform: translateY(-1px);
+  }
+  .portal-icon { width: 18px; height: 18px; flex-shrink: 0; }
+  .portal-arrow {
+    font-family: "Figtree", "Helvetica Neue", Arial, sans-serif;
+    font-size: 0.8em;
+    opacity: 0.85;
+    transition: transform 0.18s ease;
+  }
+  .nav-links a.nav-portal-btn:hover .portal-arrow { transform: translate(2px, -2px); }
+
+  .nav-user-tag {
+    max-width: 14rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: inline-block;
+  }
+
   .nav-actions {
     display: flex;
     align-items: center;
@@ -256,6 +319,19 @@ const current = Astro.url.pathname.replace(/\/$/, "") || "/";
   .nav-toggle span { top: 10px; }
   .nav-toggle span::before { top: -8px; }
   .nav-toggle span::after { top: 8px; }
+
+  /* Narrower desktops: tighten the bar so it stays on one line (as the
+     public site does). */
+  @media (max-width: 1240px) and (min-width: 961px) {
+    .nav-inner { gap: 1rem; }
+    .nav-row { gap: 1rem; flex-wrap: nowrap; }
+    .nav-links { gap: 1rem; }
+    .nav-links li.nav-cta-item { padding-left: 0.9rem; }
+    .nav-actions { padding-left: 0.8rem; }
+    .partner-badge-desktop { padding-left: 0.9rem; }
+    .partner-badge-desktop .partner-label,
+    .brand-sub { display: none; }
+  }
 
   @media (max-width: 960px) {
     .partner-badge-desktop {
@@ -308,6 +384,19 @@ const current = Astro.url.pathname.replace(/\/$/, "") || "/";
       padding: 0.85rem 1.25rem;
       border-bottom: 1px solid var(--line);
     }
+    .nav-links li.nav-cta-item {
+      display: block;
+      height: auto;
+      border-left: 0;
+      padding: 0.75rem 1.25rem 0.25rem;
+    }
+    .nav-links li a.nav-portal-btn {
+      display: inline-flex;
+      justify-content: center;
+      width: 100%;
+      padding: 0.75rem 1rem;
+    }
+    .nav-links li a.nav-portal-btn:hover { transform: none; }
     .nav-actions {
       border-left: 0;
       padding: 0.85rem 1.25rem;
