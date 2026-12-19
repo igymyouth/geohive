@@ -14,9 +14,67 @@ if (user) {
 ---
 
 <Layout title="Sign In" noindex={true}>
-  <section style="padding-block: clamp(2.5rem, 6vw, 4.5rem);">
+  <section class="intro">
     <div class="container">
+      <span class="eyebrow">GeoHive · Sign in</span>
+      <h1>The I-GYM workspace.</h1>
+      <p class="lede">
+        Where youth leaders keep their page up to date and plan outreach, and chapter coordinators look after their
+        chapter.
+      </p>
+    </div>
+  </section>
+
+  <section class="login-body">
+    <div class="container login-grid">
+      <div class="login-about">
+        <p class="eyebrow">Who it's for</p>
+        <dl class="login-roles">
+          <div>
+            <dt>Youth leaders</dt>
+            <dd>Edit your page on <a href="https://i-gymyouth.org/youth-leaders">i-gymyouth.org</a>, add your photo, and plan outreach in your community.</dd>
+          </div>
+          <div>
+            <dt>Chapter coordinators</dt>
+            <dd>Welcome new leaders, review their pages and outreach, keep the member sheet current, and run events.</dd>
+          </div>
+          <div>
+            <dt>New here?</dt>
+            <dd>Sign in with Google. If you're not on GeoHive yet, you can ask your chapter to let you in.</dd>
+          </div>
+        </dl>
+      </div>
       <LoginForm client:load />
     </div>
   </section>
 </Layout>
+
+<style>
+  .intro { padding-block: clamp(2.5rem, 6vw, 4rem); }
+  .intro h1 { font-size: var(--step-3); margin-bottom: 0.4rem; }
+  .intro .lede { font-size: var(--step-1); max-width: 56ch; margin: 0; }
+  .login-body { padding-block: clamp(2.5rem, 6vw, 4.5rem); }
+  .login-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 460px);
+    gap: clamp(2rem, 5vw, 4rem);
+    align-items: start;
+  }
+  .login-roles { margin: 0; }
+  .login-roles div { padding-block: 0.95rem; border-bottom: 1px solid var(--line); }
+  .login-roles div:first-child { padding-top: 0; }
+  .login-roles div:last-child { border-bottom: 0; }
+  .login-roles dt {
+    font-family: var(--font-display);
+    font-size: var(--step-1);
+    color: var(--ink);
+    margin-bottom: 0.2rem;
+  }
+  .login-roles dd { margin: 0; color: var(--ink-soft); max-width: 46ch; }
+  .login-roles a { color: var(--rust); }
+  .login-grid :global(.card) { margin-inline: 0 !important; max-width: none !important; }
+  @media (max-width: 860px) {
+    .login-grid { grid-template-columns: 1fr; }
+    .login-grid > :global(astro-island) { order: -1; }
+  }
+</style>

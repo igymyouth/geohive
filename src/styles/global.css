@@ -344,12 +344,96 @@ section { position: relative; }
   vertical-align: middle;
 }
 
-/* Mobile-first responsive helpers */
-.dash-tabs {
+/* ---------------------------------------------------------
+   Dashboard shell: a map-sheet "index" down the left (styled
+   like the public site's nav links) and the open panel on the right.
+   --------------------------------------------------------- */
+.dash-shell {
+  display: grid;
+  grid-template-columns: 236px minmax(0, 1fr);
+  gap: clamp(1.5rem, 3vw, 2.75rem);
+  align-items: start;
+}
+.dash-index {
+  position: sticky;
+  top: 92px;
   display: flex;
-  gap: 0.5rem;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 1.5rem;
+  padding-right: 1.25rem;
+  border-right: 1px solid var(--line);
+}
+.dash-index nav { position: relative; display: flex; flex-direction: column; gap: 1.4rem; }
+.dash-index,
+.dash-main { min-width: 0; }
+.dash-index-group ul { list-style: none; margin: 0; padding: 0; }
+.dash-index-label {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--rust);
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  margin: 0 0 0.45rem;
+}
+.dash-index-label::before {
+  content: "";
+  width: 16px;
+  height: 1px;
+  background: var(--rust);
+}
+.dash-index-group a {
+  display: block;
+  padding: 0.38rem 0 0.38rem 0.85rem;
+  border-left: 2px solid transparent;
+  text-decoration: none;
+  font-size: 0.94rem;
+  font-weight: 500;
+  color: var(--ink-soft);
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+.dash-index-group a:hover { color: var(--rust); }
+.dash-index-group a[aria-current="page"] {
+  color: var(--rust);
+  border-left-color: var(--rust);
+  font-weight: 600;
+}
+.dash-index-user {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.35rem;
+  padding-top: 1.1rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.9rem;
+}
+.dash-index-email { font-size: 0.74rem; color: var(--ink-soft); word-break: break-all; }
+.dash-index-user .btn { margin-top: 0.4rem; }
+
+.dash-panel-head {
+  padding-bottom: 1.1rem;
   margin-bottom: 1.5rem;
+  border-bottom: 1px solid var(--line);
+}
+.dash-panel-head h2 { font-size: var(--step-2); margin-bottom: 0.3rem; }
+.dash-panel-head p { margin: 0; }
+.dash-panel-head .dash-panel-hint {
+  margin-top: 0.45rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  color: var(--ink-soft);
+  opacity: 0.85;
+}
+
+/* Two-column panels (e.g. My Outreach list + editor) */
+.split-panel {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) minmax(0, 2.4fr);
+  gap: 1.25rem;
+  align-items: start;
 }
 
 .tlm-portal-grid {
@@ -384,8 +468,51 @@ section { position: relative; }
   grid-template-columns: 1.6fr 110px auto;
 }
 
+@media (max-width: 960px) {
+  .dash-shell { grid-template-columns: minmax(0, 1fr); }
+  .dash-index {
+    position: static;
+    padding-right: 0;
+    border-right: 0;
+    gap: 0.75rem;
+  }
+  /* On narrow screens the index becomes one scrollable row of sections. */
+  .dash-index nav {
+    display: flex;
+    flex-direction: row;
+    gap: 0.25rem 1.25rem;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 0.4rem;
+    border-bottom: 1px solid var(--line);
+  }
+  .dash-index-group { display: flex; align-items: center; gap: 0.25rem; flex-shrink: 0; }
+  .dash-index-group ul { display: flex; gap: 0.25rem; }
+  .dash-index-group .dash-index-label { display: none; }
+  .dash-index-group a {
+    white-space: nowrap;
+    padding: 0.45rem 0.2rem;
+    border-left: 0;
+    border-bottom: 2px solid transparent;
+  }
+  .dash-index-group a[aria-current="page"] { border-left: 0; border-bottom-color: var(--rust); }
+  .dash-index-user {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem 0.75rem;
+    padding-top: 0;
+    border-top: 0;
+    order: -1;
+  }
+  .dash-index-user .dash-index-label,
+  .dash-index-email { display: none; }
+  .dash-index-user .btn { margin: 0 0 0 auto; }
+}
+
 @media (max-width: 860px) {
-  .tlm-portal-grid {
+  .tlm-portal-grid,
+  .split-panel {
     grid-template-columns: 1fr;
   }
 }
@@ -393,16 +520,6 @@ section { position: relative; }
 @media (max-width: 640px) {
   .card {
     padding: 1.15rem;
-  }
-  .dash-tabs {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    padding-bottom: 0.35rem;
-  }
-  .dash-tabs .btn {
-    white-space: nowrap;
-    flex-shrink: 0;
   }
   .cms-kv-row,
   .cms-kv-row--media {

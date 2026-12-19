@@ -86,7 +86,7 @@ export const POST: APIRoute = async ({ request, url }) => {
     )
       .bind(chapter.code)
       .all<{ email: string; display_name: string }>();
-    const reviewUrl = `${url.origin}/dashboard`;
+    const reviewUrl = `${url.origin}/dashboard#reviews`;
     for (const c of coords.results ?? []) {
       await sendEmail(
         env,
