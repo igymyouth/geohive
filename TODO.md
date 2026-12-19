@@ -41,6 +41,14 @@
   - Tables: row hover and compact action buttons; Events list gets more width than its form (`.grid-2--list`); the expenses ledger takes the full width when there is no entry form.
   - Stiff headings renamed (Member sheet, Add a member, Paste from a spreadsheet, Site pages, Import from i-gymyouth.org, New event, New role, Budget portfolios, Spending by person, Read-only viewers, Person & extra access; row buttons Edit/Delete).
   - CSS is scoped to the dashboard, so public pages are unchanged. Checked by screenshots (admin sections at 1366, coordinator on a 390px phone); lint 0/0, build, test 57/57.
+- [x] **Public pages made professional (2026-12-20, same PR #8):**
+  - **Home:** new hero ("Where I-GYM chapters run their events, people and outreach"), plain Upcoming events section with a proper empty state, and three linked cards (Events & registration, Learning hub, For youth leaders & coordinators) replacing the developer copy (D1, Turnstile, RBAC, GitHub Actions "Bot Runner"). DB errors no longer tell visitors to run `npm` commands.
+  - **Events:** "Workshops, talks & field days"; the upcoming list comes first, the calendar below it; plain counts ("0 / 250 places taken"), proper empty states.
+  - **Event page:** "About this event" with a When / Where / Places / Hosted by summary; "Register" / "Register now"; `formatSimpleMarkdown` now treats literal `\n` (text seeded through SQL, e.g. the 2026 Townhall) as line breaks, so bullets render instead of `\n\n- …` (core test added).
+  - **Learning hub:** new intro, and a real empty state (what unlocks materials + Browse events / Sign in) instead of "(Public Guest (sign in for member modules))".
+  - **Member page:** the "Member ID · Handle" debug line is replaced by a link to the person's page on i-gymyouth.org; ↗ forced to a text glyph.
+  - **Nav & footer:** subtitle "I-GYM events & workspace"; footer describes I-GYM instead of "configuration management and deployment control", adds Learning hub, plain link names, the contact email no longer breaks across lines. Shared `.intro .lede` style for every page's opening line.
+  - Checked by screenshots (home, events, event, learn, member at 1366; home on a 390px phone); lint 0/0, build, test 57/57.
 - [ ] Later: role descriptions stored in D1 (`rbac_roles.description`) still use older wording ("Correlated…", "RBAC"); edit them in People & roles if wanted.
 
 ## Recently Completed (2026-12-19 — Request access; PR #5, merged + deployed)

@@ -187,7 +187,7 @@ export default function RegistrationForm({
 
   return (
     <form onSubmit={handleSubmit} className="card">
-      <h3 style={{ marginTop: 0 }}>Register for this Event</h3>
+      <h3 style={{ marginTop: 0 }}>Register</h3>
       <p style={{ fontSize: "0.9rem" }}>
         No GeoHive account required. You will receive a personal event pass link from{" "}
         <span className="mono">geohive@i-gymyouth.org</span> (check your spam or promotions folder if needed).
@@ -305,7 +305,7 @@ export default function RegistrationForm({
       </div>
 
       <button type="submit" className="btn btn-primary" disabled={submitting}>
-        {submitting ? "Submitting..." : "Complete Registration"}
+        {submitting ? "Submitting..." : "Register now"}
       </button>
     </form>
   );

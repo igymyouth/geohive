@@ -235,6 +235,15 @@ section { position: relative; }
 }
 
 .sheet-rule { height: 1px; background: var(--line); border: 0; margin: 0; }
+#main > .intro h1 { text-wrap: balance; }
+#main > .intro .lede {
+  font-size: var(--step-1);
+  line-height: 1.5;
+  max-width: 60ch;
+  color: var(--ink-soft);
+  margin: 0;
+}
+#main > .intro .lede a { color: var(--rust); }
 
 /* Form fields */
 .field {

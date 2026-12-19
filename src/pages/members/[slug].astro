@@ -137,19 +137,22 @@ const bodyHtml = member
 
           {Object.keys(links).length > 0 && (
             <div class="card">
-              <h3 style="margin-top: 0;">Links &amp; Profiles</h3>
+              <h3 style="margin-top: 0;">Links</h3>
               <div style="display: flex; gap: 0.65rem; flex-wrap: wrap;">
                 {Object.entries(links).map(([key, href]) => (
                   <a href={href} target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">
-                    {key.toUpperCase()} &#8599;
+                    {key.toUpperCase()} <span aria-hidden="true">&#8599;&#xFE0E;</span>
                   </a>
                 ))}
               </div>
             </div>
           )}
 
-          <p class="mono" style="font-size: 0.78rem; color: var(--ink-soft);">
-            Member ID: {member.id} · Handle: {member.slug || member.id}
+          <p style="font-size: 0.9rem; color: var(--ink-soft);">
+            {member.full_name} is part of I-GYM.{" "}
+            <a href={`https://i-gymyouth.org/members/${encodeURIComponent(member.slug || member.id)}`} style="color: var(--rust);">
+              See their page on i-gymyouth.org
+            </a>.
           </p>
         </div>
       </section>

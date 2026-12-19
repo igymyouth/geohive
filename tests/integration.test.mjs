@@ -1654,7 +1654,7 @@ describe("GeoHive Built Worker + D1 Integration", () => {
       "Expected CSP img-src to allow jsdelivr flag SVGs",
     );
     const homeHtml = await homeRes.text();
-    assert.ok(homeHtml.includes('deploys for <a href="https://i-gymyouth.org"'), "Expected space before i-gymyouth.org link");
+    assert.ok(homeHtml.includes('outreach for <a href="https://i-gymyouth.org"'), "Expected space before i-gymyouth.org link");
     assert.doesNotMatch(homeHtml, /\w<a\b/);
 
     const createCa = await worker.fetch("http://geohive.local/api/chapters", {

@@ -147,7 +147,9 @@ export function escapeHtml(input: string): string {
 }
 
 export function formatSimpleMarkdown(md: string): string {
-  const lines = md.replace(/\r\n/g, "\n").split("\n");
+  // Literal "\n" sequences (e.g. text seeded via SQL, where '\n' is not an
+  // escape) are treated as real line breaks.
+  const lines = md.replace(/\r\n/g, "\n").replace(/\\n/g, "\n").split("\n");
   const blocks: string[] = [];
   let inList = false;
 

@@ -258,6 +258,9 @@ describe("GeoHive Core Libraries", () => {
     assert.equal(validation.normalizeChapterCode("india"), null);
 
     const html = validation.formatSimpleMarkdown("## Hello <script>alert(1)</script>\n- Item 1");
+    const seeded = validation.formatSimpleMarkdown("Intro text.\\n\\n- One\\n- Two");
+    assert.ok(!seeded.includes("\\n"), "literal \\n must not reach the page");
+    assert.ok(seeded.includes("<li>One</li>") && seeded.includes("<li>Two</li>"));
     assert.ok(html.includes("&lt;script&gt;alert(1)&lt;/script&gt;"));
     assert.ok(!html.includes("<script>"));
     assert.ok(html.includes("<ul>\n<li>Item 1</li>\n</ul>"));
