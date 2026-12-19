@@ -4,6 +4,7 @@ import {
   signInWithEmailAndExchange,
   signInWithGoogleAndExchange,
 } from "../lib/firebase-client";
+import RequestAccessForm from "./RequestAccessForm";
 
 export default function LoginForm() {
   const [email, setEmail] = useState("");
@@ -11,6 +12,7 @@ export default function LoginForm() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
+  const [requestAccess, setRequestAccess] = useState(false);
 
   const handleGoogle = async () => {
     setError("");
@@ -18,6 +20,10 @@ export default function LoginForm() {
     setLoading(true);
     try {
       const res = await signInWithGoogleAndExchange();
+      if (res.canRequestAccess) {
+        setRequestAccess(true);
+        return;
+      }
       if (!res.ok) {
         setError(res.error || "Google sign-in failed.");
         return;
@@ -37,6 +43,10 @@ export default function LoginForm() {
     setLoading(true);
     try {
       const res = await signInWithEmailAndExchange(email, password);
+      if (res.canRequestAccess) {
+        setRequestAccess(true);
+        return;
+      }
       if (!res.ok) {
         setError(res.error || "Sign-in failed.");
         return;
@@ -67,12 +77,17 @@ export default function LoginForm() {
     }
   };
 
+  if (requestAccess) {
+    return <RequestAccessForm onCancel={() => setRequestAccess(false)} />;
+  }
+
   return (
     <div className="card" style={{ maxWidth: "460px", marginInline: "auto" }}>
       <span className="eyebrow">Internal Access</span>
       <h2 style={{ fontSize: "1.75rem" }}>Sign in to GeoHive</h2>
       <p style={{ fontSize: "0.93rem" }}>
-        Restricted to allowlisted I-GYM Core Team, Chapter Coordinators, and Members.
+        For the I-GYM Core Team, Chapter Coordinators, and Youth Leaders. New here? Sign in with Google and you can ask
+        your chapter to let you in.
       </p>
 
       {error && (

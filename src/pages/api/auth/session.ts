@@ -1,6 +1,11 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../lib/cf-env";
-import { authenticateWithFirebaseToken, buildSessionCookieHeader, isSecureRequestUrl } from "../../../lib/session";
+import {
+  NotOnRosterError,
+  authenticateWithFirebaseToken,
+  buildSessionCookieHeader,
+  isSecureRequestUrl,
+} from "../../../lib/session";
 import { correlateUserWithChapterMembers } from "../../../lib/members";
 import { writeAuditLog } from "../../../lib/audit";
 
@@ -37,7 +42,15 @@ export const POST: APIRoute = async ({ request, url }) => {
         },
       },
     );
-  } catch {
+  } catch (err) {
+    if (err instanceof NotOnRosterError) {
+      // The token was verified, so the caller owns this email; telling them
+      // their own address is not on the roster leaks nothing about others.
+      return Response.json(
+        { error: "Your email is not on the GeoHive roster yet. You can ask your chapter to let you in.", canRequestAccess: true },
+        { status: 403, headers: { "cache-control": "no-store" } },
+      );
+    }
     // Generic failure: never relay roster/suspended/signature detail.
     return Response.json({ error: "Sign-in failed. Please check your credentials and try again." }, { status: 403 });
   }

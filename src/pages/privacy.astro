@@ -23,7 +23,7 @@ const user = await getSessionUser(Astro.request, env);
         <code>geohive.i-gymyouth.org</code>.
       </p>
       <p class="mono" style="font-size: 0.85rem; margin: 0.75rem 0 0;">
-        Last updated: December 17, 2026 · Companion site policies:{" "}
+        Last updated: December 19, 2026 · Companion site policies:{" "}
         <a href="https://i-gymyouth.org/privacy" target="_blank" rel="noopener noreferrer">i-gymyouth.org/privacy</a> ·{" "}
         <a href="https://links.i-gymyouth.org/privacy" target="_blank" rel="noopener noreferrer">links.i-gymyouth.org/privacy</a> ·{" "}
         <a href="/terms">Terms of Use</a>
@@ -75,6 +75,15 @@ const user = await getSessionUser(Astro.request, env);
             2&nbsp;MB, converted to WebP in your browser) are stored in our Backblaze B2 public media bucket at upload
             time but are only shown on the website once approved. Coordinators may link a chapter record to an account
             by email; if no account exists, one is created and an invitation email is sent.
+          </li>
+          <li>
+            <strong>Access Requests:</strong> If you sign in with a verified email that is not on the GeoHive roster yet,
+            you can ask your chapter to let you in. We store your email address, Firebase account ID, the name and
+            chapter you enter, the chapter member entry you say is yours (if any), and your optional note. Your
+            chapter's coordinators receive an email about the request and, with Core Admins, can see it in GeoHive.
+            Approving it creates a basic member account linked to your chapter entry (a new, unpublished entry if you
+            are not listed yet) and emails you a sign-in link; declining keeps the request on record with the
+            coordinator's note. You get no dashboard access until a coordinator approves.
           </li>
           <li>
             <strong>Outreach Planner:</strong> Youth leaders can plan outreach (title, date, town, venue, audience,
@@ -156,7 +165,7 @@ const user = await getSessionUser(Astro.request, env);
           Retention periods: session cookies expire after 12 hours (revoked-token hashes are pruned at expiry);
           signed event pass links remain valid for 180 days unless the registration is cancelled; shortlink hit
           rate-limiting addresses are processed only transiently in memory (hours at most) and are not stored.
-          Event registrations, Email Oracle outbox records (queued messages and send ledger for automatic mail),
+          Event registrations, access requests, Email Oracle outbox records (queued messages and send ledger for automatic mail),
           TLM progress records, application-triage records, deploy-job history (which records
           the initiating operator's name and email, also sent as GitHub Actions dispatch inputs), and organizational
           finance/audit logs (whose metadata may include actor/registrant names and emails for accountability) are

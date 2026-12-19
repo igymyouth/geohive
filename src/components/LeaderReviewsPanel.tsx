@@ -13,6 +13,25 @@ interface PageReview {
   proposed: ProfileEdit | null;
 }
 
+interface AccessRequestView {
+  id: string;
+  email: string;
+  fullName: string;
+  chapterCode: string;
+  chapterName: string | null;
+  memberId: string | null;
+  memberName: string | null;
+  memberRole: string | null;
+  message: string;
+  createdAt: string;
+}
+
+interface MemberOption {
+  id: string;
+  fullName: string;
+  roleTitle: string;
+}
+
 interface Props {
   user: SessionUser;
   onBanner: (b: { kind: "ok" | "err"; text: string }) => void;
@@ -43,21 +62,58 @@ export default function LeaderReviewsPanel({ onBanner }: Props) {
   const [plans, setPlans] = useState<PlanView[]>([]);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
+  const [requests, setRequests] = useState<AccessRequestView[]>([]);
+  const [claimable, setClaimable] = useState<Record<string, MemberOption[]>>({});
+  const [linkChoice, setLinkChoice] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
     setLoading(true);
-    const [p, o] = await Promise.all([
+    const [p, o, a] = await Promise.all([
       fetch("/api/members/reviews").then((r) => r.json().catch(() => ({}))),
       fetch("/api/outreach-plans?scope=review").then((r) => r.json().catch(() => ({}))),
+      fetch("/api/access-requests").then((r) => r.json().catch(() => ({}))),
     ]);
     setPages((p as { reviews?: PageReview[] }).reviews || []);
     setPlans((o as { plans?: PlanView[] }).plans || []);
+    const reqs = (a as { requests?: AccessRequestView[] }).requests || [];
+    setRequests(reqs);
+    setLinkChoice(Object.fromEntries(reqs.map((r) => [r.id, r.memberId || "new"])));
+    const codes = [...new Set(reqs.map((r) => r.chapterCode))];
+    const lists = await Promise.all(
+      codes.map((c) =>
+        fetch(`/api/access-requests/options?chapter=${encodeURIComponent(c)}`)
+          .then((r) => r.json() as Promise<Record<string, unknown>>)
+          .then((d: { members?: MemberOption[] } & Record<string, unknown>) => [c, d.members || []] as const)
+          .catch(() => [c, [] as MemberOption[]] as const),
+      ),
+    );
+    setClaimable(Object.fromEntries(lists));
     setLoading(false);
   }, []);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  async function reviewAccess(r: AccessRequestView, action: "approve" | "decline") {
+    setBusy(r.id);
+    const { ok, data } = await postJson<{ createdMember?: boolean; emailSent?: boolean }>(`/api/access-requests/${r.id}`, {
+      action,
+      memberId: linkChoice[r.id] || "new",
+      note: notes[r.id] || "",
+    });
+    setBusy(null);
+    if (!ok) return onBanner({ kind: "err", text: data.error || "Review failed." });
+    onBanner({
+      kind: "ok",
+      text:
+        action === "decline"
+          ? `Declined ${r.fullName}'s request.`
+          : `${r.fullName} can now sign in${data.emailSent ? " (email sent)" : ""}.` +
+            (data.createdMember ? " A new unpublished member entry was created; publish it from the Members Sheet when ready." : ""),
+    });
+    setRequests((prev) => prev.filter((x) => x.id !== r.id));
+  }
 
   async function reviewPage(memberId: string, action: "approve" | "return") {
     setBusy(memberId);
@@ -102,6 +158,48 @@ export default function LeaderReviewsPanel({ onBanner }: Props) {
 
   return (
     <div style={{ display: "grid", gap: "1.25rem" }}>
+      <div className="card">
+        <h3 style={{ marginTop: 0 }}>Access requests ({requests.length})</h3>
+        {requests.length === 0 && <p style={{ fontSize: "0.9rem" }}>Nobody is waiting to join.</p>}
+        {requests.map((r) => (
+          <div key={r.id} style={{ borderTop: "1px solid var(--line)", paddingTop: "0.9rem", marginTop: "0.9rem" }}>
+            <strong>{r.fullName}</strong> <code>{r.email}</code>{" "}
+            <small>
+              · {(r.chapterName || r.chapterCode).toString()} · asked {r.createdAt.slice(0, 10)}
+            </small>
+            {r.message && <p style={{ margin: "0.4rem 0", fontSize: "0.9rem", whiteSpace: "pre-wrap" }}>“{r.message}”</p>}
+            <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", alignItems: "center", marginTop: "0.5rem" }}>
+              <label htmlFor={`ar-${r.id}`} style={{ margin: 0, fontSize: "0.85rem" }}>
+                Link to
+              </label>
+              <select
+                id={`ar-${r.id}`}
+                value={linkChoice[r.id] || "new"}
+                onChange={(e) => setLinkChoice({ ...linkChoice, [r.id]: e.target.value })}
+                style={{ maxWidth: "260px" }}
+              >
+                <option value="new">New member entry (unpublished)</option>
+                {(claimable[r.chapterCode] || []).map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.fullName} — {m.roleTitle}
+                    {m.id === r.memberId ? " (they picked this)" : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginTop: "0.6rem" }}>
+              {noteBox(r.id)}
+              <button type="button" className="btn btn-primary btn-sm" disabled={busy === r.id} onClick={() => void reviewAccess(r, "approve")}>
+                Approve
+              </button>
+              <button type="button" className="btn btn-ghost btn-sm" disabled={busy === r.id} onClick={() => void reviewAccess(r, "decline")}>
+                Decline
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+
       <div className="card">
         <h3 style={{ marginTop: 0 }}>Personal page edits ({pages.length})</h3>
         {pages.length === 0 && <p style={{ fontSize: "0.9rem" }}>Nothing waiting.</p>}

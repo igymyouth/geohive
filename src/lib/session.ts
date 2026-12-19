@@ -3,6 +3,16 @@ import { verifyFirebaseIdToken } from "./firebase-jwt";
 import { signPayload, verifySignedPayload } from "./tickets";
 import { parseFeatureOverrides } from "./rbac";
 
+/** A verified sign-in whose email is not on the roster. The sign-in route
+ * tells only this person (who has proven they own the email) that they can
+ * request access; it never reveals anything about other addresses. */
+export class NotOnRosterError extends Error {
+  constructor() {
+    super("Your email is not on the GeoHive member roster yet.");
+    this.name = "NotOnRosterError";
+  }
+}
+
 export const SESSION_COOKIE_NAME = "geohive_session";
 const SESSION_TTL_SECONDS = 60 * 60 * 12; // 12 hours
 
@@ -153,9 +163,7 @@ export async function authenticateWithFirebaseToken(
   }
 
   if (!existing) {
-    throw new Error(
-      "Your email is not on the GeoHive member roster yet. Ask a Core Admin to invite your address.",
-    );
+    throw new NotOnRosterError();
   }
 
   if (existing.status === "suspended") {
