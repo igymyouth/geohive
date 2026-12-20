@@ -91,9 +91,9 @@ export const TAB_META: Record<DashboardTabKey, TabMeta> = {
     group: "mine",
     blurb: "Your public page on i-gymyouth.org: photo, bio, interests and links.",
     steps: [
-      "Fill in your photo, school or university, interests and a short bio.",
-      "Press Save & Send for Review: your coordinator checks the changes, then they go live. (Coordinators see Save & Publish instead.)",
-      "Use View public page to see how it looks on i-gymyouth.org.",
+      "Add a photo, your school or university, and one line about you. The rest is optional.",
+      "Tick the box and press Send for review; your coordinator checks it, then it goes live. (Coordinators see Save changes.)",
+      "Use View my page to see how it looks.",
     ],
   },
   outreach: {
