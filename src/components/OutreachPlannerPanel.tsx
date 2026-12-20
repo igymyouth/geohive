@@ -173,7 +173,7 @@ export default function OutreachPlannerPanel({ onBanner }: Props) {
         <h3 style={{ marginTop: 0 }}>My outreach</h3>
         <p>
           Your account isn't connected to your entry on your chapter's member list yet, and every outreach is
-          credited to a youth leader. Ask your chapter coordinator to press <strong>Link account</strong> next to your
+          credited to a youth leader. Ask your coordinator to press <strong>Link account</strong> next to your
           name (in <strong>Chapter &amp; members</strong>). Then come back here to plan your first outreach.
         </p>
       </div>
@@ -270,7 +270,7 @@ export default function OutreachPlannerPanel({ onBanner }: Props) {
           <div>
             <h3 style={{ marginTop: 0 }}>How outreach works</h3>
             <ol style={{ paddingLeft: "1.2rem", lineHeight: 1.6 }}>
-              <li>Plan it here and submit it to your chapter coordinator.</li>
+              <li>Plan it here and submit it to your coordinator.</li>
               <li>Once approved, it shows as <em>upcoming</em> on your page and the outreach page (title, date and town only).</li>
               <li>After the event, write a short report and add photos.</li>
               <li>Your coordinator publishes it as an outreach story with your name on it.</li>

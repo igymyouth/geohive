@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../lib/cf-env";
 import { requireFeatureAccess } from "../../../lib/features-server";
-import { isCoreAdmin } from "../../../lib/rbac";
+import { hasAllChapterScope, isCoreAdmin } from "../../../lib/rbac";
 import { writeAuditLog } from "../../../lib/audit";
 import { igymwebChapterPurgeUrls, purgeWaitUntil, queueCachePurge } from "../../../lib/cf-purge";
 import {
@@ -23,7 +23,7 @@ export const GET: APIRoute = async ({ request }) => {
   if (!gate.ok) return gate.response;
   const user = gate.user;
 
-  const admin = isCoreAdmin(user);
+  const admin = hasAllChapterScope(user);
   if (!admin && !user.chapterCode) return Response.json({ reviews: [] }, { headers: { "cache-control": "no-store" } });
   const sql = `SELECT * FROM chapter_members WHERE pending_json IS NOT NULL AND pending_submitted_at IS NOT NULL ${admin ? "" : "AND chapter_code = ?1"}
                ORDER BY pending_submitted_at ASC LIMIT 200`;

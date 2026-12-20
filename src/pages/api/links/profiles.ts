@@ -2,7 +2,7 @@ import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../lib/cf-env";
 import { requireFeatureAccess } from "../../../lib/features-server";
 import { writeAuditLog } from "../../../lib/audit";
-import { isCoreAdmin } from "../../../lib/rbac";
+import { hasAllChapterScope, isCoreAdmin } from "../../../lib/rbac";
 import { normalizeChapterCode } from "../../../lib/validation";
 import { canManageLinkRow, normalizeProfileHandle, sanitizeLinkTargetUrl } from "../../../lib/links";
 import type { LinkProfileRecord } from "../../../lib/types";
@@ -41,11 +41,13 @@ export const POST: APIRoute = async ({ request }) => {
     return Response.json({ error: "Only Core Admins can edit the global profile." }, { status: 403 });
   }
 
-  const chapterCode = admin
+  // The global profile stays Core-Admin-only; the I-GYM-wide coordinator may edit any chapter's.
+  const anyChapter = hasAllChapterScope(user);
+  const chapterCode = anyChapter
     ? normalizeChapterCode(body.chapterCode)
     : normalizeChapterCode(user.chapterCode);
 
-  if (!admin && (!chapterCode || !canManageLinkRow(user, chapterCode) || handle !== chapterCode)) {
+  if (!admin && !anyChapter && (!chapterCode || !canManageLinkRow(user, chapterCode) || handle !== chapterCode)) {
     return Response.json(
       { error: "Coordinators can only manage their own chapter handle profile." },
       { status: 403 },

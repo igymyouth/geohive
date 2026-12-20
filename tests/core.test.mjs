@@ -1791,4 +1791,55 @@ describe("Plain-language guides & messages", () => {
     // Overview always leads the tab list without changing the capability rules.
     assert.deepEqual(tabsLib.dashboardTabsWithOverview([["profile", "My page"]]).map(([k]) => k), ["overview", "profile"]);
   });
+  it("scopes coordinators: no chapter means every chapter, admin powers stay with Core Admins", async () => {
+    const rbacLib = await loadTsModule("src/lib/rbac.ts");
+    const globalCoord = { id: "g", email: "g@x.org", displayName: "G", role: "chapter_coordinator", chapterCode: null, status: "active" };
+    const inCoord = { ...globalCoord, id: "i", chapterCode: "in" };
+    const admin = { ...globalCoord, id: "a", role: "core_admin" };
+    const member = { ...globalCoord, id: "m", role: "member", chapterCode: "in" };
+    assert.equal(rbacLib.hasAllChapterScope(globalCoord), true);
+    assert.equal(rbacLib.hasAllChapterScope(admin), true);
+    assert.equal(rbacLib.hasAllChapterScope(inCoord), false);
+    assert.equal(rbacLib.hasAllChapterScope(member), false);
+    assert.equal(rbacLib.coversChapter(globalCoord, "ca"), true);
+    assert.equal(rbacLib.coversChapter(inCoord, "ca"), false);
+    assert.equal(rbacLib.coversChapter(inCoord, "IN"), true);
+    assert.equal(rbacLib.coversChapter(member, "in"), false);
+    assert.equal(rbacLib.canManageEvent(globalCoord, "ca"), true);
+    assert.equal(rbacLib.canManageEvent(globalCoord, null), true);
+    assert.equal(rbacLib.canCreateEvent(globalCoord, null), true);
+    assert.equal(rbacLib.canManageEvent(inCoord, "ca"), false);
+    assert.equal(rbacLib.isCoreAdmin(globalCoord), false);
+    const caps = rbacLib.resolveUserCapabilities(globalCoord);
+    assert.equal(caps.roles, false);
+    assert.equal(caps.configs, false);
+    assert.equal(caps.deploys, false);
+    assert.equal(caps.email, false);
+    assert.equal(caps.cms, true);
+    assert.equal(caps.events, true);
+  });
+  it("keeps demo mode off unless explicitly enabled, and never on the live hostname", async () => {
+    const demo = await loadTsModule("src/lib/demo.ts");
+    const local = new URL("http://127.0.0.1:8799/demo");
+    const live = new URL("https://geohive.i-gymyouth.org/demo");
+    const demoHost = new URL("https://geohive-demo.geohive.workers.dev/demo");
+    assert.equal(demo.isDemoMode({}, local), false);
+    assert.equal(demo.isDemoMode({ GEOHIVE_DEMO: "0" }, demoHost), false);
+    assert.equal(demo.isDemoMode({ GEOHIVE_DEMO: "1" }, live), false);
+    assert.equal(demo.isDemoMode({ GEOHIVE_DEMO: "1" }, local), true);
+    assert.equal(demo.isDemoMode({ GEOHIVE_DEMO: "1" }, demoHost), true);
+
+    // One coordinator, for every chapter.
+    const coords = demo.DEMO_ACCOUNTS.filter((a) => a.role === "chapter_coordinator");
+    assert.equal(coords.length, 1);
+    assert.equal(coords[0].chapter, null);
+    assert.equal(demo.findDemoAccount("nope"), null);
+
+    const stmts = demo.demoSeedStatements(new Date("2026-12-20T00:00:00Z"));
+    assert.ok(stmts.length >= 10);
+    // The pending page edit is stored as valid JSON.
+    const editJson = stmts.join("\n").match(/'(\{"slug":"in-apurva-patil"[^']*\})'/);
+    assert.ok(editJson, "pending edit JSON present");
+    assert.equal(JSON.parse(editJson[1]).slug, "in-apurva-patil");
+  });
 });

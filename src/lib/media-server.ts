@@ -1,5 +1,5 @@
 import type { GeoHiveEnv, MediaAssetRecord, SessionUser } from "./types";
-import { canManageEvent, getEffectiveBaseRole, isActiveUser, isGlobalMediaAdmin } from "./rbac";
+import { canManageEvent, coversChapter, getEffectiveBaseRole, hasAllChapterScope, isActiveUser, isGlobalMediaAdmin } from "./rbac";
 import { normalizeChapterCode } from "./validation";
 import { writeAuditLog } from "./audit";
 import {
@@ -20,11 +20,7 @@ export function canUserManageAsset(user: SessionUser, chapterCode: string | null
   if (!isActiveUser(user)) return false;
   if (isGlobalMediaAdmin(user)) return true;
   if (getEffectiveBaseRole(user) !== "chapter_coordinator") return false;
-  return Boolean(
-    chapterCode &&
-    user.chapterCode &&
-    user.chapterCode.toLowerCase() === chapterCode.toLowerCase(),
-  );
+  return coversChapter(user, chapterCode);
 }
 
 export function validateUploadParams(
@@ -58,12 +54,14 @@ export function validateUploadParams(
   const rawChapter = normalizeChapterCode(params.chapterCode);
   // Global media admins (incl. Core Admins) may choose any chapter scope or none (global);
   // coordinators are forced to their own chapter.
-  const chapterCode = globalMedia ? rawChapter : normalizeChapterCode(user.chapterCode);
+  // The I-GYM-wide coordinator (no chapter) may also pick any chapter.
+  const anyChapter = globalMedia || hasAllChapterScope(user);
+  const chapterCode = anyChapter ? rawChapter : normalizeChapterCode(user.chapterCode);
 
-  if (!globalMedia && rawChapter && rawChapter !== chapterCode) {
+  if (!anyChapter && rawChapter && rawChapter !== chapterCode) {
     return { ok: false, status: 403, error: "Forbidden for another chapter." };
   }
-  if (!globalMedia && visibility === "public" && !chapterCode) {
+  if (!anyChapter && visibility === "public" && !chapterCode) {
     return { ok: false, status: 403, error: "Chapter coordinators must scope uploads to their chapter." };
   }
 

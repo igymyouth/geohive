@@ -5,7 +5,7 @@
 
 const EXACT: Record<string, string> = {
   unauthorized: "Your sign-in has run out. Please sign in again.",
-  forbidden: "You don't have permission to do this. Ask your chapter coordinator or a Core Admin if you think you should.",
+  forbidden: "You don't have permission to do this. Ask your coordinator or a Core Admin if you think you should.",
   "forbidden for this chapter": "You can only change things for your own chapter.",
   "forbidden for another chapter": "You can only change things for your own chapter.",
   "forbidden: core admin required": "Only Core Admins can do this.",

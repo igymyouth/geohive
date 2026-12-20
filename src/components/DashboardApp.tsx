@@ -17,7 +17,7 @@ import DeploysPanel from "./DeploysPanel";
 import LinksPanel from "./LinksPanel";
 import OverviewPanel from "./OverviewPanel";
 import TabIcon from "./TabIcon";
-import { isCoreAdmin as checkCoreAdmin, getEffectiveBaseRole, resolveUserCapabilities } from "../lib/rbac";
+import { isCoreAdmin as checkCoreAdmin, getEffectiveBaseRole, hasAllChapterScope, resolveUserCapabilities } from "../lib/rbac";
 import { guideForRole } from "../lib/guides";
 import { friendlyMessage } from "../lib/friendly-messages";
 import {
@@ -209,8 +209,9 @@ export default function DashboardApp({ initialUser }: Props) {
           <strong>{initialUser.displayName}</strong>
           <span className="mono dash-index-email">{initialUser.email}</span>
           <span className="tag">
-            {roleLabel}
-            {currentUser.chapterCode ? ` · ${currentUser.chapterCode.toUpperCase()}` : ""}
+            {baseRole === "chapter_coordinator" && !currentUser.chapterCode
+              ? "Coordinator · All chapters"
+              : `${roleLabel}${currentUser.chapterCode ? ` · ${currentUser.chapterCode.toUpperCase()}` : ""}`}
           </span>
           <button type="button" onClick={handleSignOut} className="btn btn-ghost btn-sm">
             Sign Out
@@ -294,7 +295,7 @@ export default function DashboardApp({ initialUser }: Props) {
       {tab === "events" && caps.events && canManageAnyEvent && (
         <EventsPanel
           initialUser={initialUser}
-          isCoreAdmin={isCoreAdmin}
+          isCoreAdmin={isCoreAdmin || hasAllChapterScope(currentUser)}
           canManageAnyEvent={canManageAnyEvent}
           events={events}
           onEventsReload={loadEvents}

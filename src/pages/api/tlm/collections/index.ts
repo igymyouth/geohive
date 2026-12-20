@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../../lib/cf-env";
 import { requireFeatureAccess } from "../../../../lib/features-server";
-import { canCreateEvent, canManageEvent, isCoreAdmin } from "../../../../lib/rbac";
+import { canCreateEvent, canManageEvent, hasAllChapterScope, isCoreAdmin } from "../../../../lib/rbac";
 import {
   normalizeChapterCode,
   normalizeSlug,
@@ -42,7 +42,7 @@ export const GET: APIRoute = async ({ request, url }) => {
     });
   }
 
-  const colsRes = isCoreAdmin(user)
+  const colsRes = hasAllChapterScope(user)
     ? await env.DB.prepare("SELECT * FROM tlm_collections ORDER BY updated_at DESC").all<TlmCollectionRecord>()
     : user.chapterCode
       ? await env.DB.prepare(

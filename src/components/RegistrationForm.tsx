@@ -226,7 +226,8 @@ export default function RegistrationForm({
         />
       </div>
 
-      <div className="grid-2">
+      {/* Boxes line up even if one label wraps onto two lines. */}
+      <div className="grid-2" style={{ alignItems: "end" }}>
         <div className="field">
           <label htmlFor="reg-loc">Country / City</label>
           <input
@@ -240,7 +241,7 @@ export default function RegistrationForm({
         </div>
 
         <div className="field">
-          <label htmlFor="reg-aff">School / Chapter / Organization</label>
+          <label htmlFor="reg-aff">School or organization</label>
           <input
             id="reg-aff"
             type="text"

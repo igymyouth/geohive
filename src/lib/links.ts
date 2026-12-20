@@ -1,4 +1,4 @@
-import { getEffectiveBaseRole, isActiveUser } from "./rbac";
+import { coversChapter, getEffectiveBaseRole, isActiveUser } from "./rbac";
 import type { GeoLinkKind, SessionUser } from "./types";
 
 export const RESERVED_SHORT_SLUGS = new Set([
@@ -122,12 +122,6 @@ export function canManageLinkRow(user: SessionUser | null, chapterCode: string |
   if (!isActiveUser(user)) return false;
   const base = getEffectiveBaseRole(user);
   if (base === "core_admin") return true;
-  if (base === "chapter_coordinator") {
-    return Boolean(
-      user.chapterCode &&
-        chapterCode &&
-        user.chapterCode.toLowerCase() === chapterCode.toLowerCase(),
-    );
-  }
+  if (base === "chapter_coordinator") return coversChapter(user, chapterCode);
   return false;
 }

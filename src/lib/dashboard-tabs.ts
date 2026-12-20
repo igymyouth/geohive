@@ -120,9 +120,9 @@ export const TAB_META: Record<DashboardTabKey, TabMeta> = {
     group: "chapter",
     blurb: "Your chapter's member list, chapter page and outreach stories.",
     steps: [
-      "Member Sheet: add or edit the people in your chapter, and choose who is shown on the website.",
+      "Member Sheet: add or edit the people in each chapter, and choose who is shown on the website.",
       "Link account connects someone's sign-in to their entry, so they can edit their page and plan outreach.",
-      "Chapters and Outreach & Past Events hold the text and photos on your chapter's public page.",
+      "Chapters and Outreach & Past Events hold the text and photos on each chapter's public page.",
     ],
   },
   events: {
@@ -202,8 +202,8 @@ export const TAB_META: Record<DashboardTabKey, TabMeta> = {
     group: "admin",
     blurb: "Who can sign in to GeoHive, and what each person can do.",
     steps: [
-      "Invite someone by email, choose their role and chapter; they get an email with a sign-in link.",
-      "Roles: Core Admin (everything), Chapter Coordinator (one chapter), Member (own page and outreach).",
+      "Invite someone by email and choose their role (and chapter, for members); they get an email with a sign-in link. Leave the chapter blank for the I-GYM coordinator.",
+      "Roles: Core Admin (everything), Coordinator (members, events and reviews for every chapter, or one chapter if a chapter is set), Member (own page and outreach).",
       "Change a person's role or suspend them at any time; it applies on their next click.",
     ],
   },

@@ -3,6 +3,7 @@ import Layout from "../layouts/Layout.astro";
 import LoginForm from "../components/LoginForm";
 import { getRuntimeEnv } from "../lib/cf-env";
 import { getSessionUser } from "../lib/session";
+import { isDemoMode } from "../lib/demo";
 
 export const prerender = false;
 
@@ -10,6 +11,10 @@ const env = await getRuntimeEnv();
 const user = await getSessionUser(Astro.request, env);
 if (user) {
   return Astro.redirect("/dashboard");
+}
+// Demo copies use one-click sample accounts instead of Google sign-in.
+if (isDemoMode(env, Astro.url)) {
+  return Astro.redirect("/demo");
 }
 ---
 
@@ -19,7 +24,7 @@ if (user) {
       <span class="eyebrow">GeoHive · Sign in</span>
       <h1>The I-GYM workspace.</h1>
       <p class="lede">
-        Where youth leaders keep their page up to date and plan outreach, and chapter coordinators look after their
+        Where youth leaders keep their page up to date and plan outreach, and the coordinator looks after every
         chapter.
       </p>
     </div>
@@ -35,7 +40,7 @@ if (user) {
             <dd>Edit your page on <a href="https://i-gymyouth.org/youth-leaders">i-gymyouth.org</a>, add your photo, and plan outreach in your community.</dd>
           </div>
           <div>
-            <dt>Chapter coordinators</dt>
+            <dt>The coordinator</dt>
             <dd>Welcome new leaders, review their pages and outreach, keep the member sheet current, and run events.</dd>
           </div>
           <div>

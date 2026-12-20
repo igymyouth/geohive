@@ -11,7 +11,7 @@ const user = await getSessionUser(Astro.request, env);
 
 <Layout
   title="Help & how-tos"
-  description="How to sign in to GeoHive, get access, edit your youth leader page, plan outreach, and review your chapter's requests."
+  description="How to sign in to GeoHive, get access, edit your youth leader page, plan outreach, and review requests."
   user={user}
 >
   <section class="intro">
@@ -19,7 +19,7 @@ const user = await getSessionUser(Astro.request, env);
       <span class="eyebrow">GeoHive · Help</span>
       <h1>Help &amp; how-tos.</h1>
       <p class="lede">
-        Short answers for youth leaders, chapter coordinators and Core Admins. Pick what you need below.
+        Short answers for youth leaders, the coordinator and Core Admins. Pick what you need below.
       </p>
     </div>
   </section>
@@ -31,7 +31,7 @@ const user = await getSessionUser(Astro.request, env);
         <ol>
           <li><a href="#sign-in">Signing in &amp; getting access</a></li>
           <li><a href="#leaders">For youth leaders</a></li>
-          <li><a href="#coordinators">For chapter coordinators</a></li>
+          <li><a href="#coordinators">For the coordinator</a></li>
           <li><a href="#admins">For Core Admins</a></li>
           <li><a href="#roles">Who can do what</a></li>
           <li><a href="#problems">Something's not working</a></li>
@@ -53,7 +53,7 @@ const user = await getSessionUser(Astro.request, env);
               If you're not on the list yet, you'll see <strong>Request access</strong>. Pick your chapter, pick your
               name from your chapter's list (or say you're new), add a short note and send it.
             </li>
-            <li>Your chapter coordinator gets an email and approves you. You then get a "You're in" email.</li>
+            <li>The I-GYM coordinator gets an email and approves you. You then get a "You're in" email.</li>
             <li>Sign in again: you'll now see your dashboard.</li>
           </ol>
           <p class="help-note">
@@ -100,14 +100,14 @@ const user = await getSessionUser(Astro.request, env);
           <h3>"Your account isn't connected yet"</h3>
           <p>
             Your page and your outreach belong to your entry on your chapter's member list. If GeoHive says your account
-            isn't connected, ask your chapter coordinator to press <strong>Link account</strong> next to your name.
+            isn't connected, ask your coordinator to press <strong>Link account</strong> next to your name.
             (If you joined with <em>Request access</em>, this is done for you.)
           </p>
         </article>
 
         <article id="coordinators" class="card help-card">
-          <h2>For chapter coordinators</h2>
-          <p>You look after one chapter. Most of your work is in <strong>Reviews</strong>.</p>
+          <h2>For the coordinator</h2>
+          <p>You look after every I-GYM chapter. Most of your work is in <strong>Reviews</strong>.</p>
 
           <h3>Reviews: everything waiting for you</h3>
           <ul class="help-list">
@@ -125,12 +125,12 @@ const user = await getSessionUser(Astro.request, env);
               <strong>Publish as story</strong>. Use <strong>Request changes</strong> with a note to send it back.
             </li>
           </ul>
-          <p class="help-note">You get an email when someone asks to join your chapter.</p>
+          <p class="help-note">You get an email whenever someone asks to join.</p>
 
           <h3>Your member list</h3>
           <ol class="help-steps">
             <li>Open <strong>Chapter &amp; members</strong>, then <strong>Member Sheet</strong>.</li>
-            <li>Add or edit the people in your chapter, and choose who is shown on the website.</li>
+            <li>Pick a chapter, add or edit its people, and choose who is shown on the website.</li>
             <li>
               To let someone sign in and edit their page, press <strong>Link account</strong> next to their name and
               enter their email. If they aren't on GeoHive yet, they get an invite email.
@@ -189,9 +189,9 @@ const user = await getSessionUser(Astro.request, env);
               <tbody>
                 <tr><th scope="row">Edit their own page</th><td>Yes, checked first</td><td>Yes</td><td>Yes</td></tr>
                 <tr><th scope="row">Plan outreach</th><td>Yes, approved first</td><td>Yes</td><td>Yes</td></tr>
-                <tr><th scope="row">Approve pages, outreach, new people</th><td>No</td><td>Own chapter</td><td>All chapters</td></tr>
-                <tr><th scope="row">Member list, chapter page, events</th><td>No</td><td>Own chapter</td><td>All chapters</td></tr>
-                <tr><th scope="row">Invite people, change roles</th><td>No</td><td>Link accounts in own chapter</td><td>Yes</td></tr>
+                <tr><th scope="row">Approve pages, outreach, new people</th><td>No</td><td>All chapters</td><td>All chapters</td></tr>
+                <tr><th scope="row">Member list, chapter page, events</th><td>No</td><td>All chapters</td><td>All chapters</td></tr>
+                <tr><th scope="row">Invite people, change roles</th><td>No</td><td>Link accounts</td><td>Yes</td></tr>
                 <tr><th scope="row">Approve emails, settings, publishing</th><td>No</td><td>No</td><td>Yes</td></tr>
               </tbody>
             </table>

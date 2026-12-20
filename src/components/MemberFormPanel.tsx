@@ -6,6 +6,8 @@ interface Props {
   chapters: Array<ChapterRecord & { member_count: number }>;
   rosterUsers: DbUser[];
   isCoreAdmin: boolean;
+  /** Core Admins and the I-GYM-wide coordinator may add members to any chapter. */
+  canPickChapter?: boolean;
   editingMemberId: string | null;
   memChapter: string;
   setMemChapter: Setter<string>;
@@ -35,7 +37,7 @@ interface Props {
 
 export default function MemberFormPanel(props: Props) {
   const {
-    chapters, rosterUsers, isCoreAdmin, editingMemberId,
+    chapters, rosterUsers, isCoreAdmin, canPickChapter = isCoreAdmin, editingMemberId,
     memChapter, setMemChapter, memName, setMemName, memRole, setMemRole,
     memSlug, setMemSlug, memUserId, setMemUserId, memInstitution, setMemInstitution,
     memBio, setMemBio, memContact, setMemContact, memSortOrder, setMemSortOrder,
@@ -61,7 +63,7 @@ export default function MemberFormPanel(props: Props) {
                   <select
                     id="mem-ch"
                     required
-                    disabled={!isCoreAdmin || Boolean(editingMemberId)}
+                    disabled={!canPickChapter || Boolean(editingMemberId)}
                     value={memChapter}
                     onChange={(e) => setMemChapter(e.target.value)}
                   >

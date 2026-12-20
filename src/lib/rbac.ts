@@ -287,17 +287,31 @@ export function canApproveEmail(user: SessionUser | null): boolean {
   return isCoreAdmin(user);
 }
 
+/**
+ * Data scope across chapters. Core Admins see every chapter, and so does the
+ * I-GYM-wide coordinator: a chapter_coordinator with no chapter assigned.
+ * This only widens *which chapters' data* a coordinator works with; admin-only
+ * powers (roles, configs, deploys, email approval) still require isCoreAdmin.
+ */
+export function hasAllChapterScope(user: SessionUser | null): boolean {
+  if (!isActiveUser(user)) return false;
+  const base = getEffectiveBaseRole(user);
+  return base === "core_admin" || (base === "chapter_coordinator" && !user.chapterCode);
+}
+
+/** True when the user may work with this chapter's data (members, events, reviews…). */
+export function coversChapter(user: SessionUser | null, chapterCode: string | null | undefined): boolean {
+  if (!isActiveUser(user)) return false;
+  if (hasAllChapterScope(user)) return true;
+  if (getEffectiveBaseRole(user) !== "chapter_coordinator") return false;
+  return Boolean(user.chapterCode && chapterCode && user.chapterCode.toLowerCase() === chapterCode.toLowerCase());
+}
+
 export function canManageEvent(user: SessionUser | null, eventChapterCode: string | null): boolean {
   if (!isActiveUser(user)) return false;
   const baseRole = getEffectiveBaseRole(user);
   if (baseRole === "core_admin") return true;
-  if (baseRole === "chapter_coordinator") {
-    return Boolean(
-      user.chapterCode &&
-      eventChapterCode &&
-      user.chapterCode.toLowerCase() === eventChapterCode.toLowerCase(),
-    );
-  }
+  if (baseRole === "chapter_coordinator") return coversChapter(user, eventChapterCode);
   return false;
 }
 
@@ -306,11 +320,9 @@ export function canCreateEvent(user: SessionUser | null, targetChapterCode: stri
   const baseRole = getEffectiveBaseRole(user);
   if (baseRole === "core_admin") return true;
   if (baseRole === "chapter_coordinator") {
-    return Boolean(
-      user.chapterCode &&
-      targetChapterCode &&
-      user.chapterCode.toLowerCase() === targetChapterCode.toLowerCase(),
-    );
+    // The I-GYM-wide coordinator may also create global (chapter-less) events.
+    if (hasAllChapterScope(user)) return true;
+    return coversChapter(user, targetChapterCode);
   }
   return false;
 }

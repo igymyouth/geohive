@@ -111,7 +111,7 @@ export default function MemberProfilePanel({ user, onBanner }: Props) {
       onBanner({
         kind: "ok",
         text: data.awaitingReview
-          ? "Sent to your chapter coordinator for review. Your current page stays up until they approve it."
+          ? "Sent to your coordinator for review. Your current page stays up until they approve it."
           : "Saved and published your personal page.",
       });
     } finally {
@@ -149,7 +149,7 @@ export default function MemberProfilePanel({ user, onBanner }: Props) {
         <h3 style={{ marginTop: 0 }}>My page</h3>
         <p>
           Your account (<code>{user.email}</code>) isn't connected to your entry on your chapter's member list yet,
-          so there's no page to edit. Ask your chapter coordinator to press <strong>Link account</strong> next to
+          so there's no page to edit. Ask your coordinator to press <strong>Link account</strong> next to
           your name (in <strong>Chapter &amp; members</strong>). Then come back here.
         </p>
       </div>
@@ -181,7 +181,7 @@ export default function MemberProfilePanel({ user, onBanner }: Props) {
 
       {pending && pendingSubmittedAt && (
         <div className="notice" style={{ marginBottom: "1rem", padding: "0.75rem 0.9rem", border: "1px solid var(--line)" }}>
-          <strong>Waiting for review.</strong> Your changes were sent to your chapter coordinator. Your current page
+          <strong>Waiting for review.</strong> Your changes were sent to your coordinator. Your current page
           stays public until they approve them. You can keep editing; saving again updates what they will see.
         </div>
       )}
@@ -194,7 +194,7 @@ export default function MemberProfilePanel({ user, onBanner }: Props) {
       )}
       {!canSelfPublish && !pending && !reviewNote && (
         <p style={{ marginTop: 0, fontSize: "0.88rem" }}>
-          Changes you save go to your chapter coordinator for a quick check before they appear on the website.
+          Changes you save go to your coordinator for a quick check before they appear on the website.
         </p>
       )}
 

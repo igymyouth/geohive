@@ -5,7 +5,7 @@ import type {
   TlmGrantRecord,
   TlmItemRecord,
 } from "./types";
-import { getEffectiveBaseRole } from "./rbac";
+import { coversChapter, getEffectiveBaseRole } from "./rbac";
 
 export type TlmActor =
   | { kind: "user"; user: SessionUser }
@@ -51,11 +51,7 @@ export function canAccessTlmCollection(
 ): boolean {
   if (actor.kind === "user" && actor.user.status === "active") {
     if (getEffectiveBaseRole(actor.user) === "core_admin") return true;
-    if (
-      getEffectiveBaseRole(actor.user) === "chapter_coordinator" &&
-      collection.chapter_code &&
-      actor.user.chapterCode?.toLowerCase() === collection.chapter_code.toLowerCase()
-    ) {
+    if (getEffectiveBaseRole(actor.user) === "chapter_coordinator" && coversChapter(actor.user, collection.chapter_code)) {
       return true;
     }
   }

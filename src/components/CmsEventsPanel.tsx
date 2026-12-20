@@ -7,7 +7,7 @@ import {
   pastEventFormValues,
   type CmsFormValues,
 } from "../lib/cms-events";
-import { isCoreAdmin as checkCoreAdmin } from "../lib/rbac";
+import { hasAllChapterScope, isCoreAdmin as checkCoreAdmin } from "../lib/rbac";
 import type { ChapterRecord, OutreachItemRecord, PastEventRecord, SessionUser } from "../lib/types";
 import CmsEventListCard from "./CmsEventListCard";
 import CmsOutreachFields from "./CmsOutreachFields";
@@ -31,10 +31,12 @@ export default function CmsEventsPanel({
   onBanner,
 }: Props) {
   const isCoreAdmin = checkCoreAdmin(user);
+  // Core Admins and the I-GYM-wide coordinator may file stories under any chapter.
+  const allChapters = hasAllChapterScope(user);
 
   const [editingCmsId, setEditingCmsId] = useState<string | null>(null);
   const [cmsKind, setCmsKind] = useState<"outreach" | "past_event">("outreach");
-  const [cmsChapterCode, setCmsChapterCode] = useState(isCoreAdmin ? "" : user.chapterCode || "");
+  const [cmsChapterCode, setCmsChapterCode] = useState(allChapters ? "" : user.chapterCode || "");
   const [cmsSlug, setCmsSlug] = useState("");
   const [cmsTitle, setCmsTitle] = useState("");
   const [cmsDateLabel, setCmsDateLabel] = useState("");
@@ -99,7 +101,7 @@ export default function CmsEventsPanel({
     setEditingCmsId(null);
     // The entry kind intentionally survives a reset (matches prior behavior).
     applyCmsFormValues({
-      ...emptyCmsFormValues(isCoreAdmin ? "" : user.chapterCode || ""),
+      ...emptyCmsFormValues(allChapters ? "" : user.chapterCode || ""),
       kind: cmsKind,
     });
   };
@@ -146,7 +148,7 @@ export default function CmsEventsPanel({
         aimsText: cmsAimsText,
         vision: cmsVision,
       },
-      { editingId: editingCmsId, isCoreAdmin, userChapterCode: user.chapterCode },
+      { editingId: editingCmsId, isCoreAdmin: allChapters, userChapterCode: user.chapterCode },
     );
 
     const res = await fetch("/api/cms/content", {
@@ -238,14 +240,14 @@ export default function CmsEventsPanel({
           </div>
           {cmsKind === "outreach" ? (
             <div className="field">
-              <label htmlFor="cms-chapter">Chapter (ISO-2)</label>
+              <label htmlFor="cms-chapter">Chapter</label>
               <select
                 id="cms-chapter"
-                disabled={!isCoreAdmin}
+                disabled={!allChapters}
                 value={cmsChapterCode}
                 onChange={(e) => setCmsChapterCode(e.target.value)}
               >
-                {isCoreAdmin && <option value="">GLOBAL (All Chapters)</option>}
+                {allChapters && <option value="">All chapters (global)</option>}
                 {chapters.map((c) => (
                   <option key={c.code} value={c.code}>
                     {c.name} ({c.code.toUpperCase()})

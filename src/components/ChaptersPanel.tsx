@@ -15,7 +15,7 @@ import MemberFormPanel from "./MemberFormPanel";
 import BulkImportPanel from "./BulkImportPanel";
 import ChapterListCard from "./ChapterListCard";
 import ChapterShowcaseCard from "./ChapterShowcaseCard";
-import { isCoreAdmin as checkCoreAdmin } from "../lib/rbac";
+import { hasAllChapterScope, isCoreAdmin as checkCoreAdmin } from "../lib/rbac";
 import type {
   ChapterMemberRecord,
   ChapterRecord,
@@ -34,6 +34,8 @@ type SubView = "sheet" | "chapters" | "cms_events" | "pages";
 
 export default function ChaptersPanel({ user, onBanner }: Props) {
   const isCoreAdmin = checkCoreAdmin(user);
+  // Core Admins and the I-GYM-wide coordinator work across every chapter.
+  const allChapters = hasAllChapterScope(user);
   const [subView, setSubView] = useState<SubView>("sheet");
 
   const [chapters, setChapters] = useState<Array<ChapterRecord & { member_count: number }>>([]);
@@ -44,7 +46,7 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
 
   // Sheet Filters & Inline Drafts
   const [sheetSearch, setSheetSearch] = useState("");
-  const [sheetChapterFilter, setSheetChapterFilter] = useState(isCoreAdmin ? "" : user.chapterCode || "");
+  const [sheetChapterFilter, setSheetChapterFilter] = useState(allChapters ? "" : user.chapterCode || "");
   const [leadsOnly, setLeadsOnly] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, DraftRowPatch>>({});
   const [savingRowId, setSavingRowId] = useState<string | null>(null);
@@ -122,8 +124,8 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
 
   const canEditChapter = useCallback(
     (code: string) =>
-      isCoreAdmin || Boolean(user.chapterCode && code.toLowerCase() === user.chapterCode.toLowerCase()),
-    [isCoreAdmin, user.chapterCode],
+      allChapters || Boolean(user.chapterCode && code.toLowerCase() === user.chapterCode.toLowerCase()),
+    [allChapters, user.chapterCode],
   );
 
   const countryNameByCode = useMemo(() => {
@@ -487,6 +489,7 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
               chapters={chapters}
               rosterUsers={rosterUsers}
               isCoreAdmin={isCoreAdmin}
+              canPickChapter={allChapters}
               editingMemberId={editingMemberId}
               memChapter={memChapter}
               setMemChapter={setMemChapter}

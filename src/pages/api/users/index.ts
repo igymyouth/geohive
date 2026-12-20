@@ -124,7 +124,9 @@ export const POST: APIRoute = async ({ request, url }) => {
       { status: 400 },
     );
   }
-  if (roleRow.base_role === "chapter_coordinator" && !chapterCode) {
+  // A coordinator with no chapter is the I-GYM-wide coordinator (all chapters);
+  // only a Core Admin may create one.
+  if (roleRow.base_role === "chapter_coordinator" && !chapterCode && !isCoreAdmin(user)) {
     return Response.json(
       { error: "Coordinator-scoped roles must have a 2-letter ISO chapter code (e.g. ca, in)." },
       { status: 400 },
@@ -307,7 +309,8 @@ export const PATCH: APIRoute = async ({ request, url }) => {
       : parseFeatureOverrides(existing.feature_overrides_json);
   const nextOverridesJson = JSON.stringify(nextOverridesObj);
 
-  if (nextRoleRow?.base_role === "chapter_coordinator" && !nextChapter) {
+  // Blank chapter = I-GYM-wide coordinator, which only a Core Admin may set.
+  if (nextRoleRow?.base_role === "chapter_coordinator" && !nextChapter && !isCoreAdmin(user)) {
     return Response.json(
       { error: "Coordinator-scoped roles require a 2-letter ISO chapter code (e.g. ca, in)." },
       { status: 400 },

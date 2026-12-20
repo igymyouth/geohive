@@ -3,6 +3,8 @@ import Nav from "../components/Nav.astro";
 import Footer from "../components/Footer.astro";
 import "../styles/global.css";
 import type { SessionUser } from "../lib/types";
+import { getRuntimeEnv } from "../lib/cf-env";
+import { isDemoMode } from "../lib/demo";
 
 interface Props {
   title: string;
@@ -17,6 +19,9 @@ const {
   user = null,
   noindex = false,
 } = Astro.props;
+
+// Demo copies of GeoHive show a thin banner so nobody mistakes them for the live site.
+const demo = isDemoMode(await getRuntimeEnv(), Astro.url);
 ---
 
 <!doctype html>
@@ -27,7 +32,7 @@ const {
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>{title} · GeoHive</title>
     <meta name="description" content={description} />
-    {noindex && <meta name="robots" content="noindex, nofollow" />}
+    {(noindex || demo) && <meta name="robots" content="noindex, nofollow" />}
 
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -39,6 +44,12 @@ const {
   </head>
   <body>
     <a href="#main" class="skip-link">Skip to content</a>
+    {demo && (
+      <div class="demo-banner" role="note">
+        <strong>Demo site</strong> · sample data, not the live GeoHive.
+        <a href="/demo">Switch account</a>
+      </div>
+    )}
     <Nav user={user} />
     <main id="main">
       <slot />

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ALL_FEATURES, buildFullRoleCapabilities, parseFeatureOverrides } from "../lib/rbac";
+import { ALL_FEATURES, buildFullRoleCapabilities, parseFeatureOverrides, isCoreAdmin as checkCoreAdmin } from "../lib/rbac";
 import type {
   BaseUserRole,
   DbUser,
@@ -64,6 +64,7 @@ const EMPTY_CAPS: FeatureMap = {
 };
 
 export default function RbacRolesPanel({ initialUser, onBanner, onAuthRefresh }: Props) {
+  const actorIsCoreAdmin = checkCoreAdmin(initialUser);
   const [roles, setRoles] = useState<RoleRowWithCount[]>([]);
   const [users, setUsers] = useState<RosterUser[]>([]);
 
@@ -390,7 +391,7 @@ export default function RbacRolesPanel({ initialUser, onBanner, onAuthRefresh }:
               onChange={(e) => setRoleBase(e.target.value as BaseUserRole)}
             >
               <option value="core_admin">Global Ops (Core Admin — all chapters)</option>
-              <option value="chapter_coordinator">Chapter Scoped (Coordinator — assigned ISO-2)</option>
+              <option value="chapter_coordinator">Coordinator (one chapter, or all chapters if no chapter is set)</option>
               <option value="member">Personal / Learner Scoped (Member)</option>
             </select>
           </div>
@@ -635,15 +636,19 @@ export default function RbacRolesPanel({ initialUser, onBanner, onAuthRefresh }:
             </div>
             <div className="field">
               <label htmlFor="usr-chap">
-                Chapter ISO-2{selectedInviteRoleObj?.base_role === "chapter_coordinator" ? " *" : ""}
+                Chapter (2 letters)
+                {selectedInviteRoleObj?.base_role === "chapter_coordinator" && !actorIsCoreAdmin ? " *" : ""}
               </label>
               <input
                 id="usr-chap"
-                required={selectedInviteRoleObj?.base_role === "chapter_coordinator"}
+                required={selectedInviteRoleObj?.base_role === "chapter_coordinator" && !actorIsCoreAdmin}
                 value={newChapter}
                 onChange={(e) => setNewChapter(e.target.value)}
                 placeholder="ca, in, gb..."
               />
+              {selectedInviteRoleObj?.base_role === "chapter_coordinator" && actorIsCoreAdmin && (
+                <span className="field-hint">Leave blank for the I-GYM coordinator, who looks after every chapter.</span>
+              )}
             </div>
           </div>
           <div style={{ marginBottom: "0.85rem" }}>

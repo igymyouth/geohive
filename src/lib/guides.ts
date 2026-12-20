@@ -49,7 +49,7 @@ export const ROLE_GUIDES: Record<GuideRole, RoleGuide> = {
   },
   chapter_coordinator: {
     heading: "Start here",
-    intro: "You look after your chapter. Here is what needs you:",
+    intro: "You coordinate I-GYM's chapters. Here is what needs you:",
     steps: [
       {
         title: "Check Reviews",
@@ -58,7 +58,7 @@ export const ROLE_GUIDES: Record<GuideRole, RoleGuide> = {
       },
       {
         title: "Keep your member list up to date",
-        text: "Add the people in your chapter. Use Link account so a person can sign in, edit their page and plan outreach.",
+        text: "Add the people in each chapter. Use Link account so a person can sign in, edit their page and plan outreach.",
         tab: "chapters",
       },
       {

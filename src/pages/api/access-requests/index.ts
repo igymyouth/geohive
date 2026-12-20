@@ -2,7 +2,7 @@ import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../lib/cf-env";
 import { requireFeatureAccess } from "../../../lib/features-server";
 import { verifyFirebaseIdToken } from "../../../lib/firebase-jwt";
-import { isCoreAdmin } from "../../../lib/rbac";
+import { hasAllChapterScope, isCoreAdmin } from "../../../lib/rbac";
 import { sendEmail } from "../../../lib/email";
 import { writeAuditLog } from "../../../lib/audit";
 import { escapeHtml } from "../../../lib/validation";
@@ -82,7 +82,8 @@ export const POST: APIRoute = async ({ request, url }) => {
 
     // Tell the chapter's coordinators (best-effort; never blocks the request).
     const coords = await env.DB.prepare(
-      "SELECT email, display_name FROM users WHERE role = 'chapter_coordinator' AND chapter_code = ?1 AND status = 'active' LIMIT 10",
+      // The chapter's coordinators plus the I-GYM-wide coordinator (no chapter).
+      "SELECT email, display_name FROM users WHERE role = 'chapter_coordinator' AND (chapter_code = ?1 OR chapter_code IS NULL OR chapter_code = '') AND status = 'active' LIMIT 10",
     )
       .bind(chapter.code)
       .all<{ email: string; display_name: string }>();
@@ -128,7 +129,8 @@ export const GET: APIRoute = async ({ request }) => {
   const gate = await requireFeatureAccess(env, request, "cms");
   if (!gate.ok) return gate.response;
   const user = gate.user;
-  const admin = isCoreAdmin(user);
+  // Core Admins and the I-GYM-wide coordinator see every chapter's requests.
+  const admin = hasAllChapterScope(user);
   if (!admin && !user.chapterCode) return Response.json({ requests: [] }, { headers: NO_STORE });
   const sql = `SELECT r.*, m.full_name AS member_name, m.role_title AS member_role, c.name AS chapter_name
                FROM access_requests r
