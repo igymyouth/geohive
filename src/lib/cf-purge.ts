@@ -130,6 +130,25 @@ export function igymwebChapterPurgeUrls(chapterCode: string): string[] {
   ];
 }
 
+/** Chapter directory surfaces plus a member profile URL: the current slug,
+ * and the previous slug when a rename must also evict the old page (the
+ * `/youth-leaders` roster links straight to `/members/<slug>`). */
+export function igymwebMemberPurgeUrls(input: {
+  chapterCode?: string | null;
+  slug?: string | null;
+  previousSlug?: string | null;
+}): string[] {
+  const urls = igymwebChapterPurgeUrls(input.chapterCode ?? "");
+  const seen = new Set<string>();
+  for (const slug of [input.slug, input.previousSlug]) {
+    const clean = slug?.trim().toLowerCase() ?? "";
+    if (!clean || seen.has(clean)) continue;
+    seen.add(clean);
+    urls.push(...withVariants(IGYMWEB_ORIGIN, `/members/${clean}`));
+  }
+  return urls;
+}
+
 export function igymwebDirectoryPurgeUrls(): string[] {
   return [
     ...withVariants(IGYMWEB_ORIGIN, "/"),

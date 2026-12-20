@@ -663,6 +663,32 @@ describe("GeoHive Core Libraries", () => {
       );
       assert.deepEqual(cfPurgeLib.igymwebPagePurgeUrls("Bad Slug!"), []);
       assert.ok(cfPurgeLib.igymwebDirectoryPurgeUrls().includes("https://i-gymyouth.org/youth-leaders"));
+
+      // Member slug rename: roster + chapter surfaces purge, plus both the
+      // new and previous /members/<slug> pages (previous only when it differs).
+      const renamed = cfPurgeLib.igymwebMemberPurgeUrls({
+        chapterCode: "in",
+        slug: "in-new-handle",
+        previousSlug: "in-old-handle",
+      });
+      assert.ok(renamed.includes("https://i-gymyouth.org/youth-leaders"));
+      assert.ok(renamed.includes("https://i-gymyouth.org/youth-leaders/"));
+      assert.ok(renamed.includes("https://i-gymyouth.org/in"));
+      assert.ok(renamed.includes("https://i-gymyouth.org/"));
+      assert.ok(renamed.includes("https://i-gymyouth.org/members/in-new-handle"));
+      assert.ok(renamed.includes("https://i-gymyouth.org/members/in-old-handle/"));
+      assert.equal(renamed.filter((u) => u.includes("/members/in-new-handle")).length, 2);
+      const unchanged = cfPurgeLib.igymwebMemberPurgeUrls({
+        chapterCode: "in",
+        slug: "in-same",
+        previousSlug: "in-same",
+      });
+      assert.equal(unchanged.filter((u) => u.includes("/members/")).length, 2);
+      const noChapter = cfPurgeLib.igymwebMemberPurgeUrls({ slug: "in-solo" });
+      assert.deepEqual(noChapter, [
+        "https://i-gymyouth.org/members/in-solo",
+        "https://i-gymyouth.org/members/in-solo/",
+      ]);
     } finally {
       globalThis.fetch = originalFetch;
     }

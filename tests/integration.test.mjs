@@ -1090,6 +1090,30 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     assert.ok(personalHtml.includes("IISc Bengaluru"));
     assert.ok(personalHtml.includes("Tectonics &amp; Paleoclimate"));
 
+    // 7b. Self-service slug rename: the public feed behind the igymweb
+    // /youth-leaders roster links must carry the new slug, not the old one.
+    const slugRename = await worker.fetch("http://geohive.local/api/members/me", {
+      method: "PUT",
+      headers: { "content-type": "application/json", cookie: coordCookie },
+      body: JSON.stringify({ slug: "in-india-lead-pub", consentAccepted: true }),
+    });
+    assert.equal(slugRename.status, 200);
+    const slugRenameJson = await slugRename.json();
+    assert.equal(slugRenameJson.profile.slug, "in-india-lead-pub");
+
+    const pubRenamed = await worker.fetch("http://geohive.local/api/public/members?slug=in-india-lead-pub");
+    assert.equal(pubRenamed.status, 200);
+    const pubOld = await worker.fetch("http://geohive.local/api/public/members?slug=in-india-lead");
+    assert.equal(pubOld.status, 404);
+
+    const pubChapters = await worker.fetch("http://geohive.local/api/public/chapters");
+    assert.equal(pubChapters.status, 200);
+    const pubChaptersJson = await pubChapters.json();
+    const indiaChapter = (pubChaptersJson.chapters ?? []).find((c) => c.code === "in");
+    const indiaSlugs = (indiaChapter?.memberList ?? []).map((m) => m.slug);
+    assert.ok(indiaSlugs.includes("in-india-lead-pub"));
+    assert.equal(indiaSlugs.includes("in-india-lead"), false);
+
     // 8. Invisible Expense Tab & Surgical Finance Portfolio RBAC + Recurring Bills
     const unpermittedFinance = await worker.fetch("http://geohive.local/api/finance", {
       headers: { cookie: coordCookie },
