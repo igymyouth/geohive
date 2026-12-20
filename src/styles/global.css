@@ -1194,3 +1194,29 @@ section { position: relative; }
   .pv-body, .pv-gallery { grid-template-columns: 1fr; }
   .pv-gallery--more { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Sidebar help items: same look as the section links, no underline */
+.dash-index-help .dash-help-item {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.38rem 0 0.38rem 0.85rem;
+  border: 0;
+  border-left: 2px solid transparent;
+  background: none;
+  font: inherit;
+  font-size: 0.94rem;
+  font-weight: 500;
+  color: var(--ink-soft);
+  text-decoration: none;
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+.dash-index-help .dash-help-item svg { flex-shrink: 0; opacity: 0.7; }
+.dash-index-help .dash-help-item:hover { color: var(--rust); }
+.dash-index-help .dash-help-item:hover svg { opacity: 1; }
+@media (max-width: 960px) {
+  .dash-index-help .dash-help-item { width: auto; padding: 0.45rem 0.2rem; }
+}

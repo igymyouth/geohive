@@ -68,6 +68,7 @@
   - **Publishing** (`src/lib/outreach-story.ts`, shared by editor, preview and `publishPlanAsStory`): the first paragraph becomes the lede and is no longer repeated in `body_md`; photo layouts lead / 4 wide / rest "more" (igymweb already renders all three). Integration test asserts lede/body split and lead layout; unit test for the story format.
   - **Demo:** photo uploads work in demo mode (stored in the demo Worker's own KV, served by `/api/demo/media/u/*`; never on production, 404 asserted); sample stories use the public site's Wikimedia Commons landscape photos (credited in captions) via `/api/demo/media/sample/*`; seed has an outreach in every stage (draft, returned, approved with a half-written story + 3 photos, submitted story with 8 photos, published story).
   - Screenshots (demo): leader outreach list + Plan, Story & photos editor, Preview; coordinator Reviews with preview. Tests 62/62.
+- [x] **Sidebar help (2026-12-20):** the underlined "Help & how-tos" link is now a menu item like the sections above it (question-mark icon, "Help & guides", no underline); "Show the Start here guide" uses the same style.
 - [ ] Later: role descriptions stored in D1 (`rbac_roles.description`) still use older wording ("Correlated…", "RBAC"); edit them in People & roles if wanted.
 
 ## Recently Completed (2026-12-19 — Request access; PR #5, merged + deployed)

@@ -194,14 +194,22 @@ export default function DashboardApp({ initialUser }: Props) {
 
         <div className="dash-index-help">
           <p className="dash-index-label">Need help?</p>
+          <a className="dash-help-item" href="/help" target="_blank" rel="noopener">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+              <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="1.6" />
+              <path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+              <circle cx="12" cy="17" r="1" fill="currentColor" />
+            </svg>
+            <span>Help &amp; guides</span>
+          </a>
           {guideOpen === false && guide.steps.length > 0 && (
-            <button type="button" className="dash-index-linkbtn" onClick={() => { toggleGuide(true); setTab("overview"); }}>
-              Show the Start here guide
+            <button type="button" className="dash-help-item" onClick={() => { toggleGuide(true); setTab("overview"); }}>
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+                <path d="M5 4h10l4 4v12H5z M15 4v4h4 M8.5 12h7 M8.5 16h5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" />
+              </svg>
+              <span>Show the Start here guide</span>
             </button>
           )}
-          <a href="/help" target="_blank" rel="noopener">
-            Help &amp; how-tos
-          </a>
         </div>
 
         <div className="dash-index-user">
