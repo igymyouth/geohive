@@ -131,7 +131,7 @@ const bodyHtml = member
 
           {bodyHtml && (
             <div class="card">
-              <div set:html={bodyHtml} />
+              <div class="member-md" set:html={bodyHtml} />
             </div>
           )}
 
@@ -156,3 +156,21 @@ const bodyHtml = member
     </>
   )}
 </Layout>
+
+<style>
+  .member-md :global(h2), .member-md :global(h3), .member-md :global(h4),
+  .member-md :global(h5), .member-md :global(h6) { margin-block: 1.1em 0.45em; }
+  .member-md :global(ul), .member-md :global(ol) { padding-left: 1.4em; margin-block: 0.75em; }
+  .member-md :global(li) { margin-block: 0.2em; }
+  .member-md :global(li > p) { margin: 0; }
+  .member-md :global(blockquote) { border-left: 3px solid var(--rust, #b04e17); margin: 1em 0; padding-left: 1em; color: var(--ink-soft); }
+  .member-md :global(pre) { overflow-x: auto; background: var(--stone); border: 1px solid var(--line); padding: 0.9em 1.1em; font-size: 0.85em; line-height: 1.5; }
+  .member-md :global(code) { font-family: var(--font-mono, monospace); font-size: 0.9em; }
+  .member-md :global(pre code) { background: none; padding: 0; }
+  .member-md :global(hr) { border: 0; border-top: 1px solid var(--line); margin-block: 1.5em; }
+  .member-md :global(table) { border-collapse: collapse; display: block; overflow-x: auto; margin-block: 1em; }
+  .member-md :global(th), .member-md :global(td) { border: 1px solid var(--line); padding: 0.4em 0.65em; text-align: left; }
+  .member-md :global(a) { color: var(--rust, #b04e17); text-decoration: underline; text-underline-offset: 2px; }
+  .member-md :global(img) { max-width: 100%; height: auto; border-radius: 4px; }
+  .member-md :global(input[type="checkbox"]) { margin-right: 0.45em; }
+</style>

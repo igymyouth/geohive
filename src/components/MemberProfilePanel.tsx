@@ -274,6 +274,10 @@ export default function MemberProfilePanel({ user, onBanner }: Props) {
           onChange={(e) => setBioMd(e.target.value)}
           placeholder="Projects, Olympiad notes, fieldwork highlights..."
         />
+        <p style={{ margin: "0.35rem 0 0", fontSize: "0.78rem", color: "var(--ink-soft)" }}>
+          Markdown supported: headings, **bold**, *italic*, `code`, links, images, lists,
+          quotes, tables and code blocks. Raw HTML is shown as plain text.
+        </p>
       </div>
 
       <div className="grid-2">
