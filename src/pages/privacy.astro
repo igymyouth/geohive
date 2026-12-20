@@ -77,7 +77,9 @@ const user = await getSessionUser(Astro.request, env);
             visible only to the leader, the coordinator, and Core Admins. Uploaded portraits (JPEG/PNG/WebP, up to
             2&nbsp;MB, converted to WebP in your browser) are stored in our Backblaze B2 public media bucket at upload
             time but are only shown on the website once approved. Coordinators may link a chapter record to an account
-            by email; if no account exists, one is created and an invitation email is sent.
+            by email; if no account exists, one is created and an invitation email is sent. A coordinator may also
+            unlink a record again (for example after an email change): the account itself is kept, the public page
+            stays published, and Link account can reconnect it.
           </li>
           <li>
             <strong>Access Requests:</strong> If you sign in with a verified email that is not on the GeoHive roster yet,

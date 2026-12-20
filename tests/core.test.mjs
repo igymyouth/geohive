@@ -266,6 +266,72 @@ describe("GeoHive Core Libraries", () => {
     assert.ok(html.includes("<ul>\n<li>Item 1</li>\n</ul>"));
   });
 
+  it("renders full safe markdown: inline formatting, links, lists, tables, code", () => {
+    const md = [
+      "# Top",
+      "",
+      "Para **bold** *italic* ***both*** `co<de` ~~gone~~ snake_case_plain",
+      "[site](https://example.com/path \"Title\") ![rock](https://example.com/r.jpg)",
+      "<https://example.org> and www.example.net/x.",
+      "",
+      "1. first",
+      "2. second",
+      "",
+      "- [x] done",
+      "- [ ] open",
+      "",
+      "> quoted **text**",
+      "",
+      "| A | B |",
+      "|---|---:|",
+      "| 1 | 2 |",
+      "",
+      "```js",
+      "const x = \"<b>\";",
+      "```",
+    ].join("\n");
+    const html = validation.formatSimpleMarkdown(md);
+    assert.ok(html.includes("<h2>Top</h2>"));
+    assert.ok(html.includes("<strong>bold</strong>"));
+    assert.ok(html.includes("<em>italic</em>"));
+    assert.ok(html.includes("<strong><em>both</em></strong>"));
+    assert.ok(html.includes("<code>co&lt;de</code>"));
+    assert.ok(html.includes("<del>gone</del>"));
+    assert.ok(html.includes("snake_case_plain"));
+    assert.ok(
+      html.includes(
+        '<a href="https://example.com/path" title="Title" target="_blank" rel="noopener noreferrer">site</a>',
+      ),
+    );
+    assert.ok(html.includes('<img src="https://example.com/r.jpg" alt="rock" loading="lazy">'));
+    assert.ok(html.includes('href="https://example.org/"'));
+    assert.ok(html.includes('href="https://www.example.net/x"'));
+    assert.ok(html.includes("<ol>\n<li>first</li>\n<li>second</li>\n</ol>"));
+    assert.ok(html.includes('<li><input type="checkbox" disabled checked> done</li>'));
+    assert.ok(html.includes('<li><input type="checkbox" disabled> open</li>'));
+    assert.ok(html.includes("<blockquote>"));
+    assert.ok(html.includes("<strong>text</strong>"));
+    assert.ok(html.includes("<th>A</th>"));
+    assert.ok(html.includes('<th style="text-align:right">B</th>'));
+    assert.ok(html.includes('<td style="text-align:right">2</td>'));
+    assert.ok(
+      html.includes('<pre><code class="language-js">const x = &quot;&lt;b&gt;&quot;;\n</code></pre>'),
+    );
+  });
+
+  it("keeps hostile markdown inert: raw HTML, javascript: and onerror payloads stay text", () => {
+    const md =
+      '<script>alert(1)</script>\n\n<img src=x onerror=alert(2)>\n\n[click](javascript:alert(3))\n\n![x](javascript:alert(4))\n\n**<img src=x onerror=alert(5)>**';
+    const html = validation.formatSimpleMarkdown(md);
+    assert.ok(!html.includes("<script>"));
+    assert.ok(!html.includes("<img src=x"));
+    assert.ok(!/href="javascript:/i.test(html));
+    assert.ok(!/src="javascript:/i.test(html));
+    assert.ok(!html.includes("onerror=alert(5)>**") || html.includes("&lt;img"));
+    assert.ok(html.includes("&lt;script&gt;alert(1)&lt;/script&gt;"));
+    assert.ok(html.includes("[click](javascript:alert(3))"));
+  });
+
   it("routes email providers cleanly and fails over from Gmail to Brevo", async () => {
     assert.deepEqual(emailLib.resolveProviderOrder("auto", "transactional"), ["gmail", "brevo", "resend"]);
     assert.deepEqual(emailLib.resolveProviderOrder("auto", "broadcast"), ["brevo", "resend"]);
@@ -666,6 +732,32 @@ describe("GeoHive Core Libraries", () => {
       );
       assert.deepEqual(cfPurgeLib.igymwebPagePurgeUrls("Bad Slug!"), []);
       assert.ok(cfPurgeLib.igymwebDirectoryPurgeUrls().includes("https://i-gymyouth.org/youth-leaders"));
+
+      // Member slug rename: roster + chapter surfaces purge, plus both the
+      // new and previous /members/<slug> pages (previous only when it differs).
+      const renamed = cfPurgeLib.igymwebMemberPurgeUrls({
+        chapterCode: "in",
+        slug: "in-new-handle",
+        previousSlug: "in-old-handle",
+      });
+      assert.ok(renamed.includes("https://i-gymyouth.org/youth-leaders"));
+      assert.ok(renamed.includes("https://i-gymyouth.org/youth-leaders/"));
+      assert.ok(renamed.includes("https://i-gymyouth.org/in"));
+      assert.ok(renamed.includes("https://i-gymyouth.org/"));
+      assert.ok(renamed.includes("https://i-gymyouth.org/members/in-new-handle"));
+      assert.ok(renamed.includes("https://i-gymyouth.org/members/in-old-handle/"));
+      assert.equal(renamed.filter((u) => u.includes("/members/in-new-handle")).length, 2);
+      const unchanged = cfPurgeLib.igymwebMemberPurgeUrls({
+        chapterCode: "in",
+        slug: "in-same",
+        previousSlug: "in-same",
+      });
+      assert.equal(unchanged.filter((u) => u.includes("/members/")).length, 2);
+      const noChapter = cfPurgeLib.igymwebMemberPurgeUrls({ slug: "in-solo" });
+      assert.deepEqual(noChapter, [
+        "https://i-gymyouth.org/members/in-solo",
+        "https://i-gymyouth.org/members/in-solo/",
+      ]);
     } finally {
       globalThis.fetch = originalFetch;
     }

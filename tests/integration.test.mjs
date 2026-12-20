@@ -1109,6 +1109,30 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     assert.ok(personalHtml.includes("IISc Bengaluru"));
     assert.ok(personalHtml.includes("Tectonics &amp; Paleoclimate"));
 
+    // 7b. Self-service slug rename: the public feed behind the igymweb
+    // /youth-leaders roster links must carry the new slug, not the old one.
+    const slugRename = await worker.fetch("http://geohive.local/api/members/me", {
+      method: "PUT",
+      headers: { "content-type": "application/json", cookie: coordCookie },
+      body: JSON.stringify({ slug: "in-india-lead-pub", consentAccepted: true }),
+    });
+    assert.equal(slugRename.status, 200);
+    const slugRenameJson = await slugRename.json();
+    assert.equal(slugRenameJson.profile.slug, "in-india-lead-pub");
+
+    const pubRenamed = await worker.fetch("http://geohive.local/api/public/members?slug=in-india-lead-pub");
+    assert.equal(pubRenamed.status, 200);
+    const pubOld = await worker.fetch("http://geohive.local/api/public/members?slug=in-india-lead");
+    assert.equal(pubOld.status, 404);
+
+    const pubChapters = await worker.fetch("http://geohive.local/api/public/chapters");
+    assert.equal(pubChapters.status, 200);
+    const pubChaptersJson = await pubChapters.json();
+    const indiaChapter = (pubChaptersJson.chapters ?? []).find((c) => c.code === "in");
+    const indiaSlugs = (indiaChapter?.memberList ?? []).map((m) => m.slug);
+    assert.ok(indiaSlugs.includes("in-india-lead-pub"));
+    assert.equal(indiaSlugs.includes("in-india-lead"), false);
+
     // 8. Invisible Expense Tab & Surgical Finance Portfolio RBAC + Recurring Bills
     const unpermittedFinance = await worker.fetch("http://geohive.local/api/finance", {
       headers: { cookie: coordCookie },
@@ -2768,6 +2792,45 @@ describe("GeoHive Built Worker + D1 Integration", () => {
       json(leaderCookie, "POST", { memberId: newMemberId, email: "x@example.org" }),
     );
     assert.equal(leaderLink.status, 403);
+
+    // --- Unlink account: the inverse of Link, same chapter gate. Unlinking
+    // restores the Link option (e.g. after an email change); the account
+    // itself is kept, so re-linking the same email needs no new invite.
+    const unlinkAnon = await worker.fetch(url("/api/chapters/in/members/unlink"), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ memberId: newMemberId }),
+    });
+    assert.equal(unlinkAnon.status, 401);
+    const unlinkOtherChapter = await worker.fetch(
+      url("/api/chapters/ca/members/unlink"),
+      json(coordCookie, "POST", { memberId: newMemberId }),
+    );
+    assert.equal(unlinkOtherChapter.status, 403);
+    const leaderUnlink = await worker.fetch(
+      url("/api/chapters/in/members/unlink"),
+      json(leaderCookie, "POST", { memberId: newMemberId }),
+    );
+    assert.equal(leaderUnlink.status, 403);
+    const unlink = await worker.fetch(
+      url("/api/chapters/in/members/unlink"),
+      json(coordCookie, "POST", { memberId: newMemberId }),
+    );
+    assert.equal(unlink.status, 200);
+    const unlinkJson = await unlink.json();
+    assert.equal(unlinkJson.memberId, newMemberId);
+    assert.equal(unlinkJson.unlinkedUserId, linkJson.userId);
+    const unlinkAgain = await worker.fetch(
+      url("/api/chapters/in/members/unlink"),
+      json(coordCookie, "POST", { memberId: newMemberId }),
+    );
+    assert.equal(unlinkAgain.status, 409);
+    const relink = await worker.fetch(
+      url("/api/chapters/in/members/link"),
+      json(coordCookie, "POST", { memberId: newMemberId, email: "ravi.newleader@example.org", sendInvite: false }),
+    );
+    assert.equal(relink.status, 200);
+    assert.equal((await relink.json()).created, false);
 
     // --- Outreach plan lifecycle.
     const created = await worker.fetch(

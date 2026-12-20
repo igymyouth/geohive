@@ -27,6 +27,7 @@ interface Props {
   startEditMember: (m: ChapterMemberRecord) => void;
   handleDeleteMember: (m: ChapterMemberRecord) => void;
   handleLinkMember: (m: ChapterMemberRecord) => void;
+  handleUnlinkMember: (m: ChapterMemberRecord) => void;
   handleExportCsv: () => void;
 }
 
@@ -53,6 +54,7 @@ export default function MemberSheetTable(props: Props) {
     startEditMember,
     handleDeleteMember,
     handleLinkMember,
+    handleUnlinkMember,
     handleExportCsv,
   } = props;
   // Simple list by default; the editable spreadsheet is one click away.
@@ -156,9 +158,13 @@ export default function MemberSheetTable(props: Props) {
                                   <button type="button" className="btn btn-ghost btn-sm" onClick={() => startEditMember(m)}>
                                     Edit
                                   </button>
-                                  {!m.user_id && (
+                                  {!m.user_id ? (
                                     <button type="button" className="btn btn-ghost btn-sm" onClick={() => handleLinkMember(m)} title="Let this person sign in to edit their page and plan outreach">
                                       Link account
+                                    </button>
+                                  ) : (
+                                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => handleUnlinkMember(m)} title="Stop this account from editing the page; the page stays published">
+                                      Unlink account
                                     </button>
                                   )}
                                   <button type="button" className="members-delete" onClick={() => handleDeleteMember(m)} aria-label={`Delete ${m.full_name}`} title="Delete">
@@ -380,6 +386,16 @@ export default function MemberSheetTable(props: Props) {
                                     title="Link a GeoHive account (or send an invite) so this leader can edit their own page and plan outreach"
                                   >
                                     Link account
+                                  </button>
+                                )}
+                                {m.user_id && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleUnlinkMember(m)}
+                                    className="btn btn-ghost btn-sm"
+                                    title="Detach this record from its GeoHive account (the account itself is kept; Link account can reconnect it)"
+                                  >
+                                    Unlink account
                                   </button>
                                 )}
                                 <button

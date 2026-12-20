@@ -264,6 +264,7 @@ export default function MemberProfilePanel({ user, onBanner }: Props) {
             onChange={(e) => setBioMd(e.target.value)}
             placeholder="Projects, field trips, competitions… a few short paragraphs."
           />
+          <span className="field-hint">You can use simple formatting: **bold**, *italic*, links, lists and headings.</span>
         </div>
         <div className="field">
           <label htmlFor="mp-slug">Page address</label>
