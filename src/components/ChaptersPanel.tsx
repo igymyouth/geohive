@@ -361,6 +361,32 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
     }
   };
 
+  const handleLinkMember = async (m: ChapterMemberRecord) => {
+    const suggested = /@/.test(m.contact || "") ? m.contact : "";
+    const email = window.prompt(
+      `Email for ${m.full_name}'s GeoHive account. If no account exists yet, one is created and an invite email is sent.`,
+      suggested,
+    );
+    if (!email) return;
+    const res = await fetch(`/api/chapters/${encodeURIComponent(m.chapter_code)}/members/link`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ memberId: m.id, email: email.trim(), sendInvite: true }),
+    });
+    const data = (await res.json().catch(() => ({}))) as { error?: string; created?: boolean; emailSent?: boolean };
+    if (!res.ok) {
+      onBanner({ kind: "err", text: data.error || "Could not link the account." });
+      return;
+    }
+    onBanner({
+      kind: "ok",
+      text: data.created
+        ? `Invited ${m.full_name}${data.emailSent ? " — invite email sent" : " (email could not be sent; share the sign-in link yourself)"}.`
+        : `Linked ${m.full_name} to their existing account.`,
+    });
+    await loadChaptersAndMembers();
+  };
+
   const handleSaveShowcase = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!selectedCode) return;
@@ -452,6 +478,7 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
             handleSaveSheetRow={handleSaveSheetRow}
             startEditMember={startEditMember}
             handleDeleteMember={handleDeleteMember}
+            handleLinkMember={handleLinkMember}
             handleExportCsv={handleExportCsv}
           />
 

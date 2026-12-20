@@ -22,7 +22,8 @@ export const prerender = false;
 
 export const GET: APIRoute = async () => {
   const env = await getRuntimeEnv();
-  const [chaptersRes, membersRes, outreachRes, pastRes, geoMapsRes] = await Promise.all([
+  const today = new Date().toISOString().slice(0, 10);
+  const [chaptersRes, membersRes, outreachRes, pastRes, geoMapsRes, upcomingRes] = await Promise.all([
     env.DB.prepare(
       "SELECT code, name, flag, lat, lng, custom_html, updated_at FROM chapters WHERE published = 1 ORDER BY name ASC",
     ).all<ChapterRecord>(),
@@ -30,14 +31,15 @@ export const GET: APIRoute = async () => {
       "SELECT id, slug, chapter_code, full_name, role_title, institution, photo_url, bio, is_lead FROM chapter_members WHERE published = 1 ORDER BY is_lead DESC, sort_order ASC, full_name ASC LIMIT 2000",
     ).all<ChapterMemberRecord>(),
     env.DB.prepare(
-      `SELECT id, slug, chapter_code, title, summary, date_label, event_url,
-              kicker, byline_text, byline_name, lede, body_md,
-              steps_json, facts_json, acknowledgements_json, afterword, closing, images_json,
-              sort_order, updated_at
-       FROM outreach_items
-       WHERE published = 1
-       ORDER BY sort_order ASC, created_at DESC LIMIT 500`,
-    ).all<OutreachItemRecord>(),
+      `SELECT o.id, o.slug, o.chapter_code, o.title, o.summary, o.date_label, o.event_url,
+              o.kicker, o.byline_text, o.byline_name, o.lede, o.body_md,
+              o.steps_json, o.facts_json, o.acknowledgements_json, o.afterword, o.closing, o.images_json,
+              o.sort_order, o.updated_at, m.slug AS leader_slug, m.full_name AS leader_name
+       FROM outreach_items o
+       LEFT JOIN chapter_members m ON m.id = o.leader_member_id AND m.published = 1
+       WHERE o.published = 1
+       ORDER BY o.sort_order ASC, o.created_at DESC LIMIT 500`,
+    ).all<OutreachItemRecord & { leader_slug: string | null; leader_name: string | null }>(),
     env.DB.prepare(
       `SELECT id, slug, title, subtitle, year_label, dates_label, venue, location,
               summary, body_md, facts_json, sections_json, aims_json, vision,
@@ -49,6 +51,18 @@ export const GET: APIRoute = async () => {
     env.DB.prepare(
       "SELECT * FROM chapter_geo_maps WHERE published = 1 LIMIT 500",
     ).all<ChapterGeoMapRecord>(),
+    // Approved, not-yet-held outreach led by youth leaders. Public fields
+    // only: title, date and town (venue, goals and needs stay internal).
+    env.DB.prepare(
+      `SELECT p.id, p.chapter_code, p.title, p.starts_on, p.place, m.slug AS leader_slug, m.full_name AS leader_name
+       FROM outreach_plans p
+       JOIN chapters c ON c.code = p.chapter_code AND c.published = 1
+       LEFT JOIN chapter_members m ON m.id = p.leader_member_id AND m.published = 1
+       WHERE p.status = 'approved' AND p.starts_on >= ?1
+       ORDER BY p.starts_on ASC LIMIT 100`,
+    )
+      .bind(today)
+      .all<{ id: string; chapter_code: string; title: string; starts_on: string; place: string; leader_slug: string | null; leader_name: string | null }>(),
   ]);
 
   // Geo maps: lightweight summaries only in the directory feed (geometry is
@@ -109,6 +123,18 @@ export const GET: APIRoute = async () => {
     images: parseJsonArraySafe<OutreachImage>(o.images_json),
     sort_order: o.sort_order,
     updated_at: o.updated_at,
+    leader_slug: o.leader_slug ?? null,
+    leader_name: o.leader_name ?? null,
+  }));
+
+  const upcomingOutreach = (upcomingRes.results ?? []).map((p) => ({
+    id: p.id,
+    chapter_code: p.chapter_code,
+    title: p.title,
+    starts_on: p.starts_on,
+    place: p.place,
+    leader_slug: p.leader_slug ?? null,
+    leader_name: p.leader_name ?? null,
   }));
 
   const pastEvents = (pastRes.results ?? []).map((p) => ({
@@ -134,6 +160,7 @@ export const GET: APIRoute = async () => {
     {
       chapters,
       outreach,
+      upcomingOutreach,
       pastEvents,
       generatedAt: new Date().toISOString(),
     },

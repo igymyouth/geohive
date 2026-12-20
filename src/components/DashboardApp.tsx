@@ -7,6 +7,8 @@ import TlmManagerPanel from "./TlmManagerPanel";
 import ApplicationsBridgePanel from "./ApplicationsBridgePanel";
 import MediaLibraryPanel from "./MediaLibraryPanel";
 import MemberProfilePanel from "./MemberProfilePanel";
+import OutreachPlannerPanel from "./OutreachPlannerPanel";
+import LeaderReviewsPanel from "./LeaderReviewsPanel";
 import FinancePanel from "./FinancePanel";
 import RbacRolesPanel from "./RbacRolesPanel";
 import EmailPanel from "./EmailPanel";
@@ -15,7 +17,9 @@ import DeploysPanel from "./DeploysPanel";
 import LinksPanel from "./LinksPanel";
 import { isCoreAdmin as checkCoreAdmin, resolveUserCapabilities } from "../lib/rbac";
 import {
+  TAB_META,
   canManageAnyEvent as resolveCanManageAnyEvent,
+  groupDashboardTabs,
   visibleTabsForUser,
   type DashboardTabKey,
 } from "../lib/dashboard-tabs";
@@ -35,7 +39,38 @@ export default function DashboardApp({ initialUser }: Props) {
   const canManageAnyEvent = resolveCanManageAnyEvent(currentUser, caps);
   const visibleTabs = visibleTabsForUser(currentUser, caps);
 
-  const [tab, setTab] = useState<DashboardTabKey>(visibleTabs[0]?.[0] || "profile");
+  const groups = groupDashboardTabs(visibleTabs);
+  const firstTab = groups[0]?.tabs[0]?.[0] || "profile";
+  const [tab, setTabState] = useState<DashboardTabKey>(firstTab);
+  const activeLabel = visibleTabs.find(([k]) => k === tab)?.[1] || "";
+
+  // The open tab lives in the URL hash (/dashboard#reviews), so emails and
+  // bookmarks can link straight to it and Back/Forward move between tabs.
+  useEffect(() => {
+    const fromHash = () => {
+      const key = window.location.hash.replace(/^#/, "") as DashboardTabKey;
+      if (visibleTabs.some(([k]) => k === key)) setTabState(key);
+    };
+    fromHash();
+    window.addEventListener("hashchange", fromHash);
+    return () => window.removeEventListener("hashchange", fromHash);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visibleTabs.map(([k]) => k).join(",")]);
+
+  // On phones the index is one scrolling row: keep the open section in view.
+  useEffect(() => {
+    const el = document.querySelector<HTMLElement>(`.dash-index a[href="#${tab}"]`);
+    const row = el?.closest("nav");
+    if (el && row && row.scrollWidth > row.clientWidth) {
+      row.scrollTo({ left: el.offsetLeft - row.clientWidth / 2 + el.clientWidth / 2, behavior: "smooth" });
+    }
+  }, [tab]);
+
+  const setTab = (key: DashboardTabKey) => {
+    setTabState(key);
+    setBanner(null);
+    if (window.location.hash !== `#${key}`) window.history.pushState(null, "", `#${key}`);
+  };
   const [banner, setBanner] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
 
   // Events state
@@ -68,61 +103,66 @@ export default function DashboardApp({ initialUser }: Props) {
     window.location.href = "/login";
   };
 
+  const roleLabel = currentUser.roleName || currentUser.role.replace(/_/g, " ");
+
   return (
-    <div>
-      <div
-        className="card"
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          gap: "1rem",
-          flexWrap: "wrap",
-          marginBottom: "1.5rem",
-        }}
-      >
-        <div>
-          <span className="eyebrow" style={{ marginBottom: "0.35rem" }}>
-            Signed In · {currentUser.roleName || currentUser.role.replace(/_/g, " ")}
-            {currentUser.chapterCode ? ` (${currentUser.chapterCode.toUpperCase()})` : ""}
+    <div className="dash-shell">
+      <aside className="dash-index" aria-label="Dashboard sections">
+        <nav>
+          {groups.map((g) => (
+            <div key={g.group} className="dash-index-group">
+              <p className="dash-index-label">{g.label}</p>
+              <ul>
+                {g.tabs.map(([key, label]) => (
+                  <li key={key}>
+                    <a
+                      href={`#${key}`}
+                      aria-current={tab === key ? "page" : undefined}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setTab(key);
+                      }}
+                    >
+                      {label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </nav>
+
+        <div className="dash-index-user">
+          <p className="dash-index-label">Signed in</p>
+          <strong>{initialUser.displayName}</strong>
+          <span className="mono dash-index-email">{initialUser.email}</span>
+          <span className="tag">
+            {roleLabel}
+            {currentUser.chapterCode ? ` · ${currentUser.chapterCode.toUpperCase()}` : ""}
           </span>
-          <h2 style={{ margin: 0, fontSize: "1.55rem" }}>{initialUser.displayName}</h2>
-          <p className="mono" style={{ margin: 0, fontSize: "0.84rem" }}>
-            {initialUser.email}
-          </p>
-        </div>
-
-        <button type="button" onClick={handleSignOut} className="btn btn-ghost btn-sm">
-          Sign Out
-        </button>
-      </div>
-
-      {banner && (
-        <div
-          className={`notice ${banner.kind === "ok" ? "notice--ok" : "notice--err"}`}
-          style={{ marginBottom: "1.25rem" }}
-        >
-          {banner.text}
-        </div>
-      )}
-
-      <div className="dash-tabs">
-        {visibleTabs.map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            onClick={() => setTab(key)}
-            className={`btn btn-sm ${tab === key ? "btn-primary" : "btn-ghost"}`}
-          >
-            {label}
+          <button type="button" onClick={handleSignOut} className="btn btn-ghost btn-sm">
+            Sign Out
           </button>
-        ))}
-      </div>
+        </div>
+      </aside>
 
-      <div className="notice" style={{ marginBottom: "1.25rem" }}>
-        <strong>Please note:</strong> unsaved changes on this page are discarded when you
-        switch dashboard tabs — save your work before leaving the current tab.
-      </div>
+      <div className="dash-main">
+        <header className="dash-panel-head">
+          <span className="eyebrow">{TAB_META[tab] ? groups.find((g) => g.group === TAB_META[tab].group)?.label : "GeoHive"}</span>
+          <h2>{activeLabel}</h2>
+          {TAB_META[tab] && <p>{TAB_META[tab].blurb}</p>}
+          <p className="dash-panel-hint">Save before switching sections: unsaved changes are not kept.</p>
+        </header>
+
+        {banner && (
+          <div
+            className={`notice ${banner.kind === "ok" ? "notice--ok" : "notice--err"}`}
+            style={{ marginBottom: "1.25rem" }}
+            role="status"
+          >
+            {banner.text}
+          </div>
+        )}
 
       {tab === "events" && caps.events && canManageAnyEvent && (
         <EventsPanel
@@ -156,6 +196,10 @@ export default function DashboardApp({ initialUser }: Props) {
         <ChaptersPanel user={currentUser} onBanner={setBanner} />
       )}
 
+      {tab === "reviews" && caps.cms && (
+        <LeaderReviewsPanel user={currentUser} onBanner={setBanner} />
+      )}
+
       {tab === "geomaps" && caps.cms && (
         <GeoMapsPanel user={currentUser} onBanner={setBanner} />
       )}
@@ -183,6 +227,11 @@ export default function DashboardApp({ initialUser }: Props) {
       {tab === "profile" && caps.profile && (
         <MemberProfilePanel user={currentUser} onBanner={setBanner} />
       )}
+
+      {tab === "outreach" && caps.profile && (
+        <OutreachPlannerPanel user={currentUser} onBanner={setBanner} />
+      )}
+      </div>
     </div>
   );
 }

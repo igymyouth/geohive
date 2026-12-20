@@ -157,3 +157,31 @@ export async function uploadGeoHiveMedia(params: {
 
   return { asset: compData.asset, convertedWebp: prepared.converted };
 }
+
+/**
+ * Self-service image upload (own portrait, own outreach photos): shrink in the
+ * browser, then POST the bytes to a profile-scoped endpoint. The server caps
+ * these at 2 MB, so large originals must shrink first.
+ */
+export async function uploadSelfServiceImage<T = unknown>(
+  endpoint: string,
+  file: File,
+  maxWidth: number,
+): Promise<{ ok: true; data: T } | { ok: false; error: string }> {
+  const mime = (file.type || "").toLowerCase();
+  if (!["image/jpeg", "image/png", "image/webp"].includes(mime)) {
+    return { ok: false, error: "Choose a JPEG, PNG or WebP image." };
+  }
+  const optimized = await optimizeImageToWebp(file, maxWidth, 0.82);
+  if (optimized.blob.size > 2 * 1024 * 1024) {
+    return { ok: false, error: "That image is still over 2 MB after shrinking. Try a smaller one." };
+  }
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: { "content-type": optimized.contentType },
+    body: optimized.blob,
+  });
+  const data = (await res.json().catch(() => ({}))) as T & { error?: string };
+  if (!res.ok) return { ok: false, error: data.error || `Upload failed (HTTP ${res.status}).` };
+  return { ok: true, data };
+}

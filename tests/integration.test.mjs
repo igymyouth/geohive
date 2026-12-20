@@ -85,7 +85,23 @@ describe("GeoHive Built Worker + D1 Integration", () => {
               ('usr_coord_in', 'coord-in@i-gymyouth.org', 'India Lead', 'chapter_coordinator', 'in', 'active'),
               ('usr_member1', 'member@i-gymyouth.org', 'Plain Member', 'member', 'in', 'active');
        INSERT INTO chapters (code, name, flag, published)
-       VALUES ('in', 'India', 'IN', 1), ('ca', 'Canada', 'CA', 1);`,
+       VALUES ('in', 'India', 'IN', 1), ('ca', 'Canada', 'CA', 1);
+       INSERT INTO users (id, email, display_name, role, chapter_code, status)
+       VALUES ('usr_leader', 'leader@i-gymyouth.org', 'Asha Leader', 'member', 'in', 'active'),
+              ('usr_coord_rev', 'coord-rev@i-gymyouth.org', 'India Reviewer', 'chapter_coordinator', 'in', 'active');
+       INSERT INTO chapter_members (id, chapter_code, full_name, role_title, user_id, slug, published)
+       VALUES ('cm_leader', 'in', 'Asha Leader', 'Youth Leader', 'usr_leader', 'in-asha-leader', 1);
+       INSERT INTO outreach_plans (id, chapter_code, leader_member_id, created_by, title, starts_on, place, audience, goals, status, images_json)
+       VALUES ('opl_seed_report', 'in', 'cm_leader', 'usr_leader', 'Fossil Walk at Lonar', '2026-11-20', 'Lonar', 'Grade 7 students',
+               'Walk the crater rim and explain impact geology to students.', 'approved',
+               '[{"url":"/api/media/public/in/test-walk.webp","alt":"Students at the rim","caption":"Students at the rim"}]');
+       INSERT INTO chapter_members (id, chapter_code, full_name, role_title, slug, published)
+       VALUES ('cm_unclaimed', 'in', 'Meera Unclaimed', 'Youth Leader', 'in-meera-unclaimed', 1);
+       INSERT INTO access_requests (id, email, firebase_uid, full_name, chapter_code, member_id, message)
+       VALUES ('acr_claim', 'meera@example.org', 'fb_meera', 'Meera Unclaimed', 'in', 'cm_unclaimed', 'That is me on the India page.'),
+              ('acr_new', 'nikhil@example.org', 'fb_nikhil', 'Nikhil New', 'in', NULL, 'Joined at the Pune workshop.'),
+              ('acr_decline', 'spam@example.org', 'fb_spam', 'Spam Person', 'in', NULL, ''),
+              ('acr_ca', 'casey@example.org', 'fb_casey', 'Casey Canada', 'ca', NULL, '');`,
     ]);
 
     worker = await unstable_startWorker({
@@ -2653,6 +2669,265 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     );
     assert.equal(legacyToggle.status, 400);
     assert.match((await legacyToggle.json()).error, /requires an external registration URL/);
+  });
+
+  it("youth leader pages wait for coordinator review; outreach plans go plan -> approve -> report -> story", async () => {
+    // Dedicated coordinator: earlier tests switch features off for usr_coord_in.
+    const coordCookie = createSignedSessionCookie("usr_coord_rev", "coord-rev@i-gymyouth.org");
+    const leaderCookie = createSignedSessionCookie("usr_leader", "leader@i-gymyouth.org");
+    const json = (cookie, method, body) => ({
+      method,
+      headers: { "content-type": "application/json", cookie },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const url = (p) => `http://geohive.local${p}`;
+
+    // --- Personal page: a plain youth leader's edit is held for review.
+    const meRes = await worker.fetch(url("/api/members/me"), { headers: { cookie: leaderCookie } });
+    assert.equal(meRes.status, 200);
+    assert.equal((await meRes.json()).canSelfPublish, false);
+
+    const put1 = await worker.fetch(
+      url("/api/members/me"),
+      json(leaderCookie, "PUT", { institution: "Fergusson College", bio: "Loves fossils.", consentAccepted: true }),
+    );
+    assert.equal(put1.status, 200);
+    assert.equal((await put1.json()).awaitingReview, true);
+    let pub = await (await worker.fetch(url("/api/public/members?slug=in-asha-leader"))).json();
+    assert.notEqual(pub.member.institution, "Fergusson College");
+
+    const memberReviews = await worker.fetch(url("/api/members/reviews"), { headers: { cookie: leaderCookie } });
+    assert.equal(memberReviews.status, 403);
+    const reviewsRes = await worker.fetch(url("/api/members/reviews"), { headers: { cookie: coordCookie } });
+    const reviews = await reviewsRes.json();
+    assert.equal(reviewsRes.status, 200, JSON.stringify(reviews));
+    const mine = reviews.reviews.find((r) => r.memberId === "cm_leader");
+    assert.ok(mine);
+    assert.equal(mine.proposed.institution, "Fergusson College");
+
+    const returnNoNote = await worker.fetch(url("/api/members/reviews"), json(coordCookie, "POST", { memberId: "cm_leader", action: "return" }));
+    assert.equal(returnNoNote.status, 400);
+    const returned = await worker.fetch(
+      url("/api/members/reviews"),
+      json(coordCookie, "POST", { memberId: "cm_leader", action: "return", note: "Please add your school year." }),
+    );
+    assert.equal(returned.status, 200);
+    const meAfterReturn = await (await worker.fetch(url("/api/members/me"), { headers: { cookie: leaderCookie } })).json();
+    assert.equal(meAfterReturn.reviewNote, "Please add your school year.");
+    assert.equal(meAfterReturn.pending.institution, "Fergusson College");
+    const reviewsAfterReturn = await (await worker.fetch(url("/api/members/reviews"), { headers: { cookie: coordCookie } })).json();
+    assert.equal(reviewsAfterReturn.reviews.some((r) => r.memberId === "cm_leader"), false);
+
+    const put2 = await worker.fetch(
+      url("/api/members/me"),
+      json(leaderCookie, "PUT", { institution: "Fergusson College (Year 2)", consentAccepted: true }),
+    );
+    assert.equal(put2.status, 200);
+    const approved = await worker.fetch(url("/api/members/reviews"), json(coordCookie, "POST", { memberId: "cm_leader", action: "approve" }));
+    assert.equal(approved.status, 200);
+    pub = await (await worker.fetch(url("/api/public/members?slug=in-asha-leader"))).json();
+    assert.equal(pub.member.institution, "Fergusson College (Year 2)");
+    assert.equal(pub.member.bio, "Loves fossils.");
+    const meAfterApprove = await (await worker.fetch(url("/api/members/me"), { headers: { cookie: leaderCookie } })).json();
+    assert.equal(meAfterApprove.pending, null);
+    assert.equal(meAfterApprove.reviewNote, "");
+
+    // Self-service photo upload: type-checked, and 503 when B2 is not configured.
+    const badType = await worker.fetch(url("/api/members/me/photo"), {
+      method: "POST",
+      headers: { "content-type": "image/gif", cookie: leaderCookie },
+      body: new Uint8Array([1, 2, 3]),
+    });
+    assert.equal(badType.status, 400);
+    const noB2 = await worker.fetch(url("/api/members/me/photo"), {
+      method: "POST",
+      headers: { "content-type": "image/webp", cookie: leaderCookie },
+      body: new Uint8Array([1, 2, 3]),
+    });
+    assert.equal(noB2.status, 503);
+
+    // --- Link / invite: coordinators link accounts in their own chapter only.
+    const newMember = await worker.fetch(
+      url("/api/chapters/in/members"),
+      json(coordCookie, "POST", { fullName: "Ravi Newleader", roleTitle: "Youth Leader", published: true }),
+    );
+    assert.equal(newMember.status, 201);
+    const newMemberId = (await newMember.json()).member.id;
+    const link = await worker.fetch(
+      url("/api/chapters/in/members/link"),
+      json(coordCookie, "POST", { memberId: newMemberId, email: "ravi.newleader@example.org", sendInvite: true }),
+    );
+    assert.equal(link.status, 201);
+    const linkJson = await link.json();
+    assert.equal(linkJson.created, true);
+    const linkTaken = await worker.fetch(
+      url("/api/chapters/in/members/link"),
+      json(coordCookie, "POST", { memberId: newMemberId, email: "leader@i-gymyouth.org" }),
+    );
+    assert.equal(linkTaken.status, 409);
+    const linkOtherChapter = await worker.fetch(
+      url("/api/chapters/ca/members/link"),
+      json(coordCookie, "POST", { memberId: newMemberId, email: "x@example.org" }),
+    );
+    assert.equal(linkOtherChapter.status, 403);
+    const leaderLink = await worker.fetch(
+      url("/api/chapters/in/members/link"),
+      json(leaderCookie, "POST", { memberId: newMemberId, email: "x@example.org" }),
+    );
+    assert.equal(leaderLink.status, 403);
+
+    // --- Outreach plan lifecycle.
+    const created = await worker.fetch(
+      url("/api/outreach-plans"),
+      json(leaderCookie, "POST", { title: "Rocks Day at St. Mary's", startsOn: "2099-01-15" }),
+    );
+    assert.equal(created.status, 201);
+    const plan = (await created.json()).plan;
+    assert.equal(plan.status, "draft");
+    assert.equal(plan.leaderSlug, "in-asha-leader");
+
+    const tooThin = await worker.fetch(url(`/api/outreach-plans/${plan.id}`), json(leaderCookie, "PATCH", { action: "submit" }));
+    assert.equal(tooThin.status, 400);
+    const submitted = await worker.fetch(
+      url(`/api/outreach-plans/${plan.id}`),
+      json(leaderCookie, "PATCH", {
+        place: "Pune",
+        venue: "St. Mary's School hall, contact Mrs. D",
+        audience: "Grade 6 students",
+        goals: "Hands-on rock identification with a mini field kit.",
+        action: "submit",
+      }),
+    );
+    assert.equal(submitted.status, 200);
+    assert.equal((await submitted.json()).plan.status, "submitted");
+
+    const otherMemberCookie = createSignedSessionCookie("usr_member1", "member@i-gymyouth.org");
+    const peek = await worker.fetch(url(`/api/outreach-plans/${plan.id}`), { headers: { cookie: otherMemberCookie } });
+    assert.equal(peek.status, 404);
+    const selfApprove = await worker.fetch(url(`/api/outreach-plans/${plan.id}/review`), json(leaderCookie, "POST", { action: "approve" }));
+    assert.equal(selfApprove.status, 403);
+    const leaderReviewList = await worker.fetch(url("/api/outreach-plans?scope=review"), { headers: { cookie: leaderCookie } });
+    assert.equal(leaderReviewList.status, 403);
+    const coordList = await (await worker.fetch(url("/api/outreach-plans?scope=review"), { headers: { cookie: coordCookie } })).json();
+    assert.ok(coordList.plans.some((p) => p.id === plan.id));
+
+    const approve = await worker.fetch(url(`/api/outreach-plans/${plan.id}/review`), json(coordCookie, "POST", { action: "approve" }));
+    assert.equal(approve.status, 200);
+    assert.equal((await approve.json()).plan.status, "approved");
+    const lockedEdit = await worker.fetch(url(`/api/outreach-plans/${plan.id}`), json(leaderCookie, "PATCH", { title: "Changed" }));
+    assert.equal(lockedEdit.status, 409);
+
+    pub = await (await worker.fetch(url("/api/public/members?slug=in-asha-leader"))).json();
+    const upcoming = pub.member.outreach.upcoming.find((u) => u.id === plan.id);
+    assert.deepEqual(upcoming, { id: plan.id, title: "Rocks Day at St. Mary's", startsOn: "2099-01-15", place: "Pune" });
+    const chaptersFeed = await (await worker.fetch(url("/api/public/chapters"))).json();
+    const feedItem = chaptersFeed.upcomingOutreach.find((u) => u.id === plan.id);
+    assert.equal(feedItem.leader_slug, "in-asha-leader");
+    assert.equal(JSON.stringify(chaptersFeed.upcomingOutreach).includes("Mrs. D"), false);
+
+    // Report on the seeded approved plan (it already has a photo), then publish.
+    const shortReport = await worker.fetch(
+      url("/api/outreach-plans/opl_seed_report"),
+      json(leaderCookie, "PATCH", { reportMd: "It went well.", action: "submit_report" }),
+    );
+    assert.equal(shortReport.status, 400);
+    const report = await worker.fetch(
+      url("/api/outreach-plans/opl_seed_report"),
+      json(leaderCookie, "PATCH", {
+        reportMd:
+          "Thirty students walked the Lonar crater rim with us and found shocked basalt.\n\nWe ended with a quiz on impact craters.",
+        actualReach: 30,
+        action: "submit_report",
+      }),
+    );
+    assert.equal(report.status, 200);
+    assert.equal((await report.json()).plan.status, "report_submitted");
+
+    const publish = await worker.fetch(url("/api/outreach-plans/opl_seed_report/review"), json(coordCookie, "POST", { action: "publish" }));
+    assert.equal(publish.status, 200);
+    const publishJson = await publish.json();
+    assert.equal(publishJson.plan.status, "published");
+    assert.match(publishJson.storySlug, /^fossil-walk-at-lonar/);
+
+    const feedAfter = await (await worker.fetch(url("/api/public/chapters"))).json();
+    const story = feedAfter.outreach.find((o) => o.slug === publishJson.storySlug);
+    assert.ok(story);
+    assert.equal(story.leader_slug, "in-asha-leader");
+    assert.equal(story.byline_name, "Youth Leader Asha Leader");
+    pub = await (await worker.fetch(url("/api/public/members?slug=in-asha-leader"))).json();
+    assert.ok(pub.member.outreach.stories.some((s) => s.slug === publishJson.storySlug));
+  });
+
+  it("lets people who are not on the roster request access, reviewed by their chapter coordinator", async () => {
+    const coordCookie = createSignedSessionCookie("usr_coord_rev", "coord-rev@i-gymyouth.org");
+    const leaderCookie = createSignedSessionCookie("usr_leader", "leader@i-gymyouth.org");
+    const adminCookie = createSignedSessionCookie("usr_admin", "admin@i-gymyouth.org");
+    const url = (p) => `http://geohive.local${p}`;
+    const post = (p, cookie, body) =>
+      worker.fetch(url(p), {
+        method: "POST",
+        headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) },
+        body: JSON.stringify(body),
+      });
+
+    // Filing needs a verified Firebase sign-in.
+    assert.equal((await post("/api/access-requests", null, { fullName: "X Y", chapterCode: "in" })).status, 400);
+    assert.equal((await post("/api/access-requests", null, { idToken: "not.a.token", fullName: "X Y", chapterCode: "in" })).status, 401);
+
+    // Form options: published chapters, and only unclaimed published records.
+    const opts = await (await worker.fetch(url("/api/access-requests/options"))).json();
+    assert.ok(opts.chapters.some((c) => c.code === "in"));
+    const inOpts = await (await worker.fetch(url("/api/access-requests/options?chapter=in"))).json();
+    assert.ok(inOpts.members.some((m) => m.id === "cm_unclaimed"));
+    assert.equal(inOpts.members.some((m) => m.id === "cm_leader"), false);
+
+    // Reviewing: members can't, coordinators see their own chapter only.
+    assert.equal((await worker.fetch(url("/api/access-requests"), { headers: { cookie: leaderCookie } })).status, 403);
+    const list = await (await worker.fetch(url("/api/access-requests"), { headers: { cookie: coordCookie } })).json();
+    const ids = list.requests.map((r) => r.id);
+    assert.ok(ids.includes("acr_claim") && ids.includes("acr_new") && ids.includes("acr_decline"));
+    assert.equal(ids.includes("acr_ca"), false);
+    assert.equal(list.requests.find((r) => r.id === "acr_claim").memberName, "Meera Unclaimed");
+    assert.equal((await post("/api/access-requests/acr_ca", coordCookie, { action: "approve" })).status, 403);
+    assert.equal((await post("/api/access-requests/acr_claim", leaderCookie, { action: "approve" })).status, 403);
+
+    // Approve a claim of an existing record: links it, no new record.
+    const claim = await post("/api/access-requests/acr_claim", coordCookie, { action: "approve" });
+    assert.equal(claim.status, 200);
+    const claimJson = await claim.json();
+    assert.equal(claimJson.memberId, "cm_unclaimed");
+    assert.equal(claimJson.createdMember, false);
+    assert.equal((await post("/api/access-requests/acr_claim", coordCookie, { action: "approve" })).status, 409);
+    const inOptsAfter = await (await worker.fetch(url("/api/access-requests/options?chapter=in"))).json();
+    assert.equal(inOptsAfter.members.some((m) => m.id === "cm_unclaimed"), false);
+
+    // Approve someone new: an unpublished member record linked to the new account.
+    const fresh = await post("/api/access-requests/acr_new", coordCookie, { action: "approve", memberId: "new" });
+    assert.equal(fresh.status, 200);
+    const freshJson = await fresh.json();
+    assert.equal(freshJson.createdMember, true);
+    const sheet = await (await worker.fetch(url("/api/chapters?include=members"), { headers: { cookie: adminCookie } })).json();
+    const created = sheet.members.find((m) => m.id === freshJson.memberId);
+    assert.equal(created.full_name, "Nikhil New");
+    assert.equal(created.published, 0);
+    assert.equal(created.user_id, freshJson.userId);
+    assert.equal(created.role_title, "Youth Leader");
+    const claimed = sheet.members.find((m) => m.id === "cm_unclaimed");
+    assert.equal(claimed.user_id, claimJson.userId);
+    assert.equal(claimed.contact, "meera@example.org");
+
+    // The approved email is now on the roster as a basic member, activated at first sign-in.
+    const roster = await (await worker.fetch(url("/api/users"), { headers: { cookie: adminCookie } })).json();
+    const rosterUsers = roster.users || roster;
+    const nikhil = rosterUsers.find((u) => u.email === "nikhil@example.org");
+    assert.equal(nikhil.role, "member");
+    assert.equal(nikhil.chapter_code, "in");
+    assert.equal(nikhil.status, "invited");
+
+    // Decline.
+    assert.equal((await post("/api/access-requests/acr_decline", coordCookie, { action: "decline", note: "Not a member." })).status, 200);
+    const listAfter = await (await worker.fetch(url("/api/access-requests"), { headers: { cookie: coordCookie } })).json();
+    assert.equal(listAfter.requests.length, 0);
   });
 
   it("normalises legacy external rows when migration 0015 is applied", () => {

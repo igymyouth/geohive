@@ -1,6 +1,18 @@
 import { useCallback, useEffect, useState } from "react";
 import { parseMemberLinksSafe } from "../lib/members";
+import { uploadSelfServiceImage } from "../lib/client-media";
+import type { ProfileEdit } from "../lib/leaders";
 import type { ChapterMemberRecord, SessionUser } from "../lib/types";
+
+interface SelfProfileResponse {
+  profile: ChapterMemberRecord | null;
+  pending: ProfileEdit | null;
+  pendingSubmittedAt?: string | null;
+  reviewNote: string;
+  canSelfPublish: boolean;
+  awaitingReview?: boolean;
+  error?: string;
+}
 
 interface Props {
   user: SessionUser;
@@ -22,29 +34,40 @@ export default function MemberProfilePanel({ user, onBanner }: Props) {
   const [github, setGithub] = useState("");
   const [publishConsent, setPublishConsent] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [pending, setPending] = useState<ProfileEdit | null>(null);
+  const [pendingSubmittedAt, setPendingSubmittedAt] = useState<string | null>(null);
+  const [reviewNote, setReviewNote] = useState("");
+  const [canSelfPublish, setCanSelfPublish] = useState(false);
+
+  const applyResponse = (data: SelfProfileResponse) => {
+    const p = data.profile;
+    setProfile(p);
+    setPending(data.pending);
+    setPendingSubmittedAt(data.pendingSubmittedAt ?? null);
+    setReviewNote(data.reviewNote || "");
+    setCanSelfPublish(Boolean(data.canSelfPublish));
+    if (!p) return;
+    // Show the version the member is working on: their pending edit if any.
+    const src = data.pending;
+    setSlug(src ? src.slug : p.slug || "");
+    setInstitution(src ? src.institution : p.institution || "");
+    setPhotoUrl(src ? src.photoUrl : p.photo_url || "");
+    setResearchInterests(src ? src.researchInterests : p.research_interests || "");
+    setBio(src ? src.bio : p.bio || "");
+    setBioMd(src ? src.bioMd : p.bio_md || "");
+    const links = parseMemberLinksSafe(src ? src.linksJson : p.links_json);
+    setWebsite(links.website || "");
+    setOrcid(links.orcid || "");
+    setLinkedin(links.linkedin || "");
+    setGithub(links.github || "");
+  };
 
   const loadProfile = useCallback(async () => {
     setLoading(true);
     try {
       const res = await fetch("/api/members/me");
-      if (res.ok) {
-        const data = (await res.json()) as { profile: ChapterMemberRecord | null };
-        const p = data.profile;
-        setProfile(p);
-        if (p) {
-          setSlug(p.slug || "");
-          setInstitution(p.institution || "");
-          setPhotoUrl(p.photo_url || "");
-          setResearchInterests(p.research_interests || "");
-          setBio(p.bio || "");
-          setBioMd(p.bio_md || "");
-          const links = parseMemberLinksSafe(p.links_json);
-          setWebsite(links.website || "");
-          setOrcid(links.orcid || "");
-          setLinkedin(links.linkedin || "");
-          setGithub(links.github || "");
-        }
-      }
+      if (res.ok) applyResponse((await res.json()) as SelfProfileResponse);
     } finally {
       setLoading(false);
     }
@@ -79,19 +102,36 @@ export default function MemberProfilePanel({ user, onBanner }: Props) {
           consentAccepted: publishConsent,
         }),
       });
-      const data = (await res.json().catch(() => ({}))) as {
-        error?: string;
-        profile?: ChapterMemberRecord;
-      };
+      const data = (await res.json().catch(() => ({}))) as SelfProfileResponse;
       if (!res.ok || !data.profile) {
         onBanner({ kind: "err", text: data.error || "Failed to update personal page." });
         return;
       }
-      setProfile(data.profile);
-      setSlug(data.profile.slug || "");
-      onBanner({ kind: "ok", text: "Saved your personal member page." });
+      applyResponse(data);
+      onBanner({
+        kind: "ok",
+        text: data.awaitingReview
+          ? "Sent to your chapter coordinator for review. Your current page stays up until they approve it."
+          : "Saved and published your personal page.",
+      });
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handlePhoto = async (file: File | undefined) => {
+    if (!file) return;
+    setUploading(true);
+    try {
+      const res = await uploadSelfServiceImage<{ url: string }>("/api/members/me/photo", file, 800);
+      if (!res.ok) {
+        onBanner({ kind: "err", text: res.error });
+        return;
+      }
+      setPhotoUrl(res.data.url);
+      onBanner({ kind: "ok", text: "Photo uploaded. Save the page to use it." });
+    } finally {
+      setUploading(false);
     }
   };
 
@@ -108,9 +148,9 @@ export default function MemberProfilePanel({ user, onBanner }: Props) {
       <div className="card">
         <h3 style={{ marginTop: 0 }}>My Personal Member Page</h3>
         <p>
-          Your signed-in account (<code>{user.email}</code>) is not correlated with a public chapter member
-          entry yet. Ask a Chapter Coordinator or Core Admin to link your GeoHive User ID in{" "}
-          <strong>Chapters &amp; CMS</strong>.
+          Your signed-in account (<code>{user.email}</code>) is not linked to a youth leader record yet. Ask your
+          chapter coordinator to use <strong>Link account</strong> on your entry in the{" "}
+          <strong>Members Sheet &amp; CMS</strong> tab.
         </p>
       </div>
     );
@@ -139,6 +179,25 @@ export default function MemberProfilePanel({ user, onBanner }: Props) {
         )}
       </div>
 
+      {pending && pendingSubmittedAt && (
+        <div className="notice" style={{ marginBottom: "1rem", padding: "0.75rem 0.9rem", border: "1px solid var(--line)" }}>
+          <strong>Waiting for review.</strong> Your changes were sent to your chapter coordinator. Your current page
+          stays public until they approve them. You can keep editing; saving again updates what they will see.
+        </div>
+      )}
+      {reviewNote && (
+        <div className="notice" style={{ marginBottom: "1rem", padding: "0.75rem 0.9rem", border: "1px solid var(--rust)" }}>
+          <strong>Returned by your coordinator:</strong> {reviewNote}
+          <br />
+          Make the changes and save again to resubmit.
+        </div>
+      )}
+      {!canSelfPublish && !pending && !reviewNote && (
+        <p style={{ marginTop: 0, fontSize: "0.88rem" }}>
+          Changes you save go to your chapter coordinator for a quick check before they appear on the website.
+        </p>
+      )}
+
       <div className="grid-2">
         <div className="field">
           <label htmlFor="mp-slug">Personal URL Handle *</label>
@@ -163,13 +222,28 @@ export default function MemberProfilePanel({ user, onBanner }: Props) {
 
       <div className="grid-2">
         <div className="field">
-          <label htmlFor="mp-photo">Portrait URL (optional B2 or https://)</label>
-          <input
-            id="mp-photo"
-            value={photoUrl}
-            onChange={(e) => setPhotoUrl(e.target.value)}
-            placeholder="/api/media/public/... or https://..."
-          />
+          <label htmlFor="mp-photo">Portrait photo</label>
+          <div style={{ display: "flex", gap: "0.75rem", alignItems: "center" }}>
+            {photoUrl ? (
+              <img src={photoUrl} alt="" width={64} height={64} style={{ objectFit: "cover", borderRadius: "50%" }} />
+            ) : null}
+            <input
+              id="mp-photo"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              disabled={uploading}
+              onChange={(e) => {
+                void handlePhoto(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+            {photoUrl && (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPhotoUrl("")}>
+                Remove
+              </button>
+            )}
+          </div>
+          {uploading && <small>Uploading…</small>}
         </div>
         <div className="field">
           <label htmlFor="mp-topics">Geoscience Interests</label>
@@ -259,7 +333,7 @@ export default function MemberProfilePanel({ user, onBanner }: Props) {
       </div>
 
       <button type="submit" disabled={saving || !publishConsent} className="btn btn-primary">
-        {saving ? "Saving..." : "Save Personal Page"}
+        {saving ? "Saving..." : canSelfPublish ? "Save & Publish" : "Save & Send for Review"}
       </button>
     </form>
   );
