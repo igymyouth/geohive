@@ -236,14 +236,14 @@ section { position: relative; }
 
 .sheet-rule { height: 1px; background: var(--line); border: 0; margin: 0; }
 #main > .intro h1 { text-wrap: balance; }
-#main > .intro .lede {
+:where(#main > .intro) .lede {
   font-size: var(--step-1);
   line-height: 1.5;
   max-width: 60ch;
   color: var(--ink-soft);
   margin: 0;
 }
-#main > .intro .lede a { color: var(--rust); }
+:where(#main > .intro) .lede a { color: var(--rust); }
 
 /* Form fields */
 .field {
@@ -729,4 +729,122 @@ section { position: relative; }
 @media (max-width: 640px) {
   .subtabs { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; gap: 0 1.2rem; }
   .subtabs .btn { white-space: nowrap; flex-shrink: 0; }
+}
+
+/* ---------------------------------------------------------
+   Dashboard index icons + badge, and the Overview home.
+   --------------------------------------------------------- */
+.dash-index-group a {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.dash-index-group a .tab-icon { flex-shrink: 0; opacity: 0.7; }
+.dash-index-group a[aria-current="page"] .tab-icon,
+.dash-index-group a:hover .tab-icon { opacity: 1; }
+.dash-index-text { flex: 1; min-width: 0; }
+.dash-badge {
+  min-width: 1.35rem;
+  height: 1.35rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background: var(--rust);
+  color: #fff;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 600;
+  display: inline-grid;
+  place-items: center;
+}
+
+.overview { display: grid; gap: 1.25rem; }
+.overview-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 1rem;
+}
+.overview-stat {
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 1.1rem 1.25rem;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--rust);
+  border-radius: var(--radius);
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.overview-stat:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(43, 29, 18, 0.07); }
+.overview-stat-label {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+.overview-stat-value { font-family: var(--font-display); font-size: 2.3rem; line-height: 1.1; color: var(--ink); }
+.overview-stat-hint { font-size: 0.85rem; color: var(--rust); }
+.overview-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(240px, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+.overview-muted { color: var(--ink-soft); margin: 0; }
+.overview-list { list-style: none; margin: 0.4rem 0 0; padding: 0; }
+.overview-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.7rem 0;
+  border-top: 1px solid var(--line);
+  font-size: 0.95rem;
+}
+.overview-item:first-child { border-top: 0; }
+.overview-dot { width: 0.55rem; height: 0.55rem; border-radius: 50%; background: var(--line-strong); flex-shrink: 0; }
+.overview-item--action .overview-dot { background: var(--rust); }
+.overview-item--info .overview-dot { background: var(--ochre, #C8912B); }
+.overview-text { flex: 1; min-width: 0; }
+.overview-item a { font-weight: 600; color: var(--rust); font-size: 0.88rem; white-space: nowrap; }
+.overview-empty { display: flex; align-items: center; gap: 0.75rem; }
+.overview-empty p { margin: 0; color: var(--ink-soft); }
+.overview-check {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--ok-pale);
+  color: var(--ok);
+  font-weight: 700;
+}
+.overview-action-list { display: grid; gap: 0.4rem; margin-top: 0.4rem; }
+.overview-action {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.65rem 0.85rem;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font: inherit;
+  font-size: 0.93rem;
+  font-weight: 500;
+  color: var(--ink);
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+.overview-action:hover { border-color: var(--rust); color: var(--rust); }
+@media (max-width: 960px) {
+  .overview-grid { grid-template-columns: 1fr; }
+  .dash-index-group a .tab-icon { display: none; }
+}
+@media (max-width: 640px) {
+  .overview-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
+  .overview-stat { padding: 0.85rem 0.9rem; }
+  .overview-stat-value { font-size: 1.8rem; }
 }

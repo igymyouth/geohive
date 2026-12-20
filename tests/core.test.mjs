@@ -1684,13 +1684,15 @@ describe("Plain-language guides & messages", () => {
   let guidesLib;
   let messagesLib;
   let tabsLib;
+  let overviewLib;
 
   before(async () => {
     fs.mkdirSync(TMP_TEST_OUT, { recursive: true });
-    [guidesLib, messagesLib, tabsLib] = await Promise.all([
+    [guidesLib, messagesLib, tabsLib, overviewLib] = await Promise.all([
       loadTsModule("src/lib/guides.ts"),
       loadTsModule("src/lib/friendly-messages.ts"),
       loadTsModule("src/lib/dashboard-tabs.ts"),
+      loadTsModule("src/lib/overview.ts"),
     ]);
   });
 
@@ -1741,5 +1743,52 @@ describe("Plain-language guides & messages", () => {
     assert.equal(f("Plan not found."), "Plan not found.");
     assert.equal(f("This email is already registered for this event."), "This email is already registered for this event.");
     assert.match(f(""), /went wrong/);
+  });
+  it("builds the Overview: attention items, stats and shortcuts per role", () => {
+    const ov = overviewLib;
+    const coordInput = {
+      today: "2026-12-20",
+      accessRequests: 2,
+      pageEdits: 1,
+      reviewPlans: [
+        { id: "a", title: "A", status: "submitted", startsOn: "2027-01-10" },
+        { id: "b", title: "B", status: "report_submitted", startsOn: "2026-12-10" },
+        { id: "c", title: "C", status: "approved", startsOn: "2027-01-05" },
+      ],
+      events: [
+        { title: "E", starts_at: "2027-01-02T10:00:00Z", published: 1, registered_count: 3, capacity: 40, chapter_code: "in" },
+        { title: "Past", starts_at: "2026-11-02T10:00:00Z", published: 1, registered_count: 9, capacity: 40, chapter_code: "in" },
+      ],
+    };
+    const items = ov.attentionItems(coordInput).map((i) => i.text);
+    assert.deepEqual(items, [
+      "2 people are asking to join",
+      "1 page edit to review",
+      "1 outreach plan to approve",
+      "1 outreach report ready to publish",
+    ]);
+    const stats = ov.overviewStats(coordInput, ["reviews", "events"]);
+    assert.equal(stats.find((s) => s.tab === "reviews").value, "5");
+    assert.equal(stats.find((s) => s.tab === "events").value, "1");
+
+    const leader = ov.attentionItems({
+      today: "2026-12-20",
+      myPlans: [
+        { id: "1", title: "Returned", status: "changes_requested", startsOn: "2027-01-01", reviewNote: "x" },
+        { id: "2", title: "Soon", status: "approved", startsOn: "2026-12-22" },
+        { id: "3", title: "Done", status: "approved", startsOn: "2026-12-01" },
+      ],
+      myPagePending: true,
+    });
+    assert.equal(leader[0].tone, "action");
+    assert.ok(leader.some((i) => i.text === '"Done" has happened: add your report and photos'));
+    assert.ok(leader.some((i) => i.text === '"Soon" is approved and happens in 2 days'));
+    assert.ok(leader.some((i) => i.text === "Your page edits are waiting for your coordinator"));
+    assert.deepEqual(ov.attentionItems({ today: "2026-12-20" }), []);
+
+    assert.deepEqual(ov.quickActions(["profile", "outreach"]).map((a) => a.tab), ["outreach", "profile"]);
+    assert.ok(ov.quickActions(["users", "reviews"]).every((a) => ["users", "reviews"].includes(a.tab)));
+    // Overview always leads the tab list without changing the capability rules.
+    assert.deepEqual(tabsLib.dashboardTabsWithOverview([["profile", "My page"]]).map(([k]) => k), ["overview", "profile"]);
   });
 });

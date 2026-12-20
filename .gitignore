@@ -11,3 +11,5 @@ dist/
 !.dev.vars.example
 worker-configuration.d.ts
 *.log
+# Local demo (npm run demo): throwaway database + local secret
+.demo/

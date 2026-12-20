@@ -49,6 +49,11 @@
   - **Member page:** the "Member ID · Handle" debug line is replaced by a link to the person's page on i-gymyouth.org; ↗ forced to a text glyph.
   - **Nav & footer:** subtitle "I-GYM events & workspace"; footer describes I-GYM instead of "configuration management and deployment control", adds Learning hub, plain link names, the contact email no longer breaks across lines. Shared `.intro .lede` style for every page's opening line.
   - Checked by screenshots (home, events, event, learn, member at 1366; home on a 390px phone); lint 0/0, build, test 57/57.
+- [x] **Local demo accounts + Overview (2026-12-20, same PR #8):**
+  - `npm run demo` / `npm run demo:reset` (`scripts/demo.mjs`): local worker + seeded throwaway D1 in `.demo/` (git-ignored) and a launcher on http://127.0.0.1:8800 with one-click sign-in as Core Admin, two Chapter Coordinators (India, Canada), a Youth Leader and a Media Admin. No app code changes, no production secrets, nothing sent to Cloudflare. README has the account table. Verified in a real browser: launcher → signed-in dashboard for each role.
+  - **Overview** tab is now everyone's landing page (`src/lib/overview.ts` pure + tested, `OverviewPanel.tsx`): number tiles, Needs your attention, shortcuts; the Start here guide shows only there. Sidebar line icons + a Reviews count badge. Leader-only items are hidden for admins/coordinators without a leader entry.
+  - Public home: stats band (chapters, youth leaders & coordinators, upcoming events, outreach stories) counted from D1.
+  - Tests 58/58 (new Overview test). Screenshots: Overview as coordinator, youth leader and admin at 1366, coordinator on a 390px phone; home at 1366.
 - [ ] Later: role descriptions stored in D1 (`rbac_roles.description`) still use older wording ("Correlated…", "RBAC"); edit them in People & roles if wanted.
 
 ## Recently Completed (2026-12-19 — Request access; PR #5, merged + deployed)

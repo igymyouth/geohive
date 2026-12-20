@@ -12,6 +12,7 @@ const user = await getSessionUser(Astro.request, env);
 
 let upcomingEvents: EventRecord[] = [];
 let dbError = "";
+let stats: { chapters: number; members: number; upcoming: number; stories: number } | null = null;
 try {
   const res = await env.DB.prepare(
     `SELECT * FROM events
@@ -22,6 +23,16 @@ try {
     .bind(new Date().toISOString())
     .all<EventRecord>();
   upcomingEvents = res.results ?? [];
+  const counts = await env.DB.prepare(
+    `SELECT
+       (SELECT COUNT(*) FROM chapters WHERE published = 1) AS chapters,
+       (SELECT COUNT(*) FROM chapter_members WHERE published = 1) AS members,
+       (SELECT COUNT(*) FROM events WHERE published = 1 AND starts_at >= ?1) AS upcoming,
+       (SELECT COUNT(*) FROM outreach_items WHERE published = 1) AS stories`,
+  )
+    .bind(new Date().toISOString())
+    .first<{ chapters: number; members: number; upcoming: number; stories: number }>();
+  if (counts) stats = counts;
 } catch (err) {
   console.error(err);
   dbError = "Database unavailable";
@@ -46,6 +57,17 @@ try {
       </div>
     </div>
   </section>
+
+  {stats && (
+    <section class="stats-band" aria-label="I-GYM in numbers">
+      <div class="container stats-grid">
+        <div><span class="stat-num">{stats.chapters}</span><span class="stat-label">chapters</span></div>
+        <div><span class="stat-num">{stats.members}</span><span class="stat-label">youth leaders &amp; coordinators</span></div>
+        <div><span class="stat-num">{stats.upcoming}</span><span class="stat-label">upcoming events</span></div>
+        <div><span class="stat-num">{stats.stories}</span><span class="stat-label">outreach stories</span></div>
+      </div>
+    </section>
+  )}
 
   <section class="section-pad">
     <div class="container">
@@ -182,6 +204,32 @@ try {
   }
   .intro .lede { font-size: var(--step-1); max-width: 60ch; }
   .intro h1 { max-width: 22ch; }
+  .stats-band { border-bottom: 1px solid var(--line); background: var(--paper); }
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .stats-grid > div {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    padding: 1.5rem 1.25rem;
+    border-left: 1px solid var(--line);
+  }
+  .stats-grid > div:first-child { border-left: 0; padding-left: 0; }
+  .stat-num { font-family: var(--font-display); font-size: clamp(2rem, 1.6rem + 1.4vw, 2.8rem); line-height: 1; color: var(--ink); }
+  .stat-label {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--rust);
+  }
+  @media (max-width: 720px) {
+    .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .stats-grid > div:nth-child(3) { border-left: 0; padding-left: 0; }
+    .stats-grid > div { padding: 1.1rem 1rem; }
+  }
   .empty-state h3 { font-size: 1.25rem; margin: 0 0 0.35rem; }
   .empty-state p { margin: 0; color: var(--ink-soft); }
   .feature-card {

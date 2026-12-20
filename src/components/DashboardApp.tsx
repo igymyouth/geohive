@@ -15,12 +15,15 @@ import EmailPanel from "./EmailPanel";
 import ConfigsPanel from "./ConfigsPanel";
 import DeploysPanel from "./DeploysPanel";
 import LinksPanel from "./LinksPanel";
+import OverviewPanel from "./OverviewPanel";
+import TabIcon from "./TabIcon";
 import { isCoreAdmin as checkCoreAdmin, getEffectiveBaseRole, resolveUserCapabilities } from "../lib/rbac";
 import { guideForRole } from "../lib/guides";
 import { friendlyMessage } from "../lib/friendly-messages";
 import {
   TAB_META,
   canManageAnyEvent as resolveCanManageAnyEvent,
+  dashboardTabsWithOverview,
   groupDashboardTabs,
   visibleTabsForUser,
   type DashboardTabKey,
@@ -39,11 +42,32 @@ export default function DashboardApp({ initialUser }: Props) {
   const isCoreAdmin = checkCoreAdmin(currentUser);
   const caps = liveCaps;
   const canManageAnyEvent = resolveCanManageAnyEvent(currentUser, caps);
-  const visibleTabs = visibleTabsForUser(currentUser, caps);
+  // Overview is always first; the rest follow the person's capabilities.
+  const visibleTabs = dashboardTabsWithOverview(visibleTabsForUser(currentUser, caps));
 
   const groups = groupDashboardTabs(visibleTabs);
-  const firstTab = groups[0]?.tabs[0]?.[0] || "profile";
-  const [tab, setTabState] = useState<DashboardTabKey>(firstTab);
+  const [tab, setTabState] = useState<DashboardTabKey>("overview");
+
+  // Count for the badge on Reviews in the index.
+  const [reviewCount, setReviewCount] = useState(0);
+  const canReview = visibleTabs.some(([k]) => k === "reviews");
+  const refreshReviewCount = useCallback(async () => {
+    if (!canReview) return;
+    const get = (u: string) => fetch(u).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+    const [a, p, o] = (await Promise.all([
+      get("/api/access-requests"),
+      get("/api/members/reviews"),
+      get("/api/outreach-plans?scope=review"),
+    ])) as Array<{ requests?: unknown[]; reviews?: unknown[]; plans?: Array<{ status: string }> }>;
+    setReviewCount(
+      (a.requests?.length || 0) +
+        (p.reviews?.length || 0) +
+        (o.plans || []).filter((x) => x.status === "submitted" || x.status === "report_submitted").length,
+    );
+  }, [canReview]);
+  useEffect(() => {
+    void refreshReviewCount();
+  }, [refreshReviewCount, tab]);
   const activeLabel = visibleTabs.find(([k]) => k === tab)?.[1] || "";
 
   // The open tab lives in the URL hash (/dashboard#reviews), so emails and
@@ -153,7 +177,13 @@ export default function DashboardApp({ initialUser }: Props) {
                         setTab(key);
                       }}
                     >
-                      {label}
+                      <TabIcon tab={key} />
+                      <span className="dash-index-text">{label}</span>
+                      {key === "reviews" && reviewCount > 0 && (
+                        <span className="dash-badge" aria-label={`${reviewCount} waiting`}>
+                          {reviewCount}
+                        </span>
+                      )}
                     </a>
                   </li>
                 ))}
@@ -165,7 +195,7 @@ export default function DashboardApp({ initialUser }: Props) {
         <div className="dash-index-help">
           <p className="dash-index-label">Need help?</p>
           {guideOpen === false && guide.steps.length > 0 && (
-            <button type="button" className="dash-index-linkbtn" onClick={() => toggleGuide(true)}>
+            <button type="button" className="dash-index-linkbtn" onClick={() => { toggleGuide(true); setTab("overview"); }}>
               Show the Start here guide
             </button>
           )}
@@ -189,7 +219,7 @@ export default function DashboardApp({ initialUser }: Props) {
       </aside>
 
       <div className="dash-main">
-        {guideOpen && guide.steps.length > 0 && (
+        {tab === "overview" && guideOpen && guide.steps.length > 0 && (
           <section className="dash-guide" aria-labelledby="dash-guide-title">
             <div className="dash-guide-head">
               <div>
@@ -270,6 +300,10 @@ export default function DashboardApp({ initialUser }: Props) {
           onEventsReload={loadEvents}
           onBanner={setBanner}
         />
+      )}
+
+      {tab === "overview" && (
+        <OverviewPanel user={currentUser} visible={visibleTabs.map(([k]) => k)} onOpen={setTab} />
       )}
 
       {tab === "configs" && <ConfigsPanel isCoreAdmin={isCoreAdmin} onBanner={setBanner} />}

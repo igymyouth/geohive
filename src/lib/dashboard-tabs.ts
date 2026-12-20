@@ -6,6 +6,7 @@ import type { FeatureMap, SessionUser } from "./types";
 // the inline logic it replaced.
 
 export type DashboardTabKey =
+  | "overview"
   | "events"
   | "chapters"
   | "geomaps"
@@ -58,9 +59,10 @@ export function visibleTabsForUser(
 
 // Presentation metadata for the dashboard's sheet-index sidebar. Grouping
 // only changes how tabs are laid out; visibility stays in visibleTabsForUser.
-export type DashboardTabGroup = "mine" | "chapter" | "content" | "admin";
+export type DashboardTabGroup = "start" | "mine" | "chapter" | "content" | "admin";
 
 export const TAB_GROUP_LABELS: Record<DashboardTabGroup, string> = {
+  start: "Start",
   mine: "Your work",
   chapter: "Chapter",
   content: "Content & media",
@@ -76,6 +78,15 @@ export interface TabMeta {
 }
 
 export const TAB_META: Record<DashboardTabKey, TabMeta> = {
+  overview: {
+    group: "start",
+    blurb: "What needs you today, your numbers at a glance, and shortcuts to common jobs.",
+    steps: [
+      "Needs your attention lists everything waiting for you; press Open to go straight to it.",
+      "The numbers at the top are clickable and open that section.",
+      "Everything else is in the menu on the left (on phones, the row at the top).",
+    ],
+  },
   profile: {
     group: "mine",
     blurb: "Your public page on i-gymyouth.org: photo, bio, interests and links.",
@@ -206,11 +217,18 @@ export const TAB_META: Record<DashboardTabKey, TabMeta> = {
   },
 };
 
+/** The Overview tab is always first, followed by the tabs this person can see. */
+export function dashboardTabsWithOverview(
+  tabs: Array<[DashboardTabKey, string]>,
+): Array<[DashboardTabKey, string]> {
+  return [["overview", "Overview"], ...tabs];
+}
+
 /** Visible tabs grouped for the sidebar, keeping visibleTabsForUser order. */
 export function groupDashboardTabs(
   tabs: Array<[DashboardTabKey, string]>,
 ): Array<{ group: DashboardTabGroup; label: string; tabs: Array<[DashboardTabKey, string]> }> {
-  const order: DashboardTabGroup[] = ["mine", "chapter", "content", "admin"];
+  const order: DashboardTabGroup[] = ["start", "mine", "chapter", "content", "admin"];
   return order
     .map((group) => ({ group, label: TAB_GROUP_LABELS[group], tabs: tabs.filter(([k]) => TAB_META[k].group === group) }))
     .filter((g) => g.tabs.length > 0);
