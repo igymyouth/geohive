@@ -2,7 +2,7 @@ import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../lib/cf-env";
 import { requireFeatureAccess } from "../../../lib/features-server";
 import { verifyFirebaseIdToken } from "../../../lib/firebase-jwt";
-import { hasAllChapterScope, isCoreAdmin } from "../../../lib/rbac";
+import { hasAllChapterScope } from "../../../lib/rbac";
 import { sendEmail } from "../../../lib/email";
 import { writeAuditLog } from "../../../lib/audit";
 import { escapeHtml } from "../../../lib/validation";

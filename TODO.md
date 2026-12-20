@@ -69,6 +69,10 @@
   - **Demo:** photo uploads work in demo mode (stored in the demo Worker's own KV, served by `/api/demo/media/u/*`; never on production, 404 asserted); sample stories use the public site's Wikimedia Commons landscape photos (credited in captions) via `/api/demo/media/sample/*`; seed has an outreach in every stage (draft, returned, approved with a half-written story + 3 photos, submitted story with 8 photos, published story).
   - Screenshots (demo): leader outreach list + Plan, Story & photos editor, Preview; coordinator Reviews with preview. Tests 62/62.
 - [x] **Sidebar help (2026-12-20):** the underlined "Help & how-tos" link is now a menu item like the sections above it (question-mark icon, "Help & guides", no underline); "Show the Start here guide" uses the same style.
+- [x] **Nav account menu + simpler outreach (2026-12-20, same PR #8):**
+  - Nav: "Control Centre" → **Dashboard** everywhere (nav, footer, page titles, home, terms); the name tag is replaced by a **round initials button** that opens an account menu (name, email, role; Dashboard, My page, My outreach, Reviews for coordinators/admins, Help & guides, i-gymyouth.org, Sign out). Closes on outside click/Escape; on phones it sits beside the menu button. The duplicate "Signed in" block left the dashboard sidebar.
+  - My outreach simplified: no tabs; each outreach shows one stage (plan form → plan details → story editor → preview), one **Next** box with the coordinator's note, a Preview / Back to editing toggle, plan details folded away after approval, shorter status labels, and photo/paragraph controls that appear on hover or focus (always visible on touch screens).
+  - Removed unused imports left by the coordinator change (lint 0 errors / 0 warnings / 0 hints). Tests 62/62.
 - [ ] Later: role descriptions stored in D1 (`rbac_roles.description`) still use older wording ("Correlated…", "RBAC"); edit them in People & roles if wanted.
 
 ## Recently Completed (2026-12-19 — Request access; PR #5, merged + deployed)

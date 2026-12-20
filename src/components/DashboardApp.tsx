@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from "react";
-import { signOutGeoHive } from "../lib/firebase-client";
 import EventsPanel from "./EventsPanel";
 import ChaptersPanel from "./ChaptersPanel";
 import GeoMapsPanel from "./GeoMapsPanel";
@@ -152,13 +151,6 @@ export default function DashboardApp({ initialUser }: Props) {
     if (caps.events) loadEvents();
   }, [caps.events, loadEvents]);
 
-  const handleSignOut = async () => {
-    await signOutGeoHive();
-    window.location.href = "/login";
-  };
-
-  const roleLabel = currentUser.roleName || currentUser.role.replace(/_/g, " ");
-
   return (
     <div className="dash-shell">
       <aside className="dash-index" aria-label="Dashboard sections">
@@ -212,19 +204,7 @@ export default function DashboardApp({ initialUser }: Props) {
           )}
         </div>
 
-        <div className="dash-index-user">
-          <p className="dash-index-label">Signed in</p>
-          <strong>{initialUser.displayName}</strong>
-          <span className="mono dash-index-email">{initialUser.email}</span>
-          <span className="tag">
-            {baseRole === "chapter_coordinator" && !currentUser.chapterCode
-              ? "Coordinator · All chapters"
-              : `${roleLabel}${currentUser.chapterCode ? ` · ${currentUser.chapterCode.toUpperCase()}` : ""}`}
-          </span>
-          <button type="button" onClick={handleSignOut} className="btn btn-ghost btn-sm">
-            Sign Out
-          </button>
-        </div>
+        {/* Name, role and Sign out live in the account menu (round button, top right). */}
       </aside>
 
       <div className="dash-main">

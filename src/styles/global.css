@@ -1220,3 +1220,68 @@ section { position: relative; }
 @media (max-width: 960px) {
   .dash-index-help .dash-help-item { width: auto; padding: 0.45rem 0.2rem; }
 }
+
+/* Outreach, simplified: one next-step box, quiet controls that appear on hover/focus */
+.outreach-head h3 { margin: 0 0 0.15rem; }
+.outreach-next {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  margin: 0 0 1.25rem;
+  padding: 0.8rem 1rem;
+  background: var(--stone);
+  border-left: 3px solid var(--ochre);
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+.outreach-next p { margin: 0; }
+.outreach-next strong { font-weight: 600; }
+.outreach-next-note { display: block; margin-top: 0.25rem; font-size: 0.9rem; color: var(--ink-soft); }
+.outreach-next--changes_requested,
+.outreach-next--approved { border-left-color: var(--rust); }
+.outreach-next--published { border-left-color: var(--ok); }
+.outreach-label span { color: var(--ink-soft); margin-left: 0.35rem; }
+.outreach-para { grid-template-columns: minmax(0, 1fr) auto; }
+.outreach-para-tools { opacity: 0; transition: opacity 0.15s ease; }
+.outreach-para:hover .outreach-para-tools,
+.outreach-para:focus-within .outreach-para-tools { opacity: 1; }
+.outreach-add {
+  background: none;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius);
+  padding: 0.55rem 0.9rem;
+  width: 100%;
+  font: inherit;
+  font-size: 0.9rem;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+.outreach-add:hover { border-color: var(--rust); color: var(--rust); }
+.outreach-photo-tools {
+  position: absolute;
+  right: 0.4rem;
+  bottom: 0.4rem;
+  display: flex;
+  gap: 0.25rem;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.outreach-photo:hover .outreach-photo-tools,
+.outreach-photo:focus-within .outreach-photo-tools { opacity: 1; }
+.outreach-photo-tools button { background: rgba(255, 251, 243, 0.94); }
+.outreach-photo input { border-color: var(--line); }
+.outreach-actions--sticky {
+  position: sticky;
+  bottom: 0;
+  background: var(--paper);
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--line);
+  margin-top: 1.25rem;
+  z-index: 2;
+}
+.outreach-plan-fold { margin-top: 1.25rem; border-top: 1px solid var(--line); padding-top: 0.85rem; }
+.outreach-plan-fold summary { cursor: pointer; font-weight: 600; color: var(--ink); margin-bottom: 0.75rem; }
+@media (hover: none) {
+  .outreach-para-tools,
+  .outreach-photo-tools { opacity: 1; }
+}

@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../lib/cf-env";
 import { requireFeatureAccess } from "../../../lib/features-server";
-import { hasAllChapterScope, isCoreAdmin } from "../../../lib/rbac";
+import { hasAllChapterScope } from "../../../lib/rbac";
 import { writeAuditLog } from "../../../lib/audit";
 import { igymwebChapterPurgeUrls, purgeWaitUntil, queueCachePurge } from "../../../lib/cf-purge";
 import {

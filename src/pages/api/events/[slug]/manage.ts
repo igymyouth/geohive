@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../../lib/cf-env";
 import { requireFeatureAccess } from "../../../../lib/features-server";
-import { canManageEvent, hasAllChapterScope, isCoreAdmin } from "../../../../lib/rbac";
+import { canManageEvent, hasAllChapterScope } from "../../../../lib/rbac";
 import { externalRegistrationError, sanitizeExternalUrl } from "../../../../lib/validation";
 import { writeAuditLog } from "../../../../lib/audit";
 import type { EventRecord, RegistrationRecord } from "../../../../lib/types";

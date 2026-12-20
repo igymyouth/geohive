@@ -2,7 +2,7 @@ import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../lib/cf-env";
 import { requireFeatureAccess } from "../../../lib/features-server";
 import { writeAuditLog } from "../../../lib/audit";
-import { hasAllChapterScope, isCoreAdmin } from "../../../lib/rbac";
+import { hasAllChapterScope } from "../../../lib/rbac";
 import { normalizeChapterCode } from "../../../lib/validation";
 import {
   canManageLinkRow,

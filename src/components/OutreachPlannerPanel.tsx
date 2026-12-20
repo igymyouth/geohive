@@ -14,11 +14,11 @@ interface Props {
 
 export const PLAN_STATUS_LABELS: Record<string, string> = {
   draft: "Draft",
-  submitted: "Waiting for approval",
-  changes_requested: "Returned with notes",
-  approved: "Approved: write the story",
-  report_submitted: "Story waiting to be published",
-  published: "Published on the website",
+  submitted: "Awaiting approval",
+  changes_requested: "Changes requested",
+  approved: "Write the story",
+  report_submitted: "Awaiting publishing",
+  published: "Published",
   cancelled: "Cancelled",
 };
 
@@ -36,7 +36,6 @@ const EMPTY_FORM = {
   needs: "",
 };
 type PlanForm = typeof EMPTY_FORM;
-type Tab = "plan" | "story" | "preview";
 
 const STEPS = ["Plan", "Approval", "Story & photos", "Published"] as const;
 function stepIndex(status: string): number {
@@ -44,6 +43,26 @@ function stepIndex(status: string): number {
   if (status === "approved" || status === "report_submitted") return 2;
   if (status === "published") return 3;
   return 0;
+}
+
+/** One plain sentence: what happens next for this outreach. */
+function nextStep(status: string): string {
+  switch (status) {
+    case "draft":
+      return "Next: finish the plan and send it for approval.";
+    case "changes_requested":
+      return "Next: make the changes your coordinator asked for, then send it again.";
+    case "submitted":
+      return "Waiting for your coordinator to approve the plan.";
+    case "approved":
+      return "Next: after the event, write the story and add photos.";
+    case "report_submitted":
+      return "Your story is with your coordinator, ready to publish. This is how it will look:";
+    case "published":
+      return "Published on i-gymyouth.org.";
+    default:
+      return "This outreach was cancelled.";
+  }
 }
 
 function formFromPlan(p: PlanView): PlanForm {
@@ -72,7 +91,8 @@ export default function OutreachPlannerPanel({ onBanner }: Props) {
   const [plans, setPlans] = useState<PlanView[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
-  const [tab, setTab] = useState<Tab>("plan");
+  // Approved stories: switch between editing and the public preview.
+  const [previewing, setPreviewing] = useState(false);
   const [form, setForm] = useState<PlanForm>(EMPTY_FORM);
   const [summary, setSummary] = useState("");
   const [paragraphs, setParagraphs] = useState<string[]>([""]);
@@ -93,7 +113,7 @@ export default function OutreachPlannerPanel({ onBanner }: Props) {
     setParagraphs(story.paragraphs.length ? story.paragraphs : [""]);
     setActualReach(p.actualReach ? String(p.actualReach) : "");
     setImages(p.images);
-    setTab(["approved", "report_submitted", "published"].includes(p.status) ? "story" : "plan");
+    setPreviewing(false);
   }
 
   const load = useCallback(async () => {
@@ -278,9 +298,47 @@ export default function OutreachPlannerPanel({ onBanner }: Props) {
     { label: "Cancelled", items: plans.filter((p) => p.status === "cancelled") },
   ].filter((g) => g.items.length > 0);
 
+  const planDetails = selected ? (
+    <dl className="outreach-facts">
+      <div>
+        <dt>Date</dt>
+        <dd>{selected.startsOn}</dd>
+      </div>
+      <div>
+        <dt>Where</dt>
+        <dd>
+          {selected.place}
+          {selected.venue ? ` · ${selected.venue}` : ""}
+        </dd>
+      </div>
+      <div>
+        <dt>Audience</dt>
+        <dd>
+          {selected.audience}
+          {selected.expectedReach ? ` (about ${selected.expectedReach})` : ""}
+        </dd>
+      </div>
+      {selected.team && (
+        <div>
+          <dt>Team</dt>
+          <dd>{selected.team}</dd>
+        </div>
+      )}
+      <div className="outreach-facts-wide">
+        <dt>Plan</dt>
+        <dd>{selected.goals}</dd>
+      </div>
+      {selected.needs && (
+        <div className="outreach-facts-wide">
+          <dt>Needs</dt>
+          <dd>{selected.needs}</dd>
+        </div>
+      )}
+    </dl>
+  ) : null;
+
   const planEditable = Boolean(selected && (selected.status === "draft" || selected.status === "changes_requested"));
   const storyEditable = selected?.status === "approved";
-  const storyLocked = Boolean(selected && ["draft", "submitted", "changes_requested", "cancelled"].includes(selected.status));
 
   return (
     <div className="split-panel outreach">
@@ -349,7 +407,6 @@ export default function OutreachPlannerPanel({ onBanner }: Props) {
         {selected && (
           <>
             <header className="outreach-head">
-              <span className={`outreach-pill outreach-pill--${selected.status}`}>{PLAN_STATUS_LABELS[selected.status] || selected.status}</span>
               <h3>{selected.title}</h3>
               <p className="outreach-muted">
                 {selected.startsOn}
@@ -372,186 +429,113 @@ export default function OutreachPlannerPanel({ onBanner }: Props) {
               </ol>
             )}
 
-            {selected.reviewNote && (selected.status === "changes_requested" || selected.status === "approved") && (
-              <div className={`outreach-note${selected.status === "changes_requested" ? " outreach-note--returned" : ""}`}>
-                <strong>Note from your coordinator:</strong> {selected.reviewNote}
-              </div>
-            )}
-
-            <div className="subtabs outreach-tabs" role="tablist">
-              {(["plan", "story", "preview"] as Tab[]).map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === t}
-                  className={`btn btn-sm ${tab === t ? "btn-primary" : "btn-ghost"}`}
-                  onClick={() => setTab(t)}
-                >
-                  {t === "plan" ? "Plan" : t === "story" ? `Story & photos${images.length ? ` (${images.length})` : ""}` : "Preview"}
-                </button>
-              ))}
+            <div className={`outreach-next outreach-next--${selected.status}`}>
+              <p>
+                <strong>{nextStep(selected.status)}</strong>
+                {selected.reviewNote && (selected.status === "changes_requested" || selected.status === "approved") && (
+                  <span className="outreach-next-note">Your coordinator: “{selected.reviewNote}”</span>
+                )}
+              </p>
+              {selected.status === "published" && (
+                <a className="btn btn-ghost btn-sm" href="https://i-gymyouth.org/events/outreach" target="_blank" rel="noopener noreferrer">
+                  View on website
+                </a>
+              )}
             </div>
 
-            {tab === "plan" &&
-              (planEditable ? (
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    void patch(planBody(), "Saved.");
-                  }}
-                >
-                  {planFields}
-                  <div className="outreach-actions">
-                    <button type="submit" className="btn btn-ghost" disabled={busy}>
-                      Save
+            {planEditable && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void patch(planBody(), "Saved.");
+                }}
+              >
+                {planFields}
+                <div className="outreach-actions">
+                  <button type="submit" className="btn btn-ghost" disabled={busy}>
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={busy}
+                    onClick={() => void patch({ ...planBody(), action: "submit" }, "Sent to your coordinator.")}
+                  >
+                    Send for approval
+                  </button>
+                  {selected.status === "draft" && (
+                    <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void deleteDraft()}>
+                      Delete draft
                     </button>
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      disabled={busy}
-                      onClick={() => void patch({ ...planBody(), action: "submit" }, "Sent to your coordinator.")}
-                    >
-                      Send for approval
-                    </button>
-                    {selected.status === "draft" && (
-                      <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void deleteDraft()}>
-                        Delete draft
-                      </button>
-                    )}
-                  </div>
-                </form>
-              ) : (
-                <dl className="outreach-facts">
-                  <div>
-                    <dt>Date</dt>
-                    <dd>{selected.startsOn}</dd>
-                  </div>
-                  <div>
-                    <dt>Where</dt>
-                    <dd>
-                      {selected.place}
-                      {selected.venue ? ` · ${selected.venue}` : ""}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Audience</dt>
-                    <dd>
-                      {selected.audience}
-                      {selected.expectedReach ? ` (about ${selected.expectedReach})` : ""}
-                    </dd>
-                  </div>
-                  {selected.team && (
-                    <div>
-                      <dt>Team</dt>
-                      <dd>{selected.team}</dd>
-                    </div>
                   )}
-                  <div className="outreach-facts-wide">
-                    <dt>Plan</dt>
-                    <dd>{selected.goals}</dd>
-                  </div>
-                  {selected.needs && (
-                    <div className="outreach-facts-wide">
-                      <dt>Needs</dt>
-                      <dd>{selected.needs}</dd>
-                    </div>
-                  )}
-                </dl>
-              ))}
+                </div>
+              </form>
+            )}
 
-            {tab === "story" && (
+            {(selected.status === "submitted" || selected.status === "cancelled") && planDetails}
+
+            {storyEditable && !previewing && (
               <div className="outreach-story">
-                {storyLocked && (
-                  <div className="outreach-note">
-                    You'll write the story here once your coordinator approves the plan: a short summary, as many paragraphs as you
-                    like, and up to {MAX_PHOTOS} photos. Open <strong>Preview</strong> any time to see how it will look.
-                  </div>
-                )}
-                {selected.status === "report_submitted" && (
-                  <div className="outreach-note">
-                    Sent to your coordinator, who will publish it on i-gymyouth.org. Open <strong>Preview</strong> to see how it will
-                    look.
-                  </div>
-                )}
-                {selected.status === "published" && (
-                  <div className="outreach-note outreach-note--done">
-                    Published on the{" "}
-                    <a href="https://i-gymyouth.org/events/outreach" target="_blank" rel="noopener noreferrer">
-                      public outreach page
-                    </a>
-                    .
-                  </div>
-                )}
+                <div className="field">
+                  <label htmlFor="op-summary">Summary</label>
+                  <textarea
+                    id="op-summary"
+                    rows={2}
+                    value={summary}
+                    onChange={(e) => setSummary(e.target.value)}
+                    placeholder="One or two sentences: what happened and who came."
+                  />
+                  <span className="field-hint">Shown first, in larger text.</span>
+                </div>
 
-                <fieldset disabled={!storyEditable} className="outreach-fieldset">
-                  <div className="field">
-                    <label htmlFor="op-summary">Summary</label>
-                    <textarea
-                      id="op-summary"
-                      rows={2}
-                      value={summary}
-                      onChange={(e) => setSummary(e.target.value)}
-                      placeholder="One or two sentences: what happened and who came."
-                    />
-                    <span className="field-hint">Shown first, in larger text, and on the story card.</span>
-                  </div>
-
-                  <div className="outreach-paras">
-                    <p className="outreach-label">Paragraphs</p>
-                    {paragraphs.map((para, i) => (
-                      <div key={i} className="outreach-para">
-                        <span className="outreach-para-num">{i + 1}</span>
-                        <textarea
-                          aria-label={`Paragraph ${i + 1}`}
-                          rows={4}
-                          value={para}
-                          onChange={(e) => setParagraphs(paragraphs.map((x, j) => (j === i ? e.target.value : x)))}
-                          placeholder={i === 0 ? "What did you do? What did people enjoy or ask about?" : "Keep going…"}
-                        />
-                        {storyEditable && (
-                          <div className="outreach-para-tools">
-                            <button type="button" onClick={() => setParagraphs(moveItem(paragraphs, i, -1))} disabled={i === 0} aria-label="Move up">
-                              ↑
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setParagraphs(moveItem(paragraphs, i, 1))}
-                              disabled={i === paragraphs.length - 1}
-                              aria-label="Move down"
-                            >
-                              ↓
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setParagraphs(paragraphs.length > 1 ? paragraphs.filter((_, j) => j !== i) : [""])}
-                              aria-label="Remove paragraph"
-                            >
-                              ✕
-                            </button>
-                          </div>
-                        )}
+                <div className="outreach-paras">
+                  <p className="outreach-label">Story</p>
+                  {paragraphs.map((para, i) => (
+                    <div key={i} className="outreach-para">
+                      <textarea
+                        aria-label={`Paragraph ${i + 1}`}
+                        rows={3}
+                        value={para}
+                        onChange={(e) => setParagraphs(paragraphs.map((x, j) => (j === i ? e.target.value : x)))}
+                        placeholder={i === 0 ? "What did you do? What did people enjoy or ask about?" : "Next paragraph…"}
+                      />
+                      <div className="outreach-para-tools">
+                        <button type="button" onClick={() => setParagraphs(moveItem(paragraphs, i, -1))} disabled={i === 0} aria-label="Move paragraph up" title="Move up">
+                          ↑
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setParagraphs(moveItem(paragraphs, i, 1))}
+                          disabled={i === paragraphs.length - 1}
+                          aria-label="Move paragraph down"
+                          title="Move down"
+                        >
+                          ↓
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setParagraphs(paragraphs.length > 1 ? paragraphs.filter((_, j) => j !== i) : [""])}
+                          aria-label="Remove paragraph"
+                          title="Remove"
+                        >
+                          ✕
+                        </button>
                       </div>
-                    ))}
-                    {storyEditable && paragraphs.length < MAX_STORY_PARAGRAPHS && (
-                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setParagraphs([...paragraphs, ""])}>
-                        + Add paragraph
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="field" style={{ maxWidth: "240px" }}>
-                    <label htmlFor="op-reach">People reached</label>
-                    <input id="op-reach" type="number" value={actualReach} onChange={(e) => setActualReach(e.target.value)} />
-                  </div>
-                </fieldset>
+                    </div>
+                  ))}
+                  {paragraphs.length < MAX_STORY_PARAGRAPHS && (
+                    <button type="button" className="outreach-add" onClick={() => setParagraphs([...paragraphs, ""])}>
+                      + Add paragraph
+                    </button>
+                  )}
+                </div>
 
                 <div className="outreach-photos">
                   <div className="outreach-photos-head">
                     <p className="outreach-label">
-                      Photos ({images.length}/{MAX_PHOTOS})
+                      Photos <span>{images.length}/{MAX_PHOTOS}</span>
                     </p>
-                    {storyEditable && images.length < MAX_PHOTOS && (
+                    {images.length < MAX_PHOTOS && (
                       <label className="btn btn-ghost btn-sm outreach-upload">
                         {uploading ? `Uploading ${uploading.done + 1} of ${uploading.total}…` : "+ Add photos"}
                         <input
@@ -567,94 +551,98 @@ export default function OutreachPlannerPanel({ onBanner }: Props) {
                       </label>
                     )}
                   </div>
-                  {images.length === 0 && <p className="outreach-muted">No photos yet. You can choose several at once.</p>}
+                  {images.length === 0 && <p className="outreach-muted">No photos yet. You can pick several at once.</p>}
                   <div className="outreach-photo-grid">
                     {images.map((img, i) => (
                       <figure key={img.url} className="outreach-photo">
                         <div className="outreach-photo-img">
                           <img src={img.url} alt={img.alt} />
                           {i === 0 && <span className="outreach-cover">Cover</span>}
-                        </div>
-                        <input
-                          value={img.caption}
-                          disabled={!storyEditable}
-                          placeholder="Caption: what's happening?"
-                          onChange={(e) => setImages(images.map((x, j) => (j === i ? { ...x, caption: e.target.value, alt: e.target.value } : x)))}
-                        />
-                        {storyEditable && (
                           <div className="outreach-photo-tools">
-                            <button type="button" onClick={() => setImages(moveItem(images, i, -1))} disabled={i === 0} aria-label="Move left">
+                            <button type="button" onClick={() => setImages(moveItem(images, i, -1))} disabled={i === 0} aria-label="Move photo earlier" title="Move earlier">
                               ←
                             </button>
                             <button
                               type="button"
                               onClick={() => setImages(moveItem(images, i, 1))}
                               disabled={i === images.length - 1}
-                              aria-label="Move right"
+                              aria-label="Move photo later"
+                              title="Move later"
                             >
                               →
                             </button>
                             {i !== 0 && (
-                              <button type="button" onClick={() => setImages([images[i], ...images.filter((_, j) => j !== i)])}>
-                                Make cover
+                              <button type="button" onClick={() => setImages([images[i], ...images.filter((_, j) => j !== i)])} title="Use as cover">
+                                Cover
                               </button>
                             )}
-                            <button type="button" onClick={() => setImages(images.filter((_, j) => j !== i))}>
-                              Remove
+                            <button type="button" onClick={() => setImages(images.filter((_, j) => j !== i))} aria-label="Remove photo" title="Remove">
+                              ✕
                             </button>
                           </div>
-                        )}
+                        </div>
+                        <input
+                          value={img.caption}
+                          placeholder="Add a caption"
+                          onChange={(e) => setImages(images.map((x, j) => (j === i ? { ...x, caption: e.target.value, alt: e.target.value } : x)))}
+                        />
                       </figure>
                     ))}
                   </div>
-                  {storyEditable && (
-                    <p className="field-hint">
-                      The first photo is the cover. Only share photos where everyone shown agreed (for under-16s, a parent or teacher
-                      too). Photos become public when the story is published.
-                    </p>
-                  )}
+                  <p className="field-hint">
+                    The first photo is the cover. Only share photos where everyone shown agreed (for under-16s, a parent or teacher
+                    too).
+                  </p>
                 </div>
 
-                {storyEditable && (
-                  <div className="outreach-actions">
-                    <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void patch(storyBody(), "Story saved.", true)}>
-                      Save story
-                    </button>
-                    <button type="button" className="btn btn-ghost" onClick={() => setTab("preview")}>
-                      Preview
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      disabled={busy || !summary.trim()}
-                      onClick={() => void patch({ ...storyBody(), action: "submit_report" }, "Sent to your coordinator for publishing.")}
-                    >
-                      Send for publishing
-                    </button>
-                  </div>
-                )}
+                <div className="field" style={{ maxWidth: "220px" }}>
+                  <label htmlFor="op-reach">People reached</label>
+                  <input id="op-reach" type="number" value={actualReach} onChange={(e) => setActualReach(e.target.value)} />
+                </div>
               </div>
             )}
 
-            {tab === "preview" && (
-              <div>
-                <p className="outreach-muted" style={{ marginTop: 0 }}>
-                  How your story will look on i-gymyouth.org once it's published
-                  {storyEditable ? ", including changes you haven't saved yet" : ""}.
-                </p>
-                <OutreachStoryPreview
-                  title={selected.title}
-                  startsOn={selected.startsOn}
-                  place={selected.place}
-                  audience={selected.audience}
-                  team={selected.team}
-                  actualReach={Number(actualReach) || 0}
-                  reportMd={joinStory(summary, paragraphs)}
-                  images={images}
-                  leaderName={selected.leaderName ?? null}
-                  chapterCode={selected.chapterCode}
-                />
+            {(previewing || selected.status === "report_submitted" || selected.status === "published") && (
+              <OutreachStoryPreview
+                title={selected.title}
+                startsOn={selected.startsOn}
+                place={selected.place}
+                audience={selected.audience}
+                team={selected.team}
+                actualReach={Number(actualReach) || 0}
+                reportMd={joinStory(summary, paragraphs)}
+                images={images}
+                leaderName={selected.leaderName ?? null}
+                chapterCode={selected.chapterCode}
+              />
+            )}
+
+            {storyEditable && (
+              <div className="outreach-actions outreach-actions--sticky">
+                {!previewing && (
+                  <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void patch(storyBody(), "Story saved.", true)}>
+                    Save
+                  </button>
+                )}
+                <button type="button" className="btn btn-ghost" onClick={() => setPreviewing(!previewing)}>
+                  {previewing ? "Back to editing" : "Preview"}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={busy || !summary.trim()}
+                  onClick={() => void patch({ ...storyBody(), action: "submit_report" }, "Sent to your coordinator for publishing.")}
+                >
+                  Send for publishing
+                </button>
               </div>
+            )}
+
+            {["approved", "report_submitted", "published"].includes(selected.status) && (
+              <details className="outreach-plan-fold">
+                <summary>Plan details</summary>
+                {planDetails}
+              </details>
             )}
 
             {!["published", "cancelled", "draft"].includes(selected.status) && (
