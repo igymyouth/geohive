@@ -647,7 +647,7 @@ export default function RbacRolesPanel({ initialUser, onBanner, onAuthRefresh }:
                 placeholder="ca, in, gb..."
               />
               {selectedInviteRoleObj?.base_role === "chapter_coordinator" && actorIsCoreAdmin && (
-                <span className="field-hint">Leave blank for the I-GYM coordinator, who looks after every chapter.</span>
+                <span className="field-hint">Leave the chapter blank for the I-GYM coordinator, who leads I-GYM and can do everything a Core Admin can.</span>
               )}
             </div>
           </div>

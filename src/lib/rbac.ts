@@ -32,8 +32,7 @@ export function normalizeRoleSlug(raw: string): string {
     .slice(0, 48);
 }
 
-export function getEffectiveBaseRole(user: SessionUser | null): BaseUserRole {
-  if (!user) return "member";
+function rawBaseRole(user: SessionUser): BaseUserRole {
   if (
     user.baseRole === "core_admin" ||
     user.baseRole === "chapter_coordinator" ||
@@ -45,6 +44,22 @@ export function getEffectiveBaseRole(user: SessionUser | null): BaseUserRole {
     return user.role;
   }
   return "member";
+}
+
+/**
+ * The I-GYM coordinator: a chapter_coordinator with no chapter assigned. They
+ * lead the organisation, so they hold the same powers as a Core Admin (see
+ * getEffectiveBaseRole); screens still call them "I-GYM Coordinator".
+ */
+export function isLeadCoordinator(user: SessionUser | null): boolean {
+  return Boolean(user && rawBaseRole(user) === "chapter_coordinator" && !user.chapterCode);
+}
+
+export function getEffectiveBaseRole(user: SessionUser | null): BaseUserRole {
+  if (!user) return "member";
+  // The I-GYM coordinator leads the organisation: full (Core Admin) powers.
+  if (isLeadCoordinator(user)) return "core_admin";
+  return rawBaseRole(user);
 }
 
 export function roleBaseRank(base: string | null | undefined): number {
@@ -194,8 +209,10 @@ export function resolveUserCapabilities(
     links: isAdmin || isCoord,
   };
 
-  // Layer role-table capabilities (editable for all roles including system roles)
-  const roleCaps = user.roleCapabilities ?? {};
+  // Layer role-table capabilities (editable for all roles including system roles).
+  // The I-GYM coordinator's row is the one-chapter coordinator template, which
+  // would switch off admin features, so it is skipped for them.
+  const roleCaps = isLeadCoordinator(user) ? {} : (user.roleCapabilities ?? {});
   for (const key of ALL_FEATURES) {
     const val = roleCaps[key];
     if (typeof val !== "boolean") continue;

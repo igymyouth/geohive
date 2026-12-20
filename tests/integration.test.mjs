@@ -2855,7 +2855,7 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     assert.ok(pub.member.outreach.stories.some((s) => s.slug === publishJson.storySlug));
   });
 
-  it("treats a coordinator with no chapter as the I-GYM-wide coordinator (data only, no admin powers)", async () => {
+  it("treats a coordinator with no chapter as the I-GYM coordinator: every chapter and full powers", async () => {
     const allCookie = createSignedSessionCookie("usr_coord_all", "coord-all@i-gymyouth.org");
     const inCookie = createSignedSessionCookie("usr_coord_rev", "coord-rev@i-gymyouth.org");
     const get = (p, cookie) => worker.fetch(`http://geohive.local${p}`, { headers: { cookie } });
@@ -2872,9 +2872,10 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     assert.equal((await get("/api/members/reviews", allCookie)).status, 200);
     assert.equal((await get("/api/outreach-plans?scope=review", allCookie)).status, 200);
 
-    // Admin-only areas stay closed.
-    assert.equal((await get("/api/users", allCookie)).status, 403);
-    assert.equal((await get("/api/email/outbox", allCookie)).status, 403);
+    // Leads I-GYM: admin areas are open to them; a one-chapter coordinator's stay closed.
+    assert.equal((await get("/api/users", allCookie)).status, 200);
+    assert.equal((await get("/api/email/outbox", allCookie)).status, 200);
+    assert.equal((await get("/api/email/outbox", inCookie)).status, 403);
   });
 
   it("lets people who are not on the roster request access, reviewed by their chapter coordinator", async () => {

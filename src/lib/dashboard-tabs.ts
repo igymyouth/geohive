@@ -202,8 +202,8 @@ export const TAB_META: Record<DashboardTabKey, TabMeta> = {
     group: "admin",
     blurb: "Who can sign in to GeoHive, and what each person can do.",
     steps: [
-      "Invite someone by email and choose their role (and chapter, for members); they get an email with a sign-in link. Leave the chapter blank for the I-GYM coordinator.",
-      "Roles: Core Admin (everything), Coordinator (members, events and reviews for every chapter, or one chapter if a chapter is set), Member (own page and outreach).",
+      "Invite someone by email and choose their role and chapter; they get an email with a sign-in link.",
+      "Roles: I-GYM Coordinator (leads I-GYM; everything, set by leaving the chapter blank), Core Admin (the technical team; everything), Chapter Coordinator (one chapter), Member (own page and outreach).",
       "Change a person's role or suspend them at any time; it applies on their next click.",
     ],
   },

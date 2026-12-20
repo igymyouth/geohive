@@ -1791,7 +1791,7 @@ describe("Plain-language guides & messages", () => {
     // Overview always leads the tab list without changing the capability rules.
     assert.deepEqual(tabsLib.dashboardTabsWithOverview([["profile", "My page"]]).map(([k]) => k), ["overview", "profile"]);
   });
-  it("scopes coordinators: no chapter means every chapter, admin powers stay with Core Admins", async () => {
+  it("treats the I-GYM coordinator (no chapter) as the organisation lead with full powers", async () => {
     const rbacLib = await loadTsModule("src/lib/rbac.ts");
     const globalCoord = { id: "g", email: "g@x.org", displayName: "G", role: "chapter_coordinator", chapterCode: null, status: "active" };
     const inCoord = { ...globalCoord, id: "i", chapterCode: "in" };
@@ -1809,14 +1809,19 @@ describe("Plain-language guides & messages", () => {
     assert.equal(rbacLib.canManageEvent(globalCoord, null), true);
     assert.equal(rbacLib.canCreateEvent(globalCoord, null), true);
     assert.equal(rbacLib.canManageEvent(inCoord, "ca"), false);
-    assert.equal(rbacLib.isCoreAdmin(globalCoord), false);
-    const caps = rbacLib.resolveUserCapabilities(globalCoord);
-    assert.equal(caps.roles, false);
-    assert.equal(caps.configs, false);
-    assert.equal(caps.deploys, false);
-    assert.equal(caps.email, false);
-    assert.equal(caps.cms, true);
-    assert.equal(caps.events, true);
+    // Leads I-GYM: full (Core Admin) powers, even though the role row is the
+    // one-chapter coordinator template that switches admin features off.
+    assert.equal(rbacLib.isLeadCoordinator(globalCoord), true);
+    assert.equal(rbacLib.isLeadCoordinator(inCoord), false);
+    assert.equal(rbacLib.isCoreAdmin(globalCoord), true);
+    const leadTemplate = { configs: false, deploys: false, roles: false, applications: false, email: false, cms: true, events: true };
+    const caps = rbacLib.resolveUserCapabilities({ ...globalCoord, roleCapabilities: leadTemplate });
+    for (const k of ["roles", "configs", "deploys", "email", "applications", "cms", "events"]) assert.equal(caps[k], true, k);
+    // A one-chapter coordinator keeps the template limits.
+    const inCaps = rbacLib.resolveUserCapabilities({ ...inCoord, roleCapabilities: leadTemplate });
+    assert.equal(inCaps.roles, false);
+    assert.equal(inCaps.configs, false);
+    assert.equal(rbacLib.isCoreAdmin(inCoord), false);
   });
   it("keeps demo mode off unless explicitly enabled, and never on the live hostname", async () => {
     const demo = await loadTsModule("src/lib/demo.ts");

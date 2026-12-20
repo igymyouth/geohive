@@ -3,7 +3,7 @@ import { Image } from "astro:assets";
 import LOGO from "../media/logo.png";
 import IGEO_LOGO from "../media/igeo-logo.png";
 import type { SessionUser } from "../lib/types";
-import { getEffectiveBaseRole } from "../lib/rbac";
+import { getEffectiveBaseRole, isLeadCoordinator } from "../lib/rbac";
 
 interface Props {
   user?: SessionUser | null;
@@ -23,13 +23,12 @@ const initials = user
   : "";
 const baseRole = user ? getEffectiveBaseRole(user) : "";
 const canReview = baseRole === "core_admin" || baseRole === "chapter_coordinator";
-const roleLabel =
-  baseRole === "core_admin"
+const roleLabel = isLeadCoordinator(user)
+  ? "I-GYM Coordinator"
+  : baseRole === "core_admin"
     ? "Core Admin"
     : baseRole === "chapter_coordinator"
-      ? user?.chapterCode
-        ? `Coordinator · ${user.chapterCode.toUpperCase()}`
-        : "Coordinator · All chapters"
+      ? `Coordinator · ${(user?.chapterCode || "").toUpperCase()}`
       : user?.roleName && user.roleName !== "Member"
         ? user.roleName
         : "Youth Leader";

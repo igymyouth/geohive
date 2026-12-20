@@ -16,7 +16,7 @@ import DeploysPanel from "./DeploysPanel";
 import LinksPanel from "./LinksPanel";
 import OverviewPanel from "./OverviewPanel";
 import TabIcon from "./TabIcon";
-import { isCoreAdmin as checkCoreAdmin, getEffectiveBaseRole, hasAllChapterScope, resolveUserCapabilities } from "../lib/rbac";
+import { isCoreAdmin as checkCoreAdmin, getEffectiveBaseRole, hasAllChapterScope, isLeadCoordinator, resolveUserCapabilities } from "../lib/rbac";
 import { guideForRole } from "../lib/guides";
 import { friendlyMessage } from "../lib/friendly-messages";
 import {
@@ -106,7 +106,7 @@ export default function DashboardApp({ initialUser }: Props) {
   // "Start here" guide: shown until the person hides it (remembered per role
   // in this browser). null = not read yet, so it never flashes on and off.
   const baseRole = getEffectiveBaseRole(currentUser);
-  const guide = guideForRole(baseRole, visibleTabs.map(([k]) => k));
+  const guide = guideForRole(baseRole, visibleTabs.map(([k]) => k), { lead: isLeadCoordinator(currentUser) });
   const guideKey = `geohive.guide.hidden.${baseRole}`;
   const [guideOpen, setGuideOpen] = useState<boolean | null>(null);
   useEffect(() => {

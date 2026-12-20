@@ -32,8 +32,8 @@ export const DEMO_ACCOUNTS: DemoAccount[] = [
     name: "Asha Verma",
     role: "core_admin",
     chapter: null,
-    label: "Core Admin",
-    blurb: "Sees and changes everything: people & roles, every chapter, emails to approve, settings.",
+    label: "Core Admin · technical team",
+    blurb: "Runs GeoHive behind the scenes: people & roles, settings, emails to approve. Same access as the coordinator.",
   },
   {
     key: "coordinator",
@@ -42,8 +42,8 @@ export const DEMO_ACCOUNTS: DemoAccount[] = [
     name: "Rhea Menon",
     role: "chapter_coordinator",
     chapter: null,
-    label: "Coordinator · all chapters",
-    blurb: "The one I-GYM coordinator. Reviews has an access request, a page edit, outreach plans and a report waiting.",
+    label: "I-GYM Coordinator",
+    blurb: "Leads I-GYM and can do everything. Reviews has join requests, a page edit, outreach plans and a story waiting.",
   },
   {
     key: "leader",

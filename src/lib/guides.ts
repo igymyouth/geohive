@@ -84,7 +84,7 @@ export const ROLE_GUIDES: Record<GuideRole, RoleGuide> = {
       },
       {
         title: "Check Reviews",
-        text: "Page edits and outreach from every chapter wait here, so you can step in when a chapter has no coordinator.",
+        text: "Join requests, page edits and outreach from every chapter wait here for a decision.",
         tab: "reviews",
       },
       {
@@ -102,10 +102,14 @@ export const ROLE_GUIDES: Record<GuideRole, RoleGuide> = {
 };
 
 /** The guide for a base role, keeping only steps whose tab is visible. */
-export function guideForRole(role: string, visibleTabs: DashboardTabKey[]): RoleGuide {
+export function guideForRole(role: string, visibleTabs: DashboardTabKey[], opts: { lead?: boolean } = {}): RoleGuide {
   const key: GuideRole =
     role === "core_admin" || role === "chapter_coordinator" ? role : "member";
-  const guide = ROLE_GUIDES[key];
+  const base = ROLE_GUIDES[key];
+  // The I-GYM coordinator has Core Admin powers but is greeted as the leader.
+  const guide = opts.lead
+    ? { ...ROLE_GUIDES.core_admin, intro: "You lead I-GYM as its coordinator, so you can see and change everything. What needs you most:", steps: [ROLE_GUIDES.core_admin.steps[1], ROLE_GUIDES.core_admin.steps[0], ROLE_GUIDES.core_admin.steps[2], ROLE_GUIDES.core_admin.steps[3]] }
+    : base;
   return {
     ...guide,
     steps: guide.steps.filter((s) => !s.tab || visibleTabs.includes(s.tab)),

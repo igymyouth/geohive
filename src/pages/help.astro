@@ -31,8 +31,8 @@ const user = await getSessionUser(Astro.request, env);
         <ol>
           <li><a href="#sign-in">Signing in &amp; getting access</a></li>
           <li><a href="#leaders">For youth leaders</a></li>
-          <li><a href="#coordinators">For the coordinator</a></li>
-          <li><a href="#admins">For Core Admins</a></li>
+          <li><a href="#coordinators">For the I-GYM coordinator</a></li>
+          <li><a href="#admins">For Core Admins (technical team)</a></li>
           <li><a href="#roles">Who can do what</a></li>
           <li><a href="#problems">Something's not working</a></li>
         </ol>
@@ -107,8 +107,8 @@ const user = await getSessionUser(Astro.request, env);
         </article>
 
         <article id="coordinators" class="card help-card">
-          <h2>For the coordinator</h2>
-          <p>You look after every I-GYM chapter. Most of your work is in <strong>Reviews</strong>.</p>
+          <h2>For the I-GYM coordinator</h2>
+          <p>You lead I-GYM, so you can see and change everything in GeoHive. Most of your day-to-day work is in <strong>Reviews</strong>; the admin jobs (people, emails, settings) are listed under Core Admins below and are yours too.</p>
 
           <h3>Reviews: everything waiting for you</h3>
           <ul class="help-list">
@@ -153,16 +153,15 @@ const user = await getSessionUser(Astro.request, env);
         </article>
 
         <article id="admins" class="card help-card">
-          <h2>For Core Admins</h2>
-          <p>You can see and change everything. The jobs that come up most:</p>
+          <h2>For Core Admins (technical team)</h2>
+          <p>Core Admins run GeoHive behind the scenes and have the same access as the I-GYM coordinator. The jobs that come up most:</p>
           <ul class="help-list">
             <li>
               <strong>People &amp; roles:</strong> invite someone by email and choose their role and chapter. Change a
               role or suspend someone at any time; it applies on their next click.
             </li>
             <li>
-              <strong>Reviews:</strong> you see requests from every chapter, so you can step in when a chapter has no
-              coordinator.
+              <strong>Reviews:</strong> you see requests from every chapter, so you can help the coordinator when needed.
             </li>
             <li>
               <strong>Emails to approve:</strong> emails written by coordinators wait here. Preview them, then
@@ -183,7 +182,7 @@ const user = await getSessionUser(Astro.request, env);
                 <tr>
                   <th scope="col"></th>
                   <th scope="col">Youth leader</th>
-                  <th scope="col">Coordinator</th>
+                  <th scope="col">I-GYM Coordinator</th>
                   <th scope="col">Core Admin</th>
                 </tr>
               </thead>
@@ -192,8 +191,8 @@ const user = await getSessionUser(Astro.request, env);
                 <tr><th scope="row">Plan outreach</th><td>Yes, approved first</td><td>Yes</td><td>Yes</td></tr>
                 <tr><th scope="row">Approve pages, outreach, new people</th><td>No</td><td>All chapters</td><td>All chapters</td></tr>
                 <tr><th scope="row">Member list, chapter page, events</th><td>No</td><td>All chapters</td><td>All chapters</td></tr>
-                <tr><th scope="row">Invite people, change roles</th><td>No</td><td>Link accounts</td><td>Yes</td></tr>
-                <tr><th scope="row">Approve emails, settings, publishing</th><td>No</td><td>No</td><td>Yes</td></tr>
+                <tr><th scope="row">Invite people, change roles</th><td>No</td><td>Yes</td><td>Yes</td></tr>
+                <tr><th scope="row">Approve emails, settings, publishing</th><td>No</td><td>Yes</td><td>Yes</td></tr>
               </tbody>
             </table>
           </div>

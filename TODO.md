@@ -74,6 +74,7 @@
   - My outreach simplified: no tabs; each outreach shows one stage (plan form → plan details → story editor → preview), one **Next** box with the coordinator's note, a Preview / Back to editing toggle, plan details folded away after approval, shorter status labels, and photo/paragraph controls that appear on hover or focus (always visible on touch screens).
   - Removed unused imports left by the coordinator change (lint 0 errors / 0 warnings / 0 hints). Tests 62/62.
 - [x] Home stats band label: "youth leaders" (was "youth leaders & coordinators").
+- [x] **The I-GYM coordinator leads I-GYM (2026-12-20):** at the owner's direction the coordinator (no chapter) now has full Core Admin powers via `getEffectiveBaseRole` (`isLeadCoordinator`); the one-chapter coordinator role template no longer switches off their admin features. Labels: "I-GYM Coordinator" in the account menu and greeting, a leader version of the Start here guide, Help ("For the I-GYM coordinator", Core Admins = technical team, roles table), People & roles hints, demo account labels. Tests updated (unit: full caps for the lead coordinator, template limits kept for one-chapter coordinators; integration: `/api/users` and `/api/email/outbox` 200 for the lead coordinator, 403 for a one-chapter coordinator). 62/62.
 - [ ] Later: role descriptions stored in D1 (`rbac_roles.description`) still use older wording ("Correlated…", "RBAC"); edit them in People & roles if wanted.
 
 ## Recently Completed (2026-12-19 — Request access; PR #5, merged + deployed)
