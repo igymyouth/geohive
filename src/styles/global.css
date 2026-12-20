@@ -1434,3 +1434,44 @@ section { position: relative; }
 .reviews-bar .seg .btn { white-space: nowrap; flex-shrink: 0; }
 .jr-card, .jr-list { min-width: 0; }
 .jr-match select { width: 100%; }
+
+/* People & roles */
+.people-list td { vertical-align: middle; }
+.people-who { display: flex; align-items: center; gap: 0.7rem; }
+.people-who > div { display: flex; flex-direction: column; min-width: 0; }
+.people-extra { margin-left: 0.4rem; }
+.people-list tr.is-open td { background: var(--stone); }
+.people-detail td { background: var(--stone); padding: 1rem 1.1rem !important; }
+.people-role-edit {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(180px, 1fr);
+  gap: 0.5rem 1rem;
+  align-items: end;
+  max-width: 720px;
+}
+.people-role-edit .field { margin-bottom: 0; }
+.people-role-actions { display: flex; gap: 0.5rem; justify-content: flex-end; }
+.people-access { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0.45rem; }
+.people-access-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.7rem;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font: inherit;
+  font-size: 0.86rem;
+  text-align: left;
+  cursor: pointer;
+}
+.people-access-item em { font-style: normal; font-size: 0.76rem; color: var(--ink-soft); white-space: nowrap; }
+.people-access-item.is-on { border-color: rgba(42, 111, 78, 0.45); }
+.people-access-item.is-on em { color: var(--ok); font-weight: 600; }
+.people-access-item.is-off { border-color: rgba(161, 43, 30, 0.35); }
+.people-access-item.is-off em { color: var(--err); font-weight: 600; }
+.roles-fold { border-top: 1px solid var(--line); padding-top: 1rem; }
+.roles-fold summary { cursor: pointer; font-family: var(--font-display); font-size: 1.2rem; color: var(--ink); }
+.roles-fold summary span { font-family: var(--font-body); font-size: 0.85rem; color: var(--ink-soft); margin-left: 0.4rem; }
+@media (max-width: 640px) { .people-role-edit { grid-template-columns: 1fr; } }
