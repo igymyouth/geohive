@@ -1,6 +1,7 @@
 import { useState } from "react";
 import EventsListCard from "./EventsListCard";
 import RegistrationsPanel from "./RegistrationsPanel";
+import AddPanel from "./AddPanel";
 import EventFormPanel from "./EventFormPanel";
 import {
   buildEventSaveBody,
@@ -293,37 +294,10 @@ export default function EventsPanel({
   };
 
   return (
-        <div className="grid-2 grid-2--list" style={{ alignItems: "start" }}>
-          <EventsListCard
-            initialUser={initialUser}
-            isCoreAdmin={isCoreAdmin}
-            events={events}
-            eventsView={eventsView}
-            setEventsView={setEventsView}
-            onEditEvent={startEditEvent}
-            onTogglePublish={handleTogglePublish}
-            onToggleRegistration={handleToggleRegistration}
-            onInspectRegistrations={handleInspectRegistrations}
-          >
-            {selectedEvent && (
-              <RegistrationsPanel
-                selectedEvent={selectedEvent}
-                registrations={registrations}
-                bcAudience={bcAudience}
-                setBcAudience={setBcAudience}
-                bcSubject={bcSubject}
-                setBcSubject={setBcSubject}
-                bcMessageMd={bcMessageMd}
-                setBcMessageMd={setBcMessageMd}
-                bcSending={bcSending}
-                onExportCsv={exportRegistrationsCsv}
-                onTriage={handleTriageRegistration}
-                onBroadcast={handleBroadcast}
-              />
-            )}
-          </EventsListCard>
-
+        <div className="panel-stack">
+          {/* The form opens on request ("+ New event") or when editing; the list gets the full width. */}
           {canManageAnyEvent ? (
+            <AddPanel label="+ New event" forceOpen={Boolean(editingSlug)} onClose={resetEventForm}>
             <EventFormPanel
               initialUser={initialUser}
               isCoreAdmin={isCoreAdmin}
@@ -363,15 +337,41 @@ export default function EventsPanel({
               onSubmit={handleCreateEvent}
               onCancelEdit={resetEventForm}
             />
+            </AddPanel>
           ) : (
             <div className="card">
-              <h3 style={{ marginTop: 0 }}>Member View</h3>
-              <p>
-                Your current role is <strong>member</strong>. Ask a Core Admin to upgrade you to{" "}
-                <strong>chapter_coordinator</strong> to schedule chapter events.
-              </p>
+              <p style={{ margin: 0 }}>Only coordinators can schedule events. Ask the I-GYM coordinator if you need to.</p>
             </div>
           )}
+
+          <EventsListCard
+            initialUser={initialUser}
+            isCoreAdmin={isCoreAdmin}
+            events={events}
+            eventsView={eventsView}
+            setEventsView={setEventsView}
+            onEditEvent={startEditEvent}
+            onTogglePublish={handleTogglePublish}
+            onToggleRegistration={handleToggleRegistration}
+            onInspectRegistrations={handleInspectRegistrations}
+          >
+            {selectedEvent && (
+              <RegistrationsPanel
+                selectedEvent={selectedEvent}
+                registrations={registrations}
+                bcAudience={bcAudience}
+                setBcAudience={setBcAudience}
+                bcSubject={bcSubject}
+                setBcSubject={setBcSubject}
+                bcMessageMd={bcMessageMd}
+                setBcMessageMd={setBcMessageMd}
+                bcSending={bcSending}
+                onExportCsv={exportRegistrationsCsv}
+                onTriage={handleTriageRegistration}
+                onBroadcast={handleBroadcast}
+              />
+            )}
+          </EventsListCard>
         </div>
   );
 }

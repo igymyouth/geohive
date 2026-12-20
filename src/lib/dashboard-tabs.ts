@@ -37,9 +37,10 @@ export function visibleTabsForUser(
 ): Array<[DashboardTabKey, string]> {
   const manageAny = canManageAnyEvent(user, caps);
   return [
-    ...(caps.events ? ([["events", "Events"]] as Array<[DashboardTabKey, string]>) : []),
-    ...(caps.cms ? ([["chapters", "Chapter & members"]] as Array<[DashboardTabKey, string]>) : []),
+    // Reviews first: it is what coordinators act on most.
     ...(caps.cms ? ([["reviews", "Reviews"]] as Array<[DashboardTabKey, string]>) : []),
+    ...(caps.cms ? ([["chapters", "Chapter & members"]] as Array<[DashboardTabKey, string]>) : []),
+    ...(caps.events ? ([["events", "Events"]] as Array<[DashboardTabKey, string]>) : []),
     ...(caps.cms ? ([["geomaps", "Geo maps"]] as Array<[DashboardTabKey, string]>) : []),
     ...(caps.links ? ([["links", "Short links & QR"]] as Array<[DashboardTabKey, string]>) : []),
     ...(caps.tlm && manageAny ? ([["tlm", "Learning materials"]] as Array<[DashboardTabKey, string]>) : []),

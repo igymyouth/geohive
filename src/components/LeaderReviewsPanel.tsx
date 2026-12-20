@@ -66,6 +66,7 @@ export default function LeaderReviewsPanel({ onBanner }: Props) {
   const [requests, setRequests] = useState<AccessRequestView[]>([]);
   const [claimable, setClaimable] = useState<Record<string, MemberOption[]>>({});
   const [linkChoice, setLinkChoice] = useState<Record<string, string>>({});
+  const [show, setShow] = useState<"all" | "access" | "pages" | "outreach">("all");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -157,10 +158,41 @@ export default function LeaderReviewsPanel({ onBanner }: Props) {
   const waitingPlans = plans.filter((p) => p.status === "submitted" || p.status === "report_submitted");
   const otherPlans = plans.filter((p) => !waitingPlans.includes(p));
 
+  const total = requests.length + pages.length + waitingPlans.length;
+  const filters: Array<[typeof show, string, number]> = [
+    ["all", "Everything", total],
+    ["access", "Join requests", requests.length],
+    ["pages", "Page edits", pages.length],
+    ["outreach", "Outreach", waitingPlans.length],
+  ];
+
   return (
     <div style={{ display: "grid", gap: "1.25rem" }}>
+      <div className="reviews-bar">
+        <div className="seg" role="group" aria-label="Show">
+          {filters.map(([key, label, n]) => (
+            <button key={key} type="button" className={`btn btn-sm ${show === key ? "btn-primary" : "btn-ghost"}`} onClick={() => setShow(key)}>
+              {label} <span className="reviews-n">{n}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {total === 0 && (
+        <div className="card reviews-empty">
+          <span className="overview-check" aria-hidden="true">
+            ✓
+          </span>
+          <div>
+            <strong>All caught up.</strong>
+            <p>Nobody is waiting to join, and there are no page edits or outreach to review.</p>
+          </div>
+        </div>
+      )}
+
+      {(show === "all" ? requests.length > 0 : show === "access") && (
       <div className="card">
-        <h3 style={{ marginTop: 0 }}>Access requests ({requests.length})</h3>
+        <h3 style={{ marginTop: 0 }}>Join requests ({requests.length})</h3>
         {requests.length === 0 && <p style={{ fontSize: "0.9rem" }}>Nobody is waiting to join.</p>}
         {requests.map((r) => (
           <div key={r.id} style={{ borderTop: "1px solid var(--line)", paddingTop: "0.9rem", marginTop: "0.9rem" }}>
@@ -201,15 +233,18 @@ export default function LeaderReviewsPanel({ onBanner }: Props) {
         ))}
       </div>
 
+      )}
+
+      {(show === "all" ? pages.length > 0 : show === "pages") && (
       <div className="card">
-        <h3 style={{ marginTop: 0 }}>Personal page edits ({pages.length})</h3>
+        <h3 style={{ marginTop: 0 }}>Page edits ({pages.length})</h3>
         {pages.length === 0 && <p style={{ fontSize: "0.9rem" }}>Nothing waiting.</p>}
         {pages.map((r) => (
           <div key={r.memberId} style={{ borderTop: "1px solid var(--line)", paddingTop: "0.9rem", marginTop: "0.9rem" }}>
             <strong>
               {r.fullName} · {r.roleTitle} ({r.chapterCode.toUpperCase()})
             </strong>{" "}
-            <small>submitted {r.submittedAt}</small>
+            <small>sent {String(r.submittedAt).slice(0, 10)}</small>
             <table style={{ width: "100%", fontSize: "0.86rem", marginTop: "0.5rem", borderCollapse: "collapse" }}>
               <thead>
                 <tr>
@@ -248,6 +283,9 @@ export default function LeaderReviewsPanel({ onBanner }: Props) {
         ))}
       </div>
 
+      )}
+
+      {(show === "all" ? waitingPlans.length > 0 : show === "outreach") && (
       <div className="card">
         <h3 style={{ marginTop: 0 }}>Outreach waiting for you ({waitingPlans.length})</h3>
         {waitingPlans.length === 0 && <p style={{ fontSize: "0.9rem" }}>Nothing waiting.</p>}
@@ -318,7 +356,9 @@ export default function LeaderReviewsPanel({ onBanner }: Props) {
         ))}
       </div>
 
-      {otherPlans.length > 0 && (
+      )}
+
+      {(show === "all" || show === "outreach") && otherPlans.length > 0 && (
         <div className="card">
           <h3 style={{ marginTop: 0 }}>Other chapter outreach</h3>
           <ul style={{ margin: 0, paddingLeft: "1.1rem", fontSize: "0.9rem" }}>

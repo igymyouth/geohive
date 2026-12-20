@@ -93,7 +93,7 @@ export default function EventsListCard(props: Props) {
                         <td>
                           <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
                             <a href={`/events/${ev.slug}`} className="btn btn-ghost btn-sm">
-                              Public
+                              View
                             </a>
                             {(isCoreAdmin || (initialUser.chapterCode && ev.chapter_code === initialUser.chapterCode)) && (
                               <>
@@ -116,7 +116,7 @@ export default function EventsListCard(props: Props) {
                                   onClick={() => onToggleRegistration(ev)}
                                   className="btn btn-ghost btn-sm"
                                 >
-                                  {ev.registration_required === 0 ? "Enable Reg" : "Disable Reg"}
+                                  {ev.registration_required === 0 ? "Open sign-ups" : "Close sign-ups"}
                                 </button>
                                 {(ev.registration_required !== 0 || ev.registered_count > 0) && (
                                   <button
@@ -124,7 +124,7 @@ export default function EventsListCard(props: Props) {
                                     onClick={() => onInspectRegistrations(ev)}
                                     className="btn btn-primary btn-sm"
                                   >
-                                    Roster
+                                    Registrations
                                   </button>
                                 )}
                               </>

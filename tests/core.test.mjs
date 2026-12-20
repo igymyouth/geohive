@@ -701,7 +701,7 @@ describe("GeoHive Core Libraries", () => {
     };
     assert.deepEqual(
       dashboardTabsLib.visibleTabsForUser(admin, allCaps).map(([k]) => k),
-      ["events", "chapters", "reviews", "geomaps", "links", "tlm", "media", "expenses", "deploys", "igymweb", "configs", "users", "emails", "profile", "outreach"],
+      ["reviews", "chapters", "events", "geomaps", "links", "tlm", "media", "expenses", "deploys", "igymweb", "configs", "users", "emails", "profile", "outreach"],
     );
     // Email Oracle tab is Core-Admin-only even with the email capability on.
     assert.deepEqual(

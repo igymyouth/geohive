@@ -75,6 +75,13 @@
   - Removed unused imports left by the coordinator change (lint 0 errors / 0 warnings / 0 hints). Tests 62/62.
 - [x] Home stats band label: "youth leaders" (was "youth leaders & coordinators").
 - [x] **The I-GYM coordinator leads I-GYM (2026-12-20):** at the owner's direction the coordinator (no chapter) now has full Core Admin powers via `getEffectiveBaseRole` (`isLeadCoordinator`); the one-chapter coordinator role template no longer switches off their admin features. Labels: "I-GYM Coordinator" in the account menu and greeting, a leader version of the Start here guide, Help ("For the I-GYM coordinator", Core Admins = technical team, roles table), People & roles hints, demo account labels. Tests updated (unit: full caps for the lead coordinator, template limits kept for one-chapter coordinators; integration: `/api/users` and `/api/email/outbox` 200 for the lead coordinator, 403 for a one-chapter coordinator). 62/62.
+- [x] **Coordinator sections simplified (2026-12-20):**
+  - Sidebar: Reviews first in the Chapter group (then Chapter & members, Events, Geo maps, Learning materials).
+  - **Reviews:** filter buttons with counts (Everything / Join requests / Page edits / Outreach), one "All caught up" message when empty, plain dates.
+  - **Chapter & members:** default **List** view (name, Lead badge, chapter with flag, role, school, "On website"/"Hidden" and "Can sign in" badges, Edit / Link account / Delete); the editable spreadsheet is the "Edit as table" toggle (opens automatically if there are unsaved rows). Add-a-member and spreadsheet import stay closed behind "+ Add a member" / "Import several from a spreadsheet"; Edit opens the form.
+  - **Open-on-request forms** (`AddPanel.tsx`): "+ New event" (Events list now full width; Edit opens the form), "+ New learning module", "+ New link or short link", "+ New or edit a link page". Event row buttons: View / Edit / Publish / Close sign-ups / Registrations.
+  - **Geo maps:** title, summary, "Show this map on i-gymyouth.org", Save map up front with a site count; GeoJSON, credit line and map position under "Advanced"; "Add a site" → "Add to map".
+  - Tab-order test updated. Lint 0/0/0, tests 62/62; screenshots of Reviews, members (list + open add form), Events and Geo maps as the coordinator.
 - [ ] Later: role descriptions stored in D1 (`rbac_roles.description`) still use older wording ("Correlated…", "RBAC"); edit them in People & roles if wanted.
 
 ## Recently Completed (2026-12-19 — Request access; PR #5, merged + deployed)

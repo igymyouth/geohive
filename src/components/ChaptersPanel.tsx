@@ -11,6 +11,7 @@ import {
   parseBulkMemberLine,
 } from "../lib/chapters-csv";
 import MemberSheetTable, { type DraftRowPatch } from "./MemberSheetTable";
+import AddPanel from "./AddPanel";
 import MemberFormPanel from "./MemberFormPanel";
 import BulkImportPanel from "./BulkImportPanel";
 import ChapterListCard from "./ChapterListCard";
@@ -484,7 +485,9 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
             handleExportCsv={handleExportCsv}
           />
 
-          <div className="grid-2" style={{ alignItems: "start" }}>
+          {/* Add / import forms stay closed until asked for; editing opens the form. */}
+          <div className="add-row">
+            <AddPanel label="+ Add a member" forceOpen={Boolean(editingMemberId)} onClose={resetMemberForm}>
             <MemberFormPanel
               chapters={chapters}
               rosterUsers={rosterUsers}
@@ -516,7 +519,9 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
               onSubmit={handleAddOrUpdateMember}
               onCancelEdit={resetMemberForm}
             />
+            </AddPanel>
 
+            <AddPanel label="Import several from a spreadsheet">
             <BulkImportPanel
               bulkText={bulkText}
               setBulkText={setBulkText}
@@ -525,6 +530,7 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
               importingBulk={importingBulk}
               onSubmit={handleBulkPasteImport}
             />
+            </AddPanel>
           </div>
         </div>
       )}

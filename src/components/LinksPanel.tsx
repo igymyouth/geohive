@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import AddPanel from "./AddPanel";
 import { isCoreAdmin as checkCoreAdmin } from "../lib/rbac";
 import type { GeoLinkKind, GeoLinkRecord, LinkProfileRecord, SessionUser } from "../lib/types";
 
@@ -268,9 +269,10 @@ export default function LinksPanel({ user, onBanner }: Props) {
       </div>
 
       {subTab === "links" ? (
-        <div className="grid-2" style={{ alignItems: "start" }}>
+        <div className="panel-stack">
+          <AddPanel label="+ New link or short link" forceOpen={Boolean(editingId)} onClose={resetForm}>
           <form className="card" onSubmit={handleSaveLink}>
-            <h3 style={{ marginBottom: "0.9rem" }}>{editingId ? "Edit Link / Shortlink" : "Create Link / Shortlink"}</h3>
+            <h3 style={{ marginBottom: "0.9rem" }}>{editingId ? "Edit link" : "New link"}</h3>
 
             <div className="grid-2">
               <div className="field">
@@ -398,6 +400,7 @@ export default function LinksPanel({ user, onBanner }: Props) {
               )}
             </div>
           </form>
+          </AddPanel>
 
           <div style={{ display: "grid", gap: "1rem" }}>
             {qrLink && (
@@ -505,9 +508,10 @@ export default function LinksPanel({ user, onBanner }: Props) {
           </div>
         </div>
       ) : (
-        <div className="grid-2" style={{ alignItems: "start" }}>
+        <div className="panel-stack">
+          <AddPanel label="+ New or edit a link page">
           <form className="card" onSubmit={handleSaveProfile}>
-            <h3 style={{ marginBottom: "0.9rem" }}>Create or edit a link page</h3>
+            <h3 style={{ marginBottom: "0.9rem" }}>Link page</h3>
             <div className="field">
               <label>Handle (global or ISO-2 e.g. ca, in)</label>
               <input value={profHandle} onChange={(e) => setProfHandle(e.target.value)} required />
@@ -535,9 +539,10 @@ export default function LinksPanel({ user, onBanner }: Props) {
               </div>
             </div>
             <button type="submit" className="btn btn-primary btn-sm" disabled={saving}>
-              {saving ? "Saving..." : "Save Profile"}
+              {saving ? "Saving..." : "Save link page"}
             </button>
           </form>
+          </AddPanel>
 
           <div className="card">
             <h3 style={{ marginBottom: "0.75rem" }}>Link pages</h3>
