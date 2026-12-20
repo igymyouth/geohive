@@ -1842,4 +1842,14 @@ describe("Plain-language guides & messages", () => {
     assert.ok(editJson, "pending edit JSON present");
     assert.equal(JSON.parse(editJson[1]).slug, "in-apurva-patil");
   });
+
+  it("keeps the outreach story format identical in editor, preview and publishing", async () => {
+    const st = await loadTsModule("src/lib/outreach-story.ts");
+    const md = st.joinStory("  The summary.  ", ["First para.", "", "Second\n\n\npara."]);
+    assert.equal(md, "The summary.\n\nFirst para.\n\nSecond\npara.");
+    assert.deepEqual(st.splitStory(md), { summary: "The summary.", paragraphs: ["First para.", "Second\npara."] });
+    assert.deepEqual(st.splitStory(""), { summary: "", paragraphs: [] });
+    const imgs = Array.from({ length: 7 }, (_, i) => ({ url: `/u/${i}.webp`, alt: "", caption: "" }));
+    assert.deepEqual(st.storyImageLayouts(imgs).map((i) => i.layout), ["lead", "wide", "wide", "wide", "wide", "more", "more"]);
+  });
 });

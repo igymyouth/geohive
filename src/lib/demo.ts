@@ -67,6 +67,31 @@ export const DEMO_ACCOUNTS: DemoAccount[] = [
   },
 ];
 
+/**
+ * Sample landscape photos for demo stories: the Wikimedia Commons images
+ * i-gymyouth.org already uses (credits in igymweb feature-photo-credits.json),
+ * served same-origin through /api/demo/media/sample/<code>.
+ */
+export const DEMO_SAMPLE_PHOTOS = [
+  { code: "at", src: "/api/media/public/public/global/2026-12/6ca312374f18-at.webp", caption: "Sample photo: Grossglockner, Austria (Michieliosios, CC BY-SA 3.0)" },
+  { code: "au", src: "/api/media/public/public/global/2026-12/ba2c95fa1815-au.webp", caption: "Sample photo: Uluru, Australia (Ek2030372672, CC BY-SA 4.0)" },
+  { code: "br", src: "/api/media/public/public/global/2026-12/42cc8611b0f1-br.webp", caption: "Sample photo: Iguaçu Falls, Brazil (Mariordo, CC BY-SA 4.0)" },
+  { code: "by", src: "/api/media/public/public/global/2026-12/146c35f60731-by.webp", caption: "Sample photo: Salihorsk potash spoil heaps, Belarus (Homoatrox, CC BY-SA 4.0)" },
+  { code: "cl", src: "/api/media/public/public/global/2026-12/f4a3afc3b5f6-cl.webp", caption: "Sample photo: Salar de Atacama, Chile (Francesco Mocellin, CC BY-SA 3.0)" },
+  { code: "de", src: "/api/media/public/public/global/2026-12/6e3fdbaf3538-de.webp", caption: "Sample photo: Messel Pit oil shale, Germany (Amaltheus, CC BY-SA 4.0)" },
+  { code: "ee", src: "/api/media/public/public/global/2026-12/c2ec459214e2-ee.webp", caption: "Sample photo: Kaali crater, Estonia (Mannobult, CC BY-SA 3.0)" },
+  { code: "fi", src: "/api/media/public/public/global/2026-12/de1d517cbeee-fi.webp", caption: "Sample photo: Kvarken Archipelago, Finland (kallerna, CC BY-SA 4.0)" },
+];
+
+function samplePhotosJson(codes: string[]): string {
+  return JSON.stringify(
+    codes
+      .map((c) => DEMO_SAMPLE_PHOTOS.find((p) => p.code === c))
+      .filter(Boolean)
+      .map((p) => ({ url: `/api/demo/media/sample/${p!.code}`, alt: p!.caption.replace(/^Sample photo: /, ""), caption: p!.caption })),
+  );
+}
+
 export function findDemoAccount(key: string | null | undefined): DemoAccount | null {
   return DEMO_ACCOUNTS.find((a) => a.key === key) ?? null;
 }
@@ -137,26 +162,48 @@ export function demoSeedStatements(now = new Date()): string[] {
     ('reg_demo_2', 'evt_demo_rocks', 'Ananya Joshi', 'ananya@example.org', 'Pune, India', 'St. Mary''s School', 'confirmed', 'DEMO-ROCK-0002', 'sent'),
     ('reg_demo_3', 'evt_demo_rocks', 'Rohan Shah', 'rohan@example.org', 'Mumbai, India', 'Independent', 'waitlisted', 'DEMO-ROCK-0003', 'sent'),
     ('reg_demo_4', 'evt_demo_glaciers', 'Emma Roy', 'emma@example.org', 'Calgary, Canada', 'University of Calgary', 'confirmed', 'DEMO-GLAC-0001', 'sent')`);
-  s.push(`INSERT OR IGNORE INTO outreach_items (id, chapter_code, title, summary, date_label, published, slug, kicker, byline_name, lede, body_md, sort_order, leader_member_id) VALUES
-    ('oi_demo_story', 'in', 'Fossils in the Classroom', 'Grade 7 students handled real fossils and learned how they form.', ${q(dateOnly(-40))}, 1,
-     'fossils-in-the-classroom', 'Outreach story', 'Apurva Patil', 'Thirty-two Grade 7 students handled real fossils and learned how they form.',
-     'We brought ammonites, trilobite casts and petrified wood to a school in Pune.\n\nStudents sorted fossils by age and made plaster casts to take home.', 0, 'cm_demo_apurva')`);
+  const storyPublished = [
+    "Thirty-two Grade 7 students handled real fossils and learned how they form.",
+    "We brought ammonites, trilobite casts and petrified wood to a school in Pune. Each group got a tray of fossils and a magnifying glass.",
+    "Students sorted the fossils by age on a timeline we drew across the classroom floor, then made plaster casts to take home.",
+    "The best question of the day: if a fossil is a rock, how do we know it was alive? We ended up talking about cells, minerals and time.",
+  ].join("\n\n");
+  const storyReport = [
+    "Around 70 parents and children came to learn why earthquakes happen and what to do when one strikes.",
+    "We started with a short talk on plate boundaries using a map of India and the Himalaya, then moved to hands-on demonstrations.",
+    "A shake table made from a tray of jelly showed how tall and short buildings respond differently. Children built towers from cards and tested them.",
+    "We finished with a drill: drop, cover and hold on. Many families asked for a follow-up session on floods, which we are now planning.",
+  ].join("\n\n");
+  const storyDraft = [
+    "Sixty students hunted for minerals across the museum's galleries using a worksheet of clues.",
+    "Each clue described a mineral's colour, hardness or shape, and teams had to find and sketch it.",
+  ].join("\n\n");
+  const publishedImages = JSON.stringify(
+    JSON.parse(samplePhotosJson(["de", "ee", "at"])).map((img: Record<string, string>, i: number) => ({ ...img, layout: i === 0 ? "lead" : "wide" })),
+  );
+
+  s.push(`INSERT OR IGNORE INTO outreach_items (id, chapter_code, title, summary, date_label, published, slug, kicker, byline_text, byline_name, lede, body_md, images_json, facts_json, sort_order, leader_member_id) VALUES
+    ('oi_demo_story', 'in', 'Fossils in the Classroom', 'Thirty-two Grade 7 students handled real fossils and learned how they form.', ${q(dateOnly(-40))}, 1,
+     'fossils-in-the-classroom', 'India · Pune', 'An I-GYM outreach led by', 'Youth Leader Apurva Patil', 'Thirty-two Grade 7 students handled real fossils and learned how they form.',
+     ${q(storyPublished.split("\n\n").slice(1).join("\n\n"))}, ${q(publishedImages)}, '[{"label":"Where","value":"Pune"},{"label":"Audience","value":"Grade 7 students"},{"label":"People reached","value":"32"}]', 0, 'cm_demo_apurva')`);
   s.push(`INSERT OR IGNORE INTO outreach_plans
-    (id, chapter_code, leader_member_id, created_by, title, starts_on, place, venue, audience, expected_reach, goals, team, needs, status, review_note, report_md, actual_reach)
+    (id, chapter_code, leader_member_id, created_by, title, starts_on, place, venue, audience, expected_reach, goals, team, needs, status, review_note, report_md, actual_reach, images_json, outreach_item_id)
     VALUES
     ('opl_demo_draft', 'in', 'cm_demo_apurva', 'usr_demo_leader', 'Volcano Day at Kendriya Vidyalaya', ${q(dateOnly(60))}, 'Pune', 'KV Pune, science lab', 'Grade 8 students', 45,
-     'Model eruptions and a short talk on the Deccan Traps.', 'Arjun Nair', 'Baking soda, clay, a projector', 'draft', '', '', 0),
+     'Model eruptions and a short talk on the Deccan Traps.', 'Arjun Nair', 'Baking soda, clay, a projector', 'draft', '', '', 0, '[]', NULL),
     ('opl_demo_submitted', 'in', 'cm_demo_apurva', 'usr_demo_leader', 'Rock Detectives Club', ${q(dateOnly(30))}, 'Pune', 'St. Mary''s School library', 'Grade 6 students', 30,
-     'A weekly club where students identify rocks with a hand lens and streak plate.', 'Meera Rao', 'Ten hand lenses', 'submitted', '', '', 0),
+     'A weekly club where students identify rocks with a hand lens and streak plate.', 'Meera Rao', 'Ten hand lenses', 'submitted', '', '', 0, '[]', NULL),
     ('opl_demo_changes', 'in', 'cm_demo_apurva', 'usr_demo_leader', 'Soil Science Fair Stall', ${q(dateOnly(45))}, 'Pune', 'City science fair', 'Families', 150,
-     'A stall showing soil layers in jars.', '', '', 'changes_requested', 'Please add who will staff the stall and for how long.', '', 0),
-    ('opl_demo_approved', 'in', 'cm_demo_apurva', 'usr_demo_leader', 'Mineral Hunt at the Museum', ${q(dateOnly(14))}, 'Pune', 'Deccan College museum', 'Grade 5 to 7 students', 60,
-     'A guided mineral treasure hunt through the museum.', 'Kiran Das', 'Printed worksheets', 'approved', 'Looks great. Share photos afterwards!', '', 0),
-    ('opl_demo_report', 'in', 'cm_demo_apurva', 'usr_demo_leader', 'Earthquake Safety Talk', ${q(dateOnly(-7))}, 'Pune', 'Community hall, Kothrud', 'Parents and children', 80,
-     'Explain why earthquakes happen and what to do.', '', '', 'report_submitted', '',
-     'Around 70 parents and children came. We used a shake table made from jelly to show how buildings respond.\n\nMany families asked for a follow-up session on floods.', 70),
+     'A stall showing soil layers in jars.', '', '', 'changes_requested', 'Please add who will staff the stall and for how long.', '', 0, '[]', NULL),
+    ('opl_demo_approved', 'in', 'cm_demo_apurva', 'usr_demo_leader', 'Mineral Hunt at the Museum', ${q(dateOnly(-3))}, 'Pune', 'Deccan College museum', 'Grade 5 to 7 students', 60,
+     'A guided mineral treasure hunt through the museum.', 'Kiran Das', 'Printed worksheets', 'approved', 'Looks great. Share photos afterwards!', ${q(storyDraft)}, 0, ${q(samplePhotosJson(["cl", "au", "br"]))}, NULL),
+    ('opl_demo_report', 'in', 'cm_demo_apurva', 'usr_demo_leader', 'Earthquake Safety Talk', ${q(dateOnly(-10))}, 'Pune', 'Community hall, Kothrud', 'Parents and children', 80,
+     'Explain why earthquakes happen and what to do.', 'Meera Rao, Arjun Nair', '', 'report_submitted', '', ${q(storyReport)}, 70,
+     ${q(samplePhotosJson(["at", "fi", "by", "ee", "de", "cl", "au", "br"]))}, NULL),
+    ('opl_demo_published', 'in', 'cm_demo_apurva', 'usr_demo_leader', 'Fossils in the Classroom', ${q(dateOnly(-40))}, 'Pune', 'Kothrud school', 'Grade 7 students', 30,
+     'Hands-on fossil sorting and plaster casts.', '', '', 'published', '', ${q(storyPublished)}, 32, ${q(samplePhotosJson(["de", "ee", "at"]))}, 'oi_demo_story'),
     ('opl_demo_ca', 'ca', 'cm_demo_maya', NULL, 'Groundwater in a Bottle', ${q(dateOnly(25))}, 'Montreal', 'Public library', 'Families', 40,
-     'Show how aquifers store water using clear bottles and gravel.', '', '', 'submitted', '', '', 0)`);
+     'Show how aquifers store water using clear bottles and gravel.', '', '', 'submitted', '', '', 0, '[]', NULL)`);
   s.push(`INSERT OR IGNORE INTO access_requests (id, email, firebase_uid, full_name, chapter_code, member_id, message, status) VALUES
     ('acr_demo_meera', 'meera.rao@example.org', 'demo-fb-meera', 'Meera Rao', 'in', 'cm_demo_meera', 'That is me on the India page. I would like to plan an outreach.', 'pending'),
     ('acr_demo_daniel', 'daniel.okafor@example.org', 'demo-fb-daniel', 'Daniel Okafor', 'ke', NULL, 'New youth leader in Nairobi, introduced by Amani.', 'pending')`);

@@ -100,10 +100,10 @@ export const TAB_META: Record<DashboardTabKey, TabMeta> = {
     group: "mine",
     blurb: "Plan outreach, get it approved, then share how it went with photos.",
     steps: [
-      "Press + Plan one and say what you will do, where and when. Save, then Submit for approval.",
-      "When your coordinator approves it, it shows as \"Coming up\" on the website (title, date and town only).",
-      "After the event, write a few lines, add up to 8 photos and press Submit report.",
-      "Your coordinator publishes it as an outreach story with your name on it.",
+      "Press + Plan an outreach, say what you will do, where and when, then Send for approval.",
+      "Once approved, it shows as \"Coming up\" on the website (title, date and town only).",
+      "After the event, open Story & photos: write a summary and paragraphs, add up to 24 photos with captions, and pick a cover.",
+      "Check Preview to see exactly how it will look, then Send for publishing. Your coordinator publishes it with your name.",
     ],
   },
   reviews: {

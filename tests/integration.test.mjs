@@ -1625,6 +1625,7 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     assert.equal((await worker.fetch("http://geohive.local/demo")).status, 404);
     assert.equal((await worker.fetch("http://geohive.local/api/demo/signin?as=admin", { redirect: "manual" })).status, 404);
     assert.equal((await worker.fetch("http://geohive.local/api/demo/reset", { method: "POST" })).status, 404);
+    assert.equal((await worker.fetch("http://geohive.local/api/demo/media/sample/at")).status, 404);
 
     const helpRes = await worker.fetch("http://geohive.local/help");
     assert.equal(helpRes.status, 200);
@@ -2846,6 +2847,10 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     assert.ok(story);
     assert.equal(story.leader_slug, "in-asha-leader");
     assert.equal(story.byline_name, "Youth Leader Asha Leader");
+    // Summary (first paragraph) becomes the lede and is not repeated in the body.
+    assert.equal(story.lede, "Thirty students walked the Lonar crater rim with us and found shocked basalt.");
+    assert.equal(story.body_md, "We ended with a quiz on impact craters.");
+    assert.equal(story.images[0].layout, "lead");
     pub = await (await worker.fetch(url("/api/public/members?slug=in-asha-leader"))).json();
     assert.ok(pub.member.outreach.stories.some((s) => s.slug === publishJson.storySlug));
   });

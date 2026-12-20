@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { ProfileEdit } from "../lib/leaders";
 import type { SessionUser } from "../lib/types";
 import { PLAN_STATUS_LABELS, type PlanView } from "./OutreachPlannerPanel";
+import OutreachStoryPreview from "./OutreachStoryPreview";
 
 interface PageReview {
   memberId: string;
@@ -277,24 +278,25 @@ export default function LeaderReviewsPanel({ onBanner }: Props) {
                   <dd style={{ margin: 0, whiteSpace: "pre-wrap" }}>{p.needs}</dd>
                 </>
               )}
-              {p.status === "report_submitted" && (
-                <>
-                  <dt>Report</dt>
-                  <dd style={{ margin: 0, whiteSpace: "pre-wrap" }}>
-                    {p.reportMd}
-                    {p.actualReach ? `\n\nPeople reached: ${p.actualReach}` : ""}
-                  </dd>
-                </>
-              )}
             </dl>
-            {p.status === "report_submitted" && p.images.length > 0 && (
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(130px, 1fr))", gap: "0.5rem", margin: "0.6rem 0" }}>
-                {p.images.map((img) => (
-                  <figure key={img.url} style={{ margin: 0 }}>
-                    <img src={img.url} alt={img.alt} style={{ width: "100%", aspectRatio: "4 / 3", objectFit: "cover" }} />
-                    <figcaption style={{ fontSize: "0.78rem" }}>{img.caption}</figcaption>
-                  </figure>
-                ))}
+            {p.status === "report_submitted" && (
+              <div style={{ margin: "0.9rem 0" }}>
+                <p className="field-hint" style={{ marginBottom: "0.5rem" }}>
+                  This is exactly how the story will appear on i-gymyouth.org when you publish it ({p.images.length} photo
+                  {p.images.length === 1 ? "" : "s"}).
+                </p>
+                <OutreachStoryPreview
+                  title={p.title}
+                  startsOn={p.startsOn}
+                  place={p.place}
+                  audience={p.audience}
+                  team={p.team}
+                  actualReach={p.actualReach}
+                  reportMd={p.reportMd}
+                  images={p.images}
+                  leaderName={p.leaderName ?? null}
+                  chapterCode={p.chapterCode}
+                />
               </div>
             )}
             <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginTop: "0.6rem" }}>

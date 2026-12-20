@@ -2,6 +2,7 @@
 // review, small public image uploads without Media Library access, and the
 // outreach planner (plan -> approval -> report -> published story).
 import { buildMediaObjectKey, parseB2Config, putB2Object } from "./b2";
+import { splitStory, storyImageLayouts, type PlanImage } from "./outreach-story";
 import { buildMediaPublicUrl, recordMediaAsset } from "./media-server";
 import { sanitizePublicUrl, validateMemberLinks } from "./members";
 import { canManageEvent } from "./rbac";
@@ -188,8 +189,11 @@ export async function readSelfServiceImage(
 export async function storeSelfServiceImage(
   env: GeoHiveEnv,
   user: SessionUser,
-  params: { chapterCode: string; filename: string; contentType: string; bytes: Uint8Array },
+  params: { chapterCode: string; filename: string; contentType: string; bytes: Uint8Array; demo?: boolean },
 ): Promise<{ ok: true; url: string } | { ok: false; status: number; error: string }> {
+  // Demo copies (isDemoMode, checked by the caller) keep uploads in their own
+  // KV store instead of the live B2 bucket.
+  if (params.demo) return storeDemoImage(env, params.contentType, params.bytes);
   if (!parseB2Config(env)) return { ok: false, status: 503, error: "Backblaze B2 is not configured." };
   const ext = params.contentType === "image/png" ? "png" : params.contentType === "image/webp" ? "webp" : "jpg";
   const filename = `${normalizeSlug(params.filename) || "image"}.${ext}`;
@@ -217,19 +221,29 @@ export async function storeSelfServiceImage(
   return { ok: true, url: buildMediaPublicUrl(objectKey) };
 }
 
+/** Demo only: keep an uploaded image in the demo Worker's KV namespace. */
+async function storeDemoImage(
+  env: GeoHiveEnv,
+  contentType: string,
+  bytes: Uint8Array,
+): Promise<{ ok: true; url: string } | { ok: false; status: number; error: string }> {
+  const kv = (env as unknown as { SESSION?: KVNamespace }).SESSION;
+  if (!kv) return { ok: false, status: 503, error: "Photo storage isn't available in this demo." };
+  const ext = contentType === "image/png" ? "png" : contentType === "image/webp" ? "webp" : "jpg";
+  const key = `${crypto.randomUUID().replace(/-/g, "")}.${ext}`;
+  await kv.put(`demo-media/${key}`, bytes, { metadata: { contentType }, expirationTtl: 60 * 60 * 24 * 30 });
+  return { ok: true, url: `/api/demo/media/u/${key}` };
+}
+
 // ---------------------------------------------------------------------------
 // Outreach planner
 // ---------------------------------------------------------------------------
 
 export const PLAN_EDITABLE: ReadonlySet<OutreachPlanStatus> = new Set(["draft", "changes_requested"]);
 export const REPORT_EDITABLE: ReadonlySet<OutreachPlanStatus> = new Set(["approved"]);
-export const MAX_PLAN_IMAGES = 8;
+export const MAX_PLAN_IMAGES = 24;
 
-export interface PlanImage {
-  url: string;
-  alt: string;
-  caption: string;
-}
+export type { PlanImage };
 
 export function isIsoDate(s: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
@@ -393,9 +407,10 @@ export async function publishPlanAsStory(
     if (!taken) break;
     slug = `${base}-${i}`;
   }
-  const images = parsePlanImages(plan.images_json).map((img, i) => ({
+  // Same layout the leader saw in the preview (see outreach-story.ts).
+  const images = storyImageLayouts(parsePlanImages(plan.images_json)).map((img) => ({
     url: img.url,
-    layout: i === 0 ? "lead" : "wide",
+    layout: img.layout,
     alt: img.alt || plan.title,
     caption: img.caption,
   }));
@@ -406,7 +421,11 @@ export async function publishPlanAsStory(
   if (plan.actual_reach > 0) facts.push({ label: "People reached", value: String(plan.actual_reach) });
   if (plan.team) facts.push({ label: "Team", value: plan.team });
 
+  // First paragraph = summary (lede); the rest is the story body, so the
+  // summary is not printed twice on the public page.
+  const story = splitStory(plan.report_md);
   const summary = firstParagraph(plan.report_md, 300);
+  const body = story.paragraphs.join("\n\n");
   const id = `out_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
   await env.DB.prepare(
     `INSERT INTO outreach_items (
@@ -426,8 +445,8 @@ export async function publishPlanAsStory(
       [chapterName, plan.place].filter(Boolean).join(" · "),
       leader ? "An I-GYM outreach led by" : "",
       leader ? `${leader.role_title || "Youth Leader"} ${leader.full_name}` : "",
-      summary,
-      plan.report_md,
+      story.summary || summary,
+      body,
       JSON.stringify(facts),
       JSON.stringify(images),
       actorId,
