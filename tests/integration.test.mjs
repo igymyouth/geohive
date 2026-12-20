@@ -2776,6 +2776,45 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     );
     assert.equal(leaderLink.status, 403);
 
+    // --- Unlink account: the inverse of Link, same chapter gate. Unlinking
+    // restores the Link option (e.g. after an email change); the account
+    // itself is kept, so re-linking the same email needs no new invite.
+    const unlinkAnon = await worker.fetch(url("/api/chapters/in/members/unlink"), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ memberId: newMemberId }),
+    });
+    assert.equal(unlinkAnon.status, 401);
+    const unlinkOtherChapter = await worker.fetch(
+      url("/api/chapters/ca/members/unlink"),
+      json(coordCookie, "POST", { memberId: newMemberId }),
+    );
+    assert.equal(unlinkOtherChapter.status, 403);
+    const leaderUnlink = await worker.fetch(
+      url("/api/chapters/in/members/unlink"),
+      json(leaderCookie, "POST", { memberId: newMemberId }),
+    );
+    assert.equal(leaderUnlink.status, 403);
+    const unlink = await worker.fetch(
+      url("/api/chapters/in/members/unlink"),
+      json(coordCookie, "POST", { memberId: newMemberId }),
+    );
+    assert.equal(unlink.status, 200);
+    const unlinkJson = await unlink.json();
+    assert.equal(unlinkJson.memberId, newMemberId);
+    assert.equal(unlinkJson.unlinkedUserId, linkJson.userId);
+    const unlinkAgain = await worker.fetch(
+      url("/api/chapters/in/members/unlink"),
+      json(coordCookie, "POST", { memberId: newMemberId }),
+    );
+    assert.equal(unlinkAgain.status, 409);
+    const relink = await worker.fetch(
+      url("/api/chapters/in/members/link"),
+      json(coordCookie, "POST", { memberId: newMemberId, email: "ravi.newleader@example.org", sendInvite: false }),
+    );
+    assert.equal(relink.status, 200);
+    assert.equal((await relink.json()).created, false);
+
     // --- Outreach plan lifecycle.
     const created = await worker.fetch(
       url("/api/outreach-plans"),

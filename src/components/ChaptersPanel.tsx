@@ -387,6 +387,25 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
     await loadChaptersAndMembers();
   };
 
+  const handleUnlinkMember = async (m: ChapterMemberRecord) => {
+    const confirmed = window.confirm(
+      `Unlink ${m.full_name}'s GeoHive account? They will no longer be able to edit their own page or plan outreach until you link an account again. The account itself is not deleted, and their public page stays published.`,
+    );
+    if (!confirmed) return;
+    const res = await fetch(`/api/chapters/${encodeURIComponent(m.chapter_code)}/members/unlink`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ memberId: m.id }),
+    });
+    const data = (await res.json().catch(() => ({}))) as { error?: string };
+    if (!res.ok) {
+      onBanner({ kind: "err", text: data.error || "Could not unlink the account." });
+      return;
+    }
+    onBanner({ kind: "ok", text: `Unlinked ${m.full_name}. Use Link account to reconnect an account.` });
+    await loadChaptersAndMembers();
+  };
+
   const handleSaveShowcase = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!selectedCode) return;
@@ -479,6 +498,7 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
             startEditMember={startEditMember}
             handleDeleteMember={handleDeleteMember}
             handleLinkMember={handleLinkMember}
+            handleUnlinkMember={handleUnlinkMember}
             handleExportCsv={handleExportCsv}
           />
 
