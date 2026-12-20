@@ -1,4 +1,5 @@
 import type { APIRoute } from "astro";
+import { isDemoMode } from "../../../../lib/demo";
 import { getRuntimeEnv } from "../../../../lib/cf-env";
 import { requireFeatureAccess } from "../../../../lib/features-server";
 import { writeAuditLog } from "../../../../lib/audit";
@@ -12,7 +13,7 @@ export const prerender = false;
  * page only shows it once the profile edit that references it is saved (and,
  * for non-coordinators, approved).
  */
-export const POST: APIRoute = async ({ request }) => {
+export const POST: APIRoute = async ({ request, url }) => {
   const env = await getRuntimeEnv();
   const gate = await requireFeatureAccess(env, request, "profile");
   if (!gate.ok) return gate.response;
@@ -31,6 +32,7 @@ export const POST: APIRoute = async ({ request }) => {
     filename: `portrait-${member.slug || member.id}`,
     contentType: img.contentType,
     bytes: img.bytes,
+    demo: isDemoMode(env, url),
   });
   if (!stored.ok) return Response.json({ error: stored.error }, { status: stored.status });
 

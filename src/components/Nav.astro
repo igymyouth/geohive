@@ -3,6 +3,7 @@ import { Image } from "astro:assets";
 import LOGO from "../media/logo.png";
 import IGEO_LOGO from "../media/igeo-logo.png";
 import type { SessionUser } from "../lib/types";
+import { getEffectiveBaseRole, isLeadCoordinator } from "../lib/rbac";
 
 interface Props {
   user?: SessionUser | null;
@@ -10,12 +11,33 @@ interface Props {
 
 const { user = null } = Astro.props;
 const current = Astro.url.pathname.replace(/\/$/, "") || "/";
+
+// Round account button (initials) with a dropdown menu, like most professional sites.
+const initials = user
+  ? (user.displayName || user.email)
+      .split(/\s+/)
+      .map((w) => w[0] || "")
+      .slice(0, 2)
+      .join("")
+      .toUpperCase()
+  : "";
+const baseRole = user ? getEffectiveBaseRole(user) : "";
+const canReview = baseRole === "core_admin" || baseRole === "chapter_coordinator";
+const roleLabel = isLeadCoordinator(user)
+  ? "I-GYM Coordinator"
+  : baseRole === "core_admin"
+    ? "Core Admin"
+    : baseRole === "chapter_coordinator"
+      ? `Coordinator · ${(user?.chapterCode || "").toUpperCase()}`
+      : user?.roleName && user.roleName !== "Member"
+        ? user.roleName
+        : "Youth Leader";
 ---
 
 <header class="site-nav">
   <div class="container nav-inner">
     <div class="brand-cluster">
-      <a href="/" class="brand" aria-label="GeoHive — I-GYM Control Centre">
+      <a href="/" class="brand" aria-label="GeoHive home">
         <Image
           src={LOGO}
           alt="I-GYM Logo"
@@ -26,7 +48,7 @@ const current = Astro.url.pathname.replace(/\/$/, "") || "/";
         />
         <span class="brand-text">
           GeoHive
-          <span class="brand-sub">I-GYM Operations &amp; Event Hub</span>
+          <span class="brand-sub">I-GYM events &amp; workspace</span>
         </span>
       </a>
 
@@ -63,12 +85,17 @@ const current = Astro.url.pathname.replace(/\/$/, "") || "/";
         </li>
         <li>
           <a href="/learn" aria-current={current === "/learn" || current.startsWith("/learn/") ? "page" : undefined}>
-            Learn (TLM)
+            Learn
           </a>
         </li>
         <li>
           <a href="/dashboard" aria-current={current.startsWith("/dashboard") ? "page" : undefined}>
-            Control Centre
+            Dashboard
+          </a>
+        </li>
+        <li>
+          <a href="/help" aria-current={current === "/help" ? "page" : undefined}>
+            Help
           </a>
         </li>
         <li class="nav-cta-item">
@@ -91,19 +118,11 @@ const current = Astro.url.pathname.replace(/\/$/, "") || "/";
         </li>
       </ul>
 
-      <div class="nav-actions">
-        {user ? (
-          <a
-            href="/dashboard"
-            class="tag tag--ok nav-user-tag"
-            title={`${user.email} · ${user.roleName || user.role.replace(/_/g, " ")}`}
-          >
-            {user.displayName}
-          </a>
-        ) : (
+      {!user && (
+        <div class="nav-actions">
           <a href="/login" class="btn btn-ghost btn-sm nav-signin-btn">Sign In</a>
-        )}
-      </div>
+        </div>
+      )}
 
       <div class="partner-badge partner-badge-mobile" aria-label="Supported by International GeoScience Education Organisation">
         <span class="partner-label">Supported by</span>
@@ -118,6 +137,33 @@ const current = Astro.url.pathname.replace(/\/$/, "") || "/";
         </a>
       </div>
     </nav>
+
+    {user && (
+      <details class="acct">
+        <summary class="acct-btn" aria-label={`Account menu for ${user.displayName}`} title={user.displayName}>
+          <span class="acct-avatar" aria-hidden="true">{initials}</span>
+        </summary>
+        <div class="acct-menu" role="menu">
+          <div class="acct-head">
+            <span class="acct-avatar acct-avatar--lg" aria-hidden="true">{initials}</span>
+            <div>
+              <strong>{user.displayName}</strong>
+              <span class="acct-email">{user.email}</span>
+              <span class="acct-role">{roleLabel}</span>
+            </div>
+          </div>
+          <a role="menuitem" href="/dashboard#overview">Dashboard</a>
+          <a role="menuitem" href="/dashboard#profile">My page</a>
+          <a role="menuitem" href="/dashboard#outreach">My outreach</a>
+          {canReview && <a role="menuitem" href="/dashboard#reviews">Reviews</a>}
+          <hr />
+          <a role="menuitem" href="/help">Help &amp; guides</a>
+          <a role="menuitem" href="https://i-gymyouth.org" target="_blank" rel="noopener noreferrer">i-gymyouth.org</a>
+          <hr />
+          <button type="button" role="menuitem" class="acct-signout" data-signout>Sign out</button>
+        </div>
+      </details>
+    )}
   </div>
 </header>
 
@@ -276,13 +322,83 @@ const current = Astro.url.pathname.replace(/\/$/, "") || "/";
   }
   .nav-links a.nav-portal-btn:hover .portal-arrow { transform: translate(2px, -2px); }
 
-  .nav-user-tag {
-    max-width: 14rem;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    display: inline-block;
+  /* Account button + dropdown */
+  .acct { position: relative; flex-shrink: 0; }
+  .acct-btn {
+    list-style: none;
+    cursor: pointer;
+    border-radius: 50%;
+    display: block;
   }
+  .acct-btn::-webkit-details-marker { display: none; }
+  .acct-btn:focus-visible { outline: 2px solid var(--rust); outline-offset: 3px; }
+  .acct-avatar {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--rust);
+    color: #fff;
+    font-family: var(--font-body);
+    font-weight: 600;
+    font-size: 0.92rem;
+    letter-spacing: 0.02em;
+    box-shadow: 0 0 0 2px var(--paper), 0 0 0 3px var(--line);
+    transition: box-shadow 0.15s ease;
+  }
+  .acct-btn:hover .acct-avatar,
+  .acct[open] .acct-avatar { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--rust); }
+  .acct-avatar--lg { width: 44px; height: 44px; font-size: 1rem; box-shadow: none; flex-shrink: 0; }
+  .acct-menu {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 0.6rem);
+    width: 260px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    box-shadow: 0 14px 34px rgba(43, 29, 18, 0.16);
+    padding: 0.4rem;
+    z-index: 60;
+  }
+  .acct-head {
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+    padding: 0.6rem 0.6rem 0.75rem;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 0.3rem;
+  }
+  .acct-head strong { display: block; font-size: 0.95rem; color: var(--ink); }
+  .acct-email { display: block; font-size: 0.78rem; color: var(--ink-soft); word-break: break-all; }
+  .acct-role {
+    display: inline-block;
+    margin-top: 0.3rem;
+    font-family: var(--font-mono);
+    font-size: 0.66rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--rust);
+  }
+  .acct-menu a,
+  .acct-menu .acct-signout {
+    display: block;
+    width: 100%;
+    text-align: left;
+    padding: 0.5rem 0.65rem;
+    border-radius: 4px;
+    font: inherit;
+    font-size: 0.92rem;
+    color: var(--ink);
+    text-decoration: none;
+    background: none;
+    border: 0;
+    cursor: pointer;
+  }
+  .acct-menu a:hover,
+  .acct-menu .acct-signout:hover { background: var(--stone); color: var(--rust); }
+  .acct-menu hr { border: 0; border-top: 1px solid var(--line); margin: 0.3rem 0; }
 
   .nav-actions {
     display: flex;
@@ -330,6 +446,7 @@ const current = Astro.url.pathname.replace(/\/$/, "") || "/";
     .nav-links { gap: 1rem; }
     .nav-links li.nav-cta-item { padding-left: 0.9rem; }
     .nav-actions { padding-left: 0.8rem; }
+    .acct { margin-left: 0.25rem; }
     .partner-badge-desktop { padding-left: 0.9rem; }
     .partner-badge-desktop .partner-label,
     .brand-sub { display: none; }
@@ -353,7 +470,11 @@ const current = Astro.url.pathname.replace(/\/$/, "") || "/";
     }
     .nav-toggle {
       display: block;
+      order: 3;
     }
+    .acct { order: 2; margin-left: auto; }
+    .acct-avatar { width: 36px; height: 36px; font-size: 0.85rem; }
+    .acct-menu { position: fixed; right: 0.75rem; left: 0.75rem; top: 4.6rem; width: auto; }
     .nav-row {
       position: absolute;
       top: 100%;

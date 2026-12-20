@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import AddPanel from "./AddPanel";
 import { uploadGeoHiveMedia } from "../lib/client-media";
 import { isCoreAdmin as checkCoreAdmin } from "../lib/rbac";
 import type {
@@ -157,11 +158,90 @@ export default function TlmManagerPanel({ user, events, onBanner }: Props) {
     await loadCollectionDetail(activeCol.id);
   };
 
+  const createFields = (
+    <>
+        <div className="field">
+          <label htmlFor="tlm-title">Title *</label>
+          <input
+            id="tlm-title"
+            required
+            value={colTitle}
+            onChange={(e) => setColTitle(e.target.value)}
+            placeholder="e.g. Field Stratigraphy & Core Logging Pack"
+          />
+        </div>
+        <div className="grid-2">
+          <div className="field">
+            <label htmlFor="tlm-vis">Base Visibility</label>
+            <select
+              id="tlm-vis"
+              value={colVis}
+              onChange={(e) => setColVis(e.target.value as TlmCollectionRecord["visibility"])}
+            >
+              <option value="public">Public (Everyone)</option>
+              <option value="members">GeoHive Members</option>
+              <option value="chapter">Specific Chapter Members</option>
+              <option value="event_participants">Event Participants (via Pass)</option>
+              <option value="private">Private (Explicit Grants Only)</option>
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="tlm-chap">Chapter ISO-2 (optional)</label>
+            <input
+              id="tlm-chap"
+              disabled={!isCoreAdmin}
+              value={isCoreAdmin ? colChapter : user.chapterCode || ""}
+              onChange={(e) => setColChapter(e.target.value)}
+              placeholder="in, ca..."
+            />
+          </div>
+        </div>
+        <div className="field">
+          <label htmlFor="tlm-ev">Attach to Event (optional)</label>
+          <select
+            id="tlm-ev"
+            value={colEventId}
+            onChange={(e) => setColEventId(e.target.value)}
+          >
+            <option value="">-- None --</option>
+            {events.map((ev) => (
+              <option key={ev.id} value={ev.id}>
+                {ev.title} ({ev.id})
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor="tlm-sum">Summary</label>
+          <textarea
+            id="tlm-sum"
+            value={colSummary}
+            onChange={(e) => setColSummary(e.target.value)}
+          />
+        </div>
+        <label style={{ display: "flex", alignItems: "center", gap: "0.45rem", marginBottom: "1rem" }}>
+          <input
+            type="checkbox"
+            checked={colPublished}
+            onChange={(e) => setColPublished(e.target.checked)}
+          />
+          Published
+        </label>
+        <button type="submit" className="btn btn-primary">Create module</button>
+    </>
+  );
+
   return (
-    <div className="grid-2" style={{ alignItems: "start" }}>
+    <div className="panel-stack">
+      <AddPanel label="+ New learning module">
+      <form onSubmit={handleCreateCollection} className="card">
+        <h3 style={{ marginTop: 0 }}>New learning module</h3>
+        {createFields}
+      </form>
+      </AddPanel>
       <div className="card">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1rem" }}>
-          <h3 style={{ margin: 0 }}>TLM Modules ({collections.length})</h3>
+          <h3 style={{ margin: 0 }}>Learning modules ({collections.length})</h3>
           <a href="/learn" className="btn btn-ghost btn-sm">Open /learn</a>
         </div>
 
@@ -350,7 +430,7 @@ export default function TlmManagerPanel({ user, events, onBanner }: Props) {
             </div>
 
             <div className="card" style={{ background: "var(--stone)" }}>
-              <h4 style={{ marginTop: 0 }}>Fine-Grained Access Grants ({grants.length})</h4>
+              <h4 style={{ marginTop: 0 }}>Who can open this ({grants.length})</h4>
               <ul style={{ paddingLeft: "1.2rem" }}>
                 {grants.map((g) => (
                   <li key={g.id} className="mono" style={{ fontSize: "0.8rem", marginBottom: "0.3rem" }}>
@@ -387,7 +467,7 @@ export default function TlmManagerPanel({ user, events, onBanner }: Props) {
                     >
                       <option value="event">Event ID</option>
                       <option value="chapter">Chapter ISO-2</option>
-                      <option value="role">RBAC Role</option>
+                      <option value="role">Role</option>
                       <option value="user">User ID</option>
                     </select>
                   </div>
@@ -414,84 +494,13 @@ export default function TlmManagerPanel({ user, events, onBanner }: Props) {
                     </select>
                   </div>
                 </div>
-                <button type="submit" className="btn btn-primary btn-sm">Add Grant Rule</button>
+                <button type="submit" className="btn btn-primary btn-sm">Add access rule</button>
               </form>
             </div>
           </div>
         )}
       </div>
 
-      <form onSubmit={handleCreateCollection} className="card">
-        <h3 style={{ marginTop: 0 }}>Create TLM Collection / Module</h3>
-        <div className="field">
-          <label htmlFor="tlm-title">Title *</label>
-          <input
-            id="tlm-title"
-            required
-            value={colTitle}
-            onChange={(e) => setColTitle(e.target.value)}
-            placeholder="e.g. Field Stratigraphy & Core Logging Pack"
-          />
-        </div>
-        <div className="grid-2">
-          <div className="field">
-            <label htmlFor="tlm-vis">Base Visibility</label>
-            <select
-              id="tlm-vis"
-              value={colVis}
-              onChange={(e) => setColVis(e.target.value as TlmCollectionRecord["visibility"])}
-            >
-              <option value="public">Public (Everyone)</option>
-              <option value="members">GeoHive Members</option>
-              <option value="chapter">Specific Chapter Members</option>
-              <option value="event_participants">Event Participants (via Pass)</option>
-              <option value="private">Private (Explicit Grants Only)</option>
-            </select>
-          </div>
-          <div className="field">
-            <label htmlFor="tlm-chap">Chapter ISO-2 (optional)</label>
-            <input
-              id="tlm-chap"
-              disabled={!isCoreAdmin}
-              value={isCoreAdmin ? colChapter : user.chapterCode || ""}
-              onChange={(e) => setColChapter(e.target.value)}
-              placeholder="in, ca..."
-            />
-          </div>
-        </div>
-        <div className="field">
-          <label htmlFor="tlm-ev">Attach to Event (optional)</label>
-          <select
-            id="tlm-ev"
-            value={colEventId}
-            onChange={(e) => setColEventId(e.target.value)}
-          >
-            <option value="">-- None --</option>
-            {events.map((ev) => (
-              <option key={ev.id} value={ev.id}>
-                {ev.title} ({ev.id})
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor="tlm-sum">Summary</label>
-          <textarea
-            id="tlm-sum"
-            value={colSummary}
-            onChange={(e) => setColSummary(e.target.value)}
-          />
-        </div>
-        <label style={{ display: "flex", alignItems: "center", gap: "0.45rem", marginBottom: "1rem" }}>
-          <input
-            type="checkbox"
-            checked={colPublished}
-            onChange={(e) => setColPublished(e.target.checked)}
-          />
-          Published
-        </label>
-        <button type="submit" className="btn btn-primary">Create Collection</button>
-      </form>
     </div>
   );
 }

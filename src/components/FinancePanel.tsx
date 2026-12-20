@@ -406,7 +406,8 @@ export default function FinancePanel({ user, onBanner }: Props) {
 
       <FinancePeopleCard rows={responsibleRows} people={people} portfolioMap={portfolioMap} />
 
-      <div className="grid-2" style={{ alignItems: "start" }}>
+      {/* The ledger takes the full width unless there is an entry form beside it. */}
+      <div className={submittablePortfolios.length > 0 ? "grid-2 grid-2--list" : undefined} style={{ alignItems: "start" }}>
         <FinanceLedgerCard
           portfolios={portfolios}
           visibleEntries={visibleEntries}

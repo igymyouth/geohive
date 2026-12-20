@@ -78,7 +78,7 @@ export default function RequestAccessForm({ onCancel }: Props) {
         <span className="eyebrow">Request sent</span>
         <h2 style={{ fontSize: "1.5rem" }}>Thanks, {fullName.split(" ")[0]}!</h2>
         <p>
-          Your request went to the {sentTo} chapter coordinators. Once they approve it you'll get an email, and you can
+          Your request for {sentTo} went to the I-GYM coordinator. Once it's approved you'll get an email, and you can
           sign in here with the same account{profile?.email ? ` (${profile.email})` : ""}.
         </p>
       </div>

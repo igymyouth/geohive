@@ -6,6 +6,8 @@ interface Props {
   chapters: Array<ChapterRecord & { member_count: number }>;
   rosterUsers: DbUser[];
   isCoreAdmin: boolean;
+  /** Core Admins and the I-GYM-wide coordinator may add members to any chapter. */
+  canPickChapter?: boolean;
   editingMemberId: string | null;
   memChapter: string;
   setMemChapter: Setter<string>;
@@ -35,7 +37,7 @@ interface Props {
 
 export default function MemberFormPanel(props: Props) {
   const {
-    chapters, rosterUsers, isCoreAdmin, editingMemberId,
+    chapters, rosterUsers, isCoreAdmin, canPickChapter = isCoreAdmin, editingMemberId,
     memChapter, setMemChapter, memName, setMemName, memRole, setMemRole,
     memSlug, setMemSlug, memUserId, setMemUserId, memInstitution, setMemInstitution,
     memBio, setMemBio, memContact, setMemContact, memSortOrder, setMemSortOrder,
@@ -46,7 +48,7 @@ export default function MemberFormPanel(props: Props) {
             <form onSubmit={onSubmit} className="card">
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
                 <h4 style={{ marginTop: 0 }}>
-                  {editingMemberId ? `Edit Full Profile: ${memName}` : "Add Member Row"}
+                  {editingMemberId ? `Edit member · ${memName}` : "Add a member"}
                 </h4>
                 {editingMemberId && (
                   <button type="button" className="btn btn-ghost btn-sm" onClick={onCancelEdit}>
@@ -61,7 +63,7 @@ export default function MemberFormPanel(props: Props) {
                   <select
                     id="mem-ch"
                     required
-                    disabled={!isCoreAdmin || Boolean(editingMemberId)}
+                    disabled={!canPickChapter || Boolean(editingMemberId)}
                     value={memChapter}
                     onChange={(e) => setMemChapter(e.target.value)}
                   >
@@ -104,7 +106,7 @@ export default function MemberFormPanel(props: Props) {
                 </div>
                 {isCoreAdmin && (
                   <div className="field">
-                    <label htmlFor="mem-uid">Correlated GeoHive User</label>
+                    <label htmlFor="mem-uid">Linked GeoHive account</label>
                     <select id="mem-uid" value={memUserId} onChange={(e) => setMemUserId(e.target.value)}>
                       <option value="">-- Unlinked --</option>
                       {rosterUsers.map((u) => (

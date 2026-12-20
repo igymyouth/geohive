@@ -57,7 +57,7 @@ export default function EventFormPanel(props: Props) {
             <form onSubmit={onSubmit} className="card">
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
                 <h3 style={{ marginTop: 0 }}>
-                  {editingSlug ? `Edit Event (/${editingSlug})` : "Schedule New Event"}
+                  {editingSlug ? `Edit event · /${editingSlug}` : "New event"}
                 </h3>
                 {editingSlug && (
                   <button type="button" onClick={onCancelEdit} className="btn btn-ghost btn-sm">

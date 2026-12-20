@@ -2,7 +2,7 @@ import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../lib/cf-env";
 import { requireFeatureAccess } from "../../../lib/features-server";
 import { writeAuditLog } from "../../../lib/audit";
-import { isCoreAdmin } from "../../../lib/rbac";
+import { hasAllChapterScope } from "../../../lib/rbac";
 import { normalizeChapterCode } from "../../../lib/validation";
 import {
   canManageLinkRow,
@@ -59,7 +59,8 @@ export const GET: APIRoute = async ({ request }) => {
   const gate = await requireFeatureAccess(env, request, "links");
   if (!gate.ok) return gate.response;
   const user = gate.user;
-  const admin = isCoreAdmin(user);
+  // All chapters for Core Admins and the I-GYM-wide coordinator.
+  const admin = hasAllChapterScope(user);
 
   const [profilesRes, linksRes, statsRes] = await Promise.all([
     env.DB.prepare("SELECT * FROM link_profiles ORDER BY handle ASC LIMIT 100").all<LinkProfileRecord>(),
@@ -104,7 +105,8 @@ export const POST: APIRoute = async ({ request }) => {
   const gate = await requireFeatureAccess(env, request, "links");
   if (!gate.ok) return gate.response;
   const user = gate.user;
-  const admin = isCoreAdmin(user);
+  // All chapters for Core Admins and the I-GYM-wide coordinator.
+  const admin = hasAllChapterScope(user);
 
   const body = (await request.json().catch(() => ({}))) as LinkPayload;
   const title = String(body.title ?? "").trim();
@@ -240,7 +242,8 @@ export const PATCH: APIRoute = async ({ request }) => {
   const gate = await requireFeatureAccess(env, request, "links");
   if (!gate.ok) return gate.response;
   const user = gate.user;
-  const admin = isCoreAdmin(user);
+  // All chapters for Core Admins and the I-GYM-wide coordinator.
+  const admin = hasAllChapterScope(user);
 
   const body = (await request.json().catch(() => ({}))) as LinkPayload;
   const id = String(body.id ?? "").trim();

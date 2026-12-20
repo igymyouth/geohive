@@ -27,7 +27,7 @@ export default function FinancePeopleCard({ rows, people, portfolioMap }: Props)
 
   return (
     <div className="card">
-      <h3 style={{ marginTop: 0 }}>Responsible Spending by Project ({sorted.length})</h3>
+      <h3 style={{ marginTop: 0 }}>Spending by person ({sorted.length})</h3>
       <p style={{ marginTop: 0, fontSize: "0.78rem", color: "var(--ink-soft)" }}>
         Totals grouped by responsible assignee (falling back to the submitter when unassigned), per
         portfolio. Committed = pending/approved outflows not yet paid.

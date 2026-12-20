@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { chapterFlagUrl } from "../lib/members";
 import type { DraftRowPatch } from "../lib/chapters-csv";
 import type { ChapterMemberRecord, ChapterRecord, DbUser } from "../lib/types";
@@ -56,59 +57,132 @@ export default function MemberSheetTable(props: Props) {
     handleUnlinkMember,
     handleExportCsv,
   } = props;
+  // Simple list by default; the editable spreadsheet is one click away.
+  const [mode, setMode] = useState<"list" | "sheet">(dirtyCount > 0 ? "sheet" : "list");
 
   return (
           <div className="card">
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap", marginBottom: "0.9rem" }}>
+            <div className="members-head">
               <div>
-                <h3 style={{ margin: 0 }}>
-                  Members Directory Sheet ({filteredMembers.length}
-                  {filteredMembers.length !== allMembers.length ? ` of ${allMembers.length}` : ""})
+                <h3>
+                  Members <span className="members-count">{filteredMembers.length}{filteredMembers.length !== allMembers.length ? ` of ${allMembers.length}` : ""}</span>
                 </h3>
-                <p style={{ margin: 0, fontSize: "0.84rem" }}>
-                  Spreadsheet-style editor replacing <em>GYM members 2026 Updated list</em>. Edit any allowed cell
-                  inline and click <strong>Save</strong>.
+                <p className="members-sub">
+                  {mode === "list"
+                    ? "Press Edit to change someone's details, or Link account so they can sign in."
+                    : "Edit cells directly, then press Save on that row."}
                 </p>
               </div>
-              <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexWrap: "wrap" }}>
-                {dirtyCount > 0 && <span className="tag tag--warn">{dirtyCount} unsaved row(s)</span>}
+              <div className="members-actions">
+                {dirtyCount > 0 && <span className="tag tag--warn">{dirtyCount} unsaved</span>}
+                <div className="seg" role="group" aria-label="View">
+                  <button type="button" className={`btn btn-sm ${mode === "list" ? "btn-primary" : "btn-ghost"}`} onClick={() => setMode("list")}>
+                    List
+                  </button>
+                  <button type="button" className={`btn btn-sm ${mode === "sheet" ? "btn-primary" : "btn-ghost"}`} onClick={() => setMode("sheet")}>
+                    Edit as table
+                  </button>
+                </div>
                 <button type="button" onClick={handleExportCsv} className="btn btn-ghost btn-sm">
                   Export CSV
                 </button>
               </div>
             </div>
 
-            <div className="grid-3" style={{ marginBottom: "0.9rem", alignItems: "end" }}>
-              <div className="field" style={{ marginBottom: 0 }}>
-                <label htmlFor="sheet-search">Filter / Search</label>
-                <input
-                  id="sheet-search"
-                  value={sheetSearch}
-                  onChange={(e) => setSheetSearch(e.target.value)}
-                  placeholder="Name, country, email, role, school..."
-                />
-              </div>
-              <div className="field" style={{ marginBottom: 0 }}>
-                <label htmlFor="sheet-chapter">Chapter Column Filter</label>
-                <select
-                  id="sheet-chapter"
-                  value={sheetChapterFilter}
-                  onChange={(e) => setSheetChapterFilter(e.target.value)}
-                >
-                  <option value="">All Chapters ({allMembers.length})</option>
-                  {chapters.map((c) => (
-                    <option key={c.code} value={c.code}>
-                      {c.name} ({c.code.toUpperCase()}) — {c.member_count}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <label style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem", marginBottom: "0.45rem", cursor: "pointer" }}>
+            <div className="members-filters">
+              <input
+                id="sheet-search"
+                aria-label="Search members"
+                value={sheetSearch}
+                onChange={(e) => setSheetSearch(e.target.value)}
+                placeholder="Search by name, school, email…"
+              />
+              <select id="sheet-chapter" aria-label="Chapter" value={sheetChapterFilter} onChange={(e) => setSheetChapterFilter(e.target.value)}>
+                <option value="">All chapters ({allMembers.length})</option>
+                {chapters.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.name} ({c.member_count})
+                  </option>
+                ))}
+              </select>
+              <label className="members-check">
                 <input type="checkbox" checked={leadsOnly} onChange={(e) => setLeadsOnly(e.target.checked)} />
-                Chapter Leads Only
+                Chapter leads only
               </label>
             </div>
 
+            {mode === "list" && (
+              <div className="table-wrap">
+                <table className="data-table members-list">
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>Chapter</th>
+                      <th>Role</th>
+                      <th>School or organisation</th>
+                      <th>Status</th>
+                      <th aria-label="Actions" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredMembers.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="members-empty">No members match. Try another search or chapter.</td>
+                      </tr>
+                    ) : (
+                      filteredMembers.map((m) => {
+                        const editable = canEditChapter(m.chapter_code);
+                        const flagImg = chapterFlagUrl(m.chapter_code);
+                        const countryName = countryNameByCode.get(m.chapter_code.toLowerCase()) || m.chapter_code.toUpperCase();
+                        return (
+                          <tr key={m.id}>
+                            <td>
+                              <strong>{m.full_name}</strong>
+                              {m.is_lead === 1 && <span className="tag members-lead">Lead</span>}
+                            </td>
+                            <td>
+                              <span className="members-chapter">
+                                {flagImg && <img src={flagImg} alt="" width={20} height={14} className="chapter-flag-img" />}
+                                {countryName}
+                              </span>
+                            </td>
+                            <td>{m.role_title || "—"}</td>
+                            <td className="members-muted">{m.institution || "—"}</td>
+                            <td>
+                              <span className={`tag ${m.published === 1 ? "tag--ok" : ""}`}>{m.published === 1 ? "On website" : "Hidden"}</span>
+                              {m.user_id && <span className="tag members-acct">Can sign in</span>}
+                            </td>
+                            <td className="members-row-actions">
+                              {editable && (
+                                <>
+                                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => startEditMember(m)}>
+                                    Edit
+                                  </button>
+                                  {!m.user_id ? (
+                                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => handleLinkMember(m)} title="Let this person sign in to edit their page and plan outreach">
+                                      Link account
+                                    </button>
+                                  ) : (
+                                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => handleUnlinkMember(m)} title="Stop this account from editing the page; the page stays published">
+                                      Unlink account
+                                    </button>
+                                  )}
+                                  <button type="button" className="members-delete" onClick={() => handleDeleteMember(m)} aria-label={`Delete ${m.full_name}`} title="Delete">
+                                    Delete
+                                  </button>
+                                </>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {mode === "sheet" && (
             <div className="table-wrap" style={{ maxHeight: "560px", overflowY: "auto" }}>
               <table className="data-table">
                 <thead>
@@ -302,7 +376,7 @@ export default function MemberSheetTable(props: Props) {
                                   onClick={() => startEditMember(m)}
                                   className="btn btn-ghost btn-sm"
                                 >
-                                  Bio
+                                  Edit
                                 </button>
                                 {!m.user_id && (
                                   <button
@@ -329,7 +403,7 @@ export default function MemberSheetTable(props: Props) {
                                   onClick={() => handleDeleteMember(m)}
                                   className="btn btn-ghost btn-sm"
                                 >
-                                  Del
+                                  Delete
                                 </button>
                               </div>
                             )}
@@ -341,6 +415,7 @@ export default function MemberSheetTable(props: Props) {
                 </tbody>
               </table>
             </div>
+            )}
           </div>
   );
 }

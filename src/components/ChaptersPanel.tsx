@@ -11,11 +11,12 @@ import {
   parseBulkMemberLine,
 } from "../lib/chapters-csv";
 import MemberSheetTable, { type DraftRowPatch } from "./MemberSheetTable";
+import AddPanel from "./AddPanel";
 import MemberFormPanel from "./MemberFormPanel";
 import BulkImportPanel from "./BulkImportPanel";
 import ChapterListCard from "./ChapterListCard";
 import ChapterShowcaseCard from "./ChapterShowcaseCard";
-import { isCoreAdmin as checkCoreAdmin } from "../lib/rbac";
+import { hasAllChapterScope, isCoreAdmin as checkCoreAdmin } from "../lib/rbac";
 import type {
   ChapterMemberRecord,
   ChapterRecord,
@@ -34,6 +35,8 @@ type SubView = "sheet" | "chapters" | "cms_events" | "pages";
 
 export default function ChaptersPanel({ user, onBanner }: Props) {
   const isCoreAdmin = checkCoreAdmin(user);
+  // Core Admins and the I-GYM-wide coordinator work across every chapter.
+  const allChapters = hasAllChapterScope(user);
   const [subView, setSubView] = useState<SubView>("sheet");
 
   const [chapters, setChapters] = useState<Array<ChapterRecord & { member_count: number }>>([]);
@@ -44,7 +47,7 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
 
   // Sheet Filters & Inline Drafts
   const [sheetSearch, setSheetSearch] = useState("");
-  const [sheetChapterFilter, setSheetChapterFilter] = useState(isCoreAdmin ? "" : user.chapterCode || "");
+  const [sheetChapterFilter, setSheetChapterFilter] = useState(allChapters ? "" : user.chapterCode || "");
   const [leadsOnly, setLeadsOnly] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, DraftRowPatch>>({});
   const [savingRowId, setSavingRowId] = useState<string | null>(null);
@@ -122,8 +125,8 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
 
   const canEditChapter = useCallback(
     (code: string) =>
-      isCoreAdmin || Boolean(user.chapterCode && code.toLowerCase() === user.chapterCode.toLowerCase()),
-    [isCoreAdmin, user.chapterCode],
+      allChapters || Boolean(user.chapterCode && code.toLowerCase() === user.chapterCode.toLowerCase()),
+    [allChapters, user.chapterCode],
   );
 
   const countryNameByCode = useMemo(() => {
@@ -434,7 +437,7 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
-        <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap" }}>
+        <div className="subtabs" role="group" aria-label="Chapter & members sections">
           <button
             type="button"
             onClick={() => setSubView("sheet")}
@@ -462,14 +465,14 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
               onClick={() => setSubView("pages")}
               className={`btn btn-sm ${subView === "pages" ? "btn-primary" : "btn-ghost"}`}
             >
-              Normal Pages CMS
+              Site pages
             </button>
           )}
         </div>
 
         {isCoreAdmin && (
           <button type="button" onClick={handleImportFirestore} className="btn btn-ghost btn-sm">
-            Sync from igymweb Firestore
+            Import from i-gymyouth.org
           </button>
         )}
       </div>
@@ -502,11 +505,14 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
             handleExportCsv={handleExportCsv}
           />
 
-          <div className="grid-2" style={{ alignItems: "start" }}>
+          {/* Add / import forms stay closed until asked for; editing opens the form. */}
+          <div className="add-row">
+            <AddPanel label="+ Add a member" forceOpen={Boolean(editingMemberId)} onClose={resetMemberForm}>
             <MemberFormPanel
               chapters={chapters}
               rosterUsers={rosterUsers}
               isCoreAdmin={isCoreAdmin}
+              canPickChapter={allChapters}
               editingMemberId={editingMemberId}
               memChapter={memChapter}
               setMemChapter={setMemChapter}
@@ -533,7 +539,9 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
               onSubmit={handleAddOrUpdateMember}
               onCancelEdit={resetMemberForm}
             />
+            </AddPanel>
 
+            <AddPanel label="Import several from a spreadsheet">
             <BulkImportPanel
               bulkText={bulkText}
               setBulkText={setBulkText}
@@ -542,6 +550,7 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
               importingBulk={importingBulk}
               onSubmit={handleBulkPasteImport}
             />
+            </AddPanel>
           </div>
         </div>
       )}

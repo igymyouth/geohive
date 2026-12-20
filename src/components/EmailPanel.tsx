@@ -151,10 +151,10 @@ export default function EmailPanel({ onBanner }: Props) {
 
   return (
     <div className="card">
-      <h3 style={{ marginTop: 0 }}>Email Oracle</h3>
+      <h3 style={{ marginTop: 0 }}>Emails to approve</h3>
       <p style={{ fontSize: "0.84rem" }}>
         Human-authored event/broadcast mail queues here first and is only sent after a Core Admin
-        approves it. Senders need the <code>email</code> capability (RBAC &amp; Roles, default off);
+        approves it. Senders need the <code>email</code> capability (People &amp; roles, off by default);
         approving is Core-Admin-only. System mail (registration confirmations, TLM, digests,
         keepalive, roster invites) sends immediately and is still recorded here for audit.
       </p>

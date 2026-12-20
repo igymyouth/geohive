@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import AddPanel from "./AddPanel";
 import { isCoreAdmin as checkCoreAdmin } from "../lib/rbac";
 import type { GeoLinkKind, GeoLinkRecord, LinkProfileRecord, SessionUser } from "../lib/types";
 
@@ -245,20 +246,20 @@ export default function LinksPanel({ user, onBanner }: Props) {
   return (
     <div style={{ display: "grid", gap: "1.5rem" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem" }}>
-        <div style={{ display: "flex", gap: "0.5rem" }}>
+        <div className="subtabs" role="group" aria-label="Short links sections">
           <button
             type="button"
             className={`btn btn-sm ${subTab === "links" ? "btn-primary" : "btn-ghost"}`}
             onClick={() => setSubTab("links")}
           >
-            Links, Shortlinks &amp; QR ({links.length})
+            Links &amp; QR codes ({links.length})
           </button>
           <button
             type="button"
             className={`btn btn-sm ${subTab === "profiles" ? "btn-primary" : "btn-ghost"}`}
             onClick={() => setSubTab("profiles")}
           >
-            Linktree Profiles ({profiles.length})
+            Link pages ({profiles.length})
           </button>
         </div>
 
@@ -268,9 +269,10 @@ export default function LinksPanel({ user, onBanner }: Props) {
       </div>
 
       {subTab === "links" ? (
-        <div className="grid-2" style={{ alignItems: "start" }}>
+        <div className="panel-stack">
+          <AddPanel label="+ New link or short link" forceOpen={Boolean(editingId)} onClose={resetForm}>
           <form className="card" onSubmit={handleSaveLink}>
-            <h3 style={{ marginBottom: "0.9rem" }}>{editingId ? "Edit Link / Shortlink" : "Create Link / Shortlink"}</h3>
+            <h3 style={{ marginBottom: "0.9rem" }}>{editingId ? "Edit link" : "New link"}</h3>
 
             <div className="grid-2">
               <div className="field">
@@ -398,6 +400,7 @@ export default function LinksPanel({ user, onBanner }: Props) {
               )}
             </div>
           </form>
+          </AddPanel>
 
           <div style={{ display: "grid", gap: "1rem" }}>
             {qrLink && (
@@ -451,7 +454,7 @@ export default function LinksPanel({ user, onBanner }: Props) {
             )}
 
             <div className="card">
-              <h3 style={{ marginBottom: "0.75rem" }}>Published Links &amp; Shortlinks</h3>
+              <h3 style={{ marginBottom: "0.75rem" }}>Links and short links</h3>
               {loading ? (
                 <p>Loading links...</p>
               ) : links.length === 0 ? (
@@ -505,9 +508,10 @@ export default function LinksPanel({ user, onBanner }: Props) {
           </div>
         </div>
       ) : (
-        <div className="grid-2" style={{ alignItems: "start" }}>
+        <div className="panel-stack">
+          <AddPanel label="+ New or edit a link page">
           <form className="card" onSubmit={handleSaveProfile}>
-            <h3 style={{ marginBottom: "0.9rem" }}>Create / Update Linktree Profile</h3>
+            <h3 style={{ marginBottom: "0.9rem" }}>Link page</h3>
             <div className="field">
               <label>Handle (global or ISO-2 e.g. ca, in)</label>
               <input value={profHandle} onChange={(e) => setProfHandle(e.target.value)} required />
@@ -535,12 +539,13 @@ export default function LinksPanel({ user, onBanner }: Props) {
               </div>
             </div>
             <button type="submit" className="btn btn-primary btn-sm" disabled={saving}>
-              {saving ? "Saving..." : "Save Profile"}
+              {saving ? "Saving..." : "Save link page"}
             </button>
           </form>
+          </AddPanel>
 
           <div className="card">
-            <h3 style={{ marginBottom: "0.75rem" }}>Active Linktree Profiles</h3>
+            <h3 style={{ marginBottom: "0.75rem" }}>Link pages</h3>
             <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: "0.6rem" }}>
               {profiles.map((p) => (
                 <li key={p.id} style={{ border: "1px solid var(--line)", padding: "0.75rem" }}>

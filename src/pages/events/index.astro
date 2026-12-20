@@ -42,10 +42,10 @@ const past = events.filter((e) => new Date(e.starts_at).getTime() < now).reverse
 <Layout title="Events" user={user}>
   <section class="intro">
     <div class="container">
-      <span class="eyebrow">Centralized Schedule</span>
-      <h1>I-GYM Events &amp; Workshops</h1>
-      <p>
-        Live event directory synced directly from GeoHive's database.
+      <span class="eyebrow">Events</span>
+      <h1>Workshops, talks &amp; field days</h1>
+      <p class="lede">
+        Run by I-GYM chapters around the world. Registration takes a minute and needs no account.
         {chapterFilter && (
           <span>
             {" "}Filtering by chapter <strong>{chapterFilter.toUpperCase()}</strong>.{" "}
@@ -60,22 +60,18 @@ const past = events.filter((e) => new Date(e.starts_at).getTime() < now).reverse
     <div class="container">
       {dbError && (
         <div class="notice notice--err" style="margin-bottom: 1.5rem;">
-          Unable to query events: {dbError}
+          Events can't be loaded right now. Please try again in a few minutes.
         </div>
       )}
 
-      <div style="margin-bottom: 2.5rem;">
-        <EventCalendar
-          client:load
-          events={events}
-          icsHref={chapterFilter ? `/api/public/events.ics?chapter=${encodeURIComponent(chapterFilter)}` : "/api/public/events.ics"}
-        />
+      <div class="list-head">
+        <h2>Upcoming events</h2>
+        <span class="tag">{upcoming.length}</span>
       </div>
-
-      <h2>Upcoming ({upcoming.length})</h2>
       {upcoming.length === 0 ? (
         <div class="card" style="margin-bottom: 2.5rem;">
-          <p style="margin: 0;">No upcoming public events match this view.</p>
+          <h3 class="empty-title">Nothing scheduled right now</h3>
+          <p style="margin: 0; color: var(--ink-soft);">New events are added regularly. Check the calendar below or come back soon.</p>
         </div>
       ) : (
         <div class="grid-2" style="margin-bottom: 3rem;">
@@ -94,13 +90,13 @@ const past = events.filter((e) => new Date(e.starts_at).getTime() < now).reverse
               <div class="event-actions">
                 <span class="mono" style="font-size: 0.82rem; color: var(--ink-soft);">
                   {ev.registration_required === 0
-                    ? "No registration required"
+                    ? "No registration needed"
                     : ev.capacity
-                      ? `${ev.registered_count} / ${ev.capacity} seats`
+                      ? `${ev.registered_count} / ${ev.capacity} places taken`
                       : `${ev.registered_count} registered`}
                 </span>
                 <a href={`/events/${ev.slug}`} class="btn btn-primary btn-sm">
-                  {ev.registration_required === 0 ? "View Details" : "Open & Register"}
+                  {ev.registration_required === 0 ? "View details" : "Details & register"}
                 </a>
               </div>
             </article>
@@ -108,10 +104,24 @@ const past = events.filter((e) => new Date(e.starts_at).getTime() < now).reverse
         </div>
       )}
 
+      <div class="list-head">
+        <h2>Calendar</h2>
+      </div>
+      <div style="margin-bottom: 3rem;">
+        <EventCalendar
+          client:load
+          events={events}
+          icsHref={chapterFilter ? `/api/public/events.ics?chapter=${encodeURIComponent(chapterFilter)}` : "/api/public/events.ics"}
+        />
+      </div>
+
       {past.length > 0 && (
         <>
           <hr class="sheet-rule" style="margin-bottom: 2rem;" />
-          <h2>Past Events ({past.length})</h2>
+          <div class="list-head">
+            <h2>Past events</h2>
+            <span class="tag">{past.length}</span>
+          </div>
           <div class="grid-3">
             {past.map((ev) => (
               <article class="card">
@@ -137,6 +147,10 @@ const past = events.filter((e) => new Date(e.starts_at).getTime() < now).reverse
 
 <style>
   .section-pad { padding-block: 2.5rem; }
+  .intro .lede { font-size: var(--step-1); max-width: 56ch; }
+  .list-head { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1rem; }
+  .list-head h2 { font-size: var(--step-2); margin: 0; }
+  .empty-title { font-size: 1.2rem; margin: 0 0 0.3rem; }
   .event-item { display: flex; flex-direction: column; }
   .event-tags { display: flex; gap: 0.45rem; flex-wrap: wrap; margin-bottom: 0.65rem; }
   .event-item h3 { font-size: 1.45rem; margin-bottom: 0.35rem; }

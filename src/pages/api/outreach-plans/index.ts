@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../lib/cf-env";
 import { requireFeatureAccess } from "../../../lib/features-server";
-import { isCoreAdmin } from "../../../lib/rbac";
+import { hasAllChapterScope, isCoreAdmin } from "../../../lib/rbac";
 import { writeAuditLog } from "../../../lib/audit";
 import { buildPlanFields, getLinkedMember, serializePlan, type PlanFieldsBody } from "../../../lib/leaders";
 import type { OutreachPlanRecord } from "../../../lib/types";
@@ -24,7 +24,8 @@ export const GET: APIRoute = async ({ request, url }) => {
   const headers = { "cache-control": "no-store" };
 
   if (url.searchParams.get("scope") === "review") {
-    const admin = isCoreAdmin(user);
+    // Every chapter for Core Admins and the I-GYM-wide coordinator (who also needs cms).
+    const admin = isCoreAdmin(user) || (hasAllChapterScope(user) && Boolean(gate.capabilities.cms));
     if (!admin && !(gate.capabilities.cms && user.chapterCode)) {
       return Response.json({ error: "Forbidden." }, { status: 403 });
     }
@@ -54,7 +55,7 @@ export const POST: APIRoute = async ({ request }) => {
   const member = await getLinkedMember(env.DB, user.id);
   if (!member) {
     return Response.json(
-      { error: "Your account is not linked to a youth leader record yet. Ask your chapter coordinator to link it." },
+      { error: "Your account is not linked to a youth leader record yet. Ask your coordinator to link it." },
       { status: 404 },
     );
   }

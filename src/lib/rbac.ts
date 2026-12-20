@@ -32,8 +32,7 @@ export function normalizeRoleSlug(raw: string): string {
     .slice(0, 48);
 }
 
-export function getEffectiveBaseRole(user: SessionUser | null): BaseUserRole {
-  if (!user) return "member";
+function rawBaseRole(user: SessionUser): BaseUserRole {
   if (
     user.baseRole === "core_admin" ||
     user.baseRole === "chapter_coordinator" ||
@@ -45,6 +44,22 @@ export function getEffectiveBaseRole(user: SessionUser | null): BaseUserRole {
     return user.role;
   }
   return "member";
+}
+
+/**
+ * The I-GYM coordinator: a chapter_coordinator with no chapter assigned. They
+ * lead the organisation, so they hold the same powers as a Core Admin (see
+ * getEffectiveBaseRole); screens still call them "I-GYM Coordinator".
+ */
+export function isLeadCoordinator(user: SessionUser | null): boolean {
+  return Boolean(user && rawBaseRole(user) === "chapter_coordinator" && !user.chapterCode);
+}
+
+export function getEffectiveBaseRole(user: SessionUser | null): BaseUserRole {
+  if (!user) return "member";
+  // The I-GYM coordinator leads the organisation: full (Core Admin) powers.
+  if (isLeadCoordinator(user)) return "core_admin";
+  return rawBaseRole(user);
 }
 
 export function roleBaseRank(base: string | null | undefined): number {
@@ -194,8 +209,10 @@ export function resolveUserCapabilities(
     links: isAdmin || isCoord,
   };
 
-  // Layer role-table capabilities (editable for all roles including system roles)
-  const roleCaps = user.roleCapabilities ?? {};
+  // Layer role-table capabilities (editable for all roles including system roles).
+  // The I-GYM coordinator's row is the one-chapter coordinator template, which
+  // would switch off admin features, so it is skipped for them.
+  const roleCaps = isLeadCoordinator(user) ? {} : (user.roleCapabilities ?? {});
   for (const key of ALL_FEATURES) {
     const val = roleCaps[key];
     if (typeof val !== "boolean") continue;
@@ -287,17 +304,31 @@ export function canApproveEmail(user: SessionUser | null): boolean {
   return isCoreAdmin(user);
 }
 
+/**
+ * Data scope across chapters. Core Admins see every chapter, and so does the
+ * I-GYM-wide coordinator: a chapter_coordinator with no chapter assigned.
+ * This only widens *which chapters' data* a coordinator works with; admin-only
+ * powers (roles, configs, deploys, email approval) still require isCoreAdmin.
+ */
+export function hasAllChapterScope(user: SessionUser | null): boolean {
+  if (!isActiveUser(user)) return false;
+  const base = getEffectiveBaseRole(user);
+  return base === "core_admin" || (base === "chapter_coordinator" && !user.chapterCode);
+}
+
+/** True when the user may work with this chapter's data (members, events, reviews…). */
+export function coversChapter(user: SessionUser | null, chapterCode: string | null | undefined): boolean {
+  if (!isActiveUser(user)) return false;
+  if (hasAllChapterScope(user)) return true;
+  if (getEffectiveBaseRole(user) !== "chapter_coordinator") return false;
+  return Boolean(user.chapterCode && chapterCode && user.chapterCode.toLowerCase() === chapterCode.toLowerCase());
+}
+
 export function canManageEvent(user: SessionUser | null, eventChapterCode: string | null): boolean {
   if (!isActiveUser(user)) return false;
   const baseRole = getEffectiveBaseRole(user);
   if (baseRole === "core_admin") return true;
-  if (baseRole === "chapter_coordinator") {
-    return Boolean(
-      user.chapterCode &&
-      eventChapterCode &&
-      user.chapterCode.toLowerCase() === eventChapterCode.toLowerCase(),
-    );
-  }
+  if (baseRole === "chapter_coordinator") return coversChapter(user, eventChapterCode);
   return false;
 }
 
@@ -306,11 +337,9 @@ export function canCreateEvent(user: SessionUser | null, targetChapterCode: stri
   const baseRole = getEffectiveBaseRole(user);
   if (baseRole === "core_admin") return true;
   if (baseRole === "chapter_coordinator") {
-    return Boolean(
-      user.chapterCode &&
-      targetChapterCode &&
-      user.chapterCode.toLowerCase() === targetChapterCode.toLowerCase(),
-    );
+    // The I-GYM-wide coordinator may also create global (chapter-less) events.
+    if (hasAllChapterScope(user)) return true;
+    return coversChapter(user, targetChapterCode);
   }
   return false;
 }

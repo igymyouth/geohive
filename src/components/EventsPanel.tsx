@@ -1,6 +1,7 @@
 import { useState } from "react";
 import EventsListCard from "./EventsListCard";
 import RegistrationsPanel from "./RegistrationsPanel";
+import AddPanel from "./AddPanel";
 import EventFormPanel from "./EventFormPanel";
 import {
   buildEventSaveBody,
@@ -163,7 +164,7 @@ export default function EventsPanel({
     await onEventsReload();
     const emailNote = data.emailResult
       ? data.emailResult.queued
-        ? " Email queued for Core Admin approval in Email Oracle."
+        ? " The email is waiting for a Core Admin to approve it (Emails to approve)."
         : data.emailResult.error
           ? ` Email not sent: ${data.emailResult.error}`
           : data.emailResult.ok
@@ -203,7 +204,7 @@ export default function EventsPanel({
       onBanner({
         kind: "ok",
         text: data.queued
-          ? `Broadcast queued for Core Admin approval: ${data.queuedCount ?? 0}/${data.total ?? 0} email(s) waiting in Email Oracle. Nothing has been sent yet.`
+          ? `Broadcast queued for Core Admin approval: ${data.queuedCount ?? 0}/${data.total ?? 0} email(s) waiting in Emails to approve. Nothing has been sent yet.`
           : `Broadcast processed: ${data.sentCount ?? 0}/${data.total ?? 0} sent, ${data.failedCount ?? 0} failed.`,
       });
       if (data.queued || (data.sentCount ?? 0) > 0) {
@@ -293,37 +294,10 @@ export default function EventsPanel({
   };
 
   return (
-        <div className="grid-2" style={{ alignItems: "start" }}>
-          <EventsListCard
-            initialUser={initialUser}
-            isCoreAdmin={isCoreAdmin}
-            events={events}
-            eventsView={eventsView}
-            setEventsView={setEventsView}
-            onEditEvent={startEditEvent}
-            onTogglePublish={handleTogglePublish}
-            onToggleRegistration={handleToggleRegistration}
-            onInspectRegistrations={handleInspectRegistrations}
-          >
-            {selectedEvent && (
-              <RegistrationsPanel
-                selectedEvent={selectedEvent}
-                registrations={registrations}
-                bcAudience={bcAudience}
-                setBcAudience={setBcAudience}
-                bcSubject={bcSubject}
-                setBcSubject={setBcSubject}
-                bcMessageMd={bcMessageMd}
-                setBcMessageMd={setBcMessageMd}
-                bcSending={bcSending}
-                onExportCsv={exportRegistrationsCsv}
-                onTriage={handleTriageRegistration}
-                onBroadcast={handleBroadcast}
-              />
-            )}
-          </EventsListCard>
-
+        <div className="panel-stack">
+          {/* The form opens on request ("+ New event") or when editing; the list gets the full width. */}
           {canManageAnyEvent ? (
+            <AddPanel label="+ New event" forceOpen={Boolean(editingSlug)} onClose={resetEventForm}>
             <EventFormPanel
               initialUser={initialUser}
               isCoreAdmin={isCoreAdmin}
@@ -363,15 +337,41 @@ export default function EventsPanel({
               onSubmit={handleCreateEvent}
               onCancelEdit={resetEventForm}
             />
+            </AddPanel>
           ) : (
             <div className="card">
-              <h3 style={{ marginTop: 0 }}>Member View</h3>
-              <p>
-                Your current role is <strong>member</strong>. Ask a Core Admin to upgrade you to{" "}
-                <strong>chapter_coordinator</strong> to schedule chapter events.
-              </p>
+              <p style={{ margin: 0 }}>Only coordinators can schedule events. Ask the I-GYM coordinator if you need to.</p>
             </div>
           )}
+
+          <EventsListCard
+            initialUser={initialUser}
+            isCoreAdmin={isCoreAdmin}
+            events={events}
+            eventsView={eventsView}
+            setEventsView={setEventsView}
+            onEditEvent={startEditEvent}
+            onTogglePublish={handleTogglePublish}
+            onToggleRegistration={handleToggleRegistration}
+            onInspectRegistrations={handleInspectRegistrations}
+          >
+            {selectedEvent && (
+              <RegistrationsPanel
+                selectedEvent={selectedEvent}
+                registrations={registrations}
+                bcAudience={bcAudience}
+                setBcAudience={setBcAudience}
+                bcSubject={bcSubject}
+                setBcSubject={setBcSubject}
+                bcMessageMd={bcMessageMd}
+                setBcMessageMd={setBcMessageMd}
+                bcSending={bcSending}
+                onExportCsv={exportRegistrationsCsv}
+                onTriage={handleTriageRegistration}
+                onBroadcast={handleBroadcast}
+              />
+            )}
+          </EventsListCard>
         </div>
   );
 }
