@@ -448,7 +448,7 @@ export default function RbacRolesPanel({ initialUser, onBanner, onAuthRefresh }:
                               >
                                 {roles.map((r) => (
                                   <option key={r.slug} value={r.slug}>
-                                    {r.name}
+                                    {r.name === "Member" ? "Youth Leader" : r.name}
                                   </option>
                                 ))}
                               </select>
@@ -462,8 +462,9 @@ export default function RbacRolesPanel({ initialUser, onBanner, onAuthRefresh }:
                                 placeholder="e.g. in"
                                 onChange={(e) => setUserDrafts((prev) => ({ ...prev, [u.id]: { ...draft, chapterCode: e.target.value } }))}
                               />
-                              <span className="field-hint">2-letter code. Leave blank on a Chapter Coordinator to make them the I-GYM coordinator.</span>
+                              <span className="field-hint">Two letters, e.g. in. For a Chapter Coordinator, leave blank to make them the I-GYM coordinator.</span>
                             </div>
+                            <div className="people-role-foot">
                             <label className="members-check">
                               <input
                                 type="checkbox"
@@ -487,6 +488,7 @@ export default function RbacRolesPanel({ initialUser, onBanner, onAuthRefresh }:
                               >
                                 Save
                               </button>
+                            </div>
                             </div>
                           </div>
                         </td>

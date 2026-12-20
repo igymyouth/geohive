@@ -1446,8 +1446,19 @@ section { position: relative; }
   display: grid;
   grid-template-columns: minmax(180px, 1fr) minmax(180px, 1fr);
   gap: 0.5rem 1rem;
-  align-items: end;
+  align-items: start;
   max-width: 720px;
+}
+.people-role-foot {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding-top: 0.75rem;
+  margin-top: 0.25rem;
+  border-top: 1px solid var(--line);
 }
 .people-role-edit .field { margin-bottom: 0; }
 .people-role-actions { display: flex; gap: 0.5rem; justify-content: flex-end; }
