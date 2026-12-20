@@ -82,6 +82,7 @@
   - **Open-on-request forms** (`AddPanel.tsx`): "+ New event" (Events list now full width; Edit opens the form), "+ New learning module", "+ New link or short link", "+ New or edit a link page". Event row buttons: View / Edit / Publish / Close sign-ups / Registrations.
   - **Geo maps:** title, summary, "Show this map on i-gymyouth.org", Save map up front with a site count; GeoJSON, credit line and map position under "Advanced"; "Add a site" → "Add to map".
   - Tab-order test updated. Lint 0/0/0, tests 62/62; screenshots of Reviews, members (list + open add form), Events and Geo maps as the coordinator.
+- [x] **Join request cards (Reviews):** each request is a card with an initials circle, name, email in plain text, chapter tag and date; the message as a quote; "Which member entry is theirs?" with plain options ("They're new: create an entry for them", "Name (Role): they chose this") and a hint explaining the choice; Decline / Approve on the right with the optional note behind "Add a note". Filter bar scrolls on phones.
 - [ ] Later: role descriptions stored in D1 (`rbac_roles.description`) still use older wording ("Correlated…", "RBAC"); edit them in People & roles if wanted.
 
 ## Recently Completed (2026-12-19 — Request access; PR #5, merged + deployed)

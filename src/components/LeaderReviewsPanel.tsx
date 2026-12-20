@@ -67,6 +67,7 @@ export default function LeaderReviewsPanel({ onBanner }: Props) {
   const [claimable, setClaimable] = useState<Record<string, MemberOption[]>>({});
   const [linkChoice, setLinkChoice] = useState<Record<string, string>>({});
   const [show, setShow] = useState<"all" | "access" | "pages" | "outreach">("all");
+  const [noteOpen, setNoteOpen] = useState<Record<string, boolean>>({});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -194,43 +195,79 @@ export default function LeaderReviewsPanel({ onBanner }: Props) {
       <div className="card">
         <h3 style={{ marginTop: 0 }}>Join requests ({requests.length})</h3>
         {requests.length === 0 && <p style={{ fontSize: "0.9rem" }}>Nobody is waiting to join.</p>}
-        {requests.map((r) => (
-          <div key={r.id} style={{ borderTop: "1px solid var(--line)", paddingTop: "0.9rem", marginTop: "0.9rem" }}>
-            <strong>{r.fullName}</strong> <code>{r.email}</code>{" "}
-            <small>
-              · {(r.chapterName || r.chapterCode).toString()} · asked {r.createdAt.slice(0, 10)}
-            </small>
-            {r.message && <p style={{ margin: "0.4rem 0", fontSize: "0.9rem", whiteSpace: "pre-wrap" }}>“{r.message}”</p>}
-            <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", alignItems: "center", marginTop: "0.5rem" }}>
-              <label htmlFor={`ar-${r.id}`} style={{ margin: 0, fontSize: "0.85rem" }}>
-                Link to
-              </label>
-              <select
-                id={`ar-${r.id}`}
-                value={linkChoice[r.id] || "new"}
-                onChange={(e) => setLinkChoice({ ...linkChoice, [r.id]: e.target.value })}
-                style={{ maxWidth: "260px" }}
-              >
-                <option value="new">New member entry (hidden from the website for now)</option>
-                {(claimable[r.chapterCode] || []).map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.fullName} — {m.roleTitle}
-                    {m.id === r.memberId ? " (they picked this)" : ""}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginTop: "0.6rem" }}>
-              {noteBox(r.id)}
-              <button type="button" className="btn btn-primary btn-sm" disabled={busy === r.id} onClick={() => void reviewAccess(r, "approve")}>
-                Approve
-              </button>
-              <button type="button" className="btn btn-ghost btn-sm" disabled={busy === r.id} onClick={() => void reviewAccess(r, "decline")}>
-                Decline
-              </button>
-            </div>
-          </div>
-        ))}
+        <div className="jr-list">
+          {requests.map((r) => {
+            const initials = r.fullName
+              .split(/\s+/)
+              .map((w) => w[0] || "")
+              .slice(0, 2)
+              .join("")
+              .toUpperCase();
+            const choice = linkChoice[r.id] || "new";
+            return (
+              <article key={r.id} className="jr-card">
+                <header className="jr-head">
+                  <span className="jr-avatar" aria-hidden="true">
+                    {initials}
+                  </span>
+                  <div className="jr-who">
+                    <strong>{r.fullName}</strong>
+                    <span className="jr-email">{r.email}</span>
+                  </div>
+                  <div className="jr-tags">
+                    <span className="tag">{(r.chapterName || r.chapterCode).toString()}</span>
+                    <span className="jr-date">{r.createdAt.slice(0, 10)}</span>
+                  </div>
+                </header>
+
+                {r.message && <blockquote className="jr-message">{r.message}</blockquote>}
+
+                <div className="jr-match">
+                  <label htmlFor={`ar-${r.id}`}>Which member entry is theirs?</label>
+                  <select id={`ar-${r.id}`} value={choice} onChange={(e) => setLinkChoice({ ...linkChoice, [r.id]: e.target.value })}>
+                    <option value="new">They're new: create an entry for them</option>
+                    {(claimable[r.chapterCode] || []).map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.fullName} ({m.roleTitle}){m.id === r.memberId ? ": they chose this" : ""}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="field-hint">
+                    {choice === "new"
+                      ? "A new entry is made, hidden from the website until you show it in Chapter & members."
+                      : choice === r.memberId
+                        ? "They picked this entry themselves when asking to join."
+                        : "Their account will be linked to this entry."}
+                  </span>
+                </div>
+
+                {noteOpen[r.id] && (
+                  <input
+                    className="jr-note"
+                    value={notes[r.id] || ""}
+                    onChange={(e) => setNotes({ ...notes, [r.id]: e.target.value })}
+                    placeholder="Optional note, included in the email to them"
+                  />
+                )}
+
+                <footer className="jr-actions">
+                  {!noteOpen[r.id] && (
+                    <button type="button" className="jr-link" onClick={() => setNoteOpen({ ...noteOpen, [r.id]: true })}>
+                      Add a note
+                    </button>
+                  )}
+                  <span className="jr-spacer" />
+                  <button type="button" className="btn btn-ghost btn-sm" disabled={busy === r.id} onClick={() => void reviewAccess(r, "decline")}>
+                    Decline
+                  </button>
+                  <button type="button" className="btn btn-primary btn-sm" disabled={busy === r.id} onClick={() => void reviewAccess(r, "approve")}>
+                    Approve
+                  </button>
+                </footer>
+              </article>
+            );
+          })}
+        </div>
       </div>
 
       )}
