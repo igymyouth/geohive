@@ -116,6 +116,10 @@ describe("GeoHive Built Worker + D1 Integration", () => {
         CHAPTER_IMPORT_TOKEN: { type: "secret_text", value: "integration-runner-secret-32-chars" },
         PREVIEW_SIGNING_SECRET: { type: "secret_text", value: "integration-preview-secret-32-chars" },
         FIREBASE_SERVICE_ACCOUNT: { type: "secret_text", value: "" },
+        // Onboarding password-method tests must never touch the live
+        // igym-geohive project: point the Identity Toolkit REST base at a
+        // dead local port so sign-up fails fast and is asserted as such.
+        FIREBASE_AUTH_REST_BASE_URL: { type: "secret_text", value: "http://127.0.0.1:9" },
         BOOTSTRAP_ADMIN_EMAILS: { type: "secret_text", value: "admin@i-gymyouth.org" },
         TURNSTILE_SECRET_KEY: { type: "secret_text", value: "1x0000000000000000000000000000000AA" },
         PUBLIC_TURNSTILE_SITE_KEY: { type: "secret_text", value: "1x00000000000000000000AA" },
@@ -2814,6 +2818,133 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     );
     assert.equal(relink.status, 200);
     assert.equal((await relink.json()).created, false);
+
+    // --- Onboarding: coordinators invite still-unlinked members of their
+    // own chapter. Gmail addresses are allowlisted for Google sign-in;
+    // other addresses take the Firebase password path (unreachable in this
+    // harness by design, so it must fail per-item without linking).
+    const onboardAdminCookie = createSignedSessionCookie("usr_admin", "admin@i-gymyouth.org");
+    const gitaMember = await worker.fetch(
+      url("/api/chapters/in/members"),
+      json(coordCookie, "POST", { fullName: "Gita Gmail", roleTitle: "Youth Leader", published: true }),
+    );
+    assert.equal(gitaMember.status, 201);
+    const gitaId = (await gitaMember.json()).member.id;
+    const pavanMember = await worker.fetch(
+      url("/api/chapters/in/members"),
+      json(coordCookie, "POST", {
+        fullName: "Pavan Password",
+        roleTitle: "Youth Leader",
+        contact: "pavan.pw@example.org",
+        published: true,
+      }),
+    );
+    assert.equal(pavanMember.status, 201);
+    const pavanId = (await pavanMember.json()).member.id;
+
+    const onboardAnon = await worker.fetch(url("/api/onboarding?chapter=in"));
+    assert.equal(onboardAnon.status, 401);
+    const onboardLeader = await worker.fetch(url("/api/onboarding?chapter=in"), { headers: { cookie: leaderCookie } });
+    assert.equal(onboardLeader.status, 403);
+    const onboardOtherChapter = await worker.fetch(url("/api/onboarding?chapter=ca"), { headers: { cookie: coordCookie } });
+    assert.equal(onboardOtherChapter.status, 403);
+    const onboardList = await worker.fetch(url("/api/onboarding?chapter=in"), { headers: { cookie: coordCookie } });
+    assert.equal(onboardList.status, 200);
+    const onboardJson = await onboardList.json();
+    const gitaRow = onboardJson.people.find((p) => p.id === gitaId);
+    assert.ok(gitaRow, "Gita listed as not onboarded");
+    assert.equal(gitaRow.contactEmail, "");
+    const pavanRow = onboardJson.people.find((p) => p.id === pavanId);
+    assert.ok(pavanRow, "Pavan listed as not onboarded");
+    assert.equal(pavanRow.contactEmail, "pavan.pw@example.org");
+    assert.equal(pavanRow.suggestedMethod, "password");
+
+    const onboardTooMany = await worker.fetch(
+      url("/api/onboarding/send"),
+      json(coordCookie, "POST", { chapterCode: "in", items: Array.from({ length: 51 }, () => ({ memberId: pavanId })) }),
+    );
+    assert.equal(onboardTooMany.status, 400);
+
+    const tplDefaults = await worker.fetch(url("/api/onboarding/template?chapter=in"), { headers: { cookie: coordCookie } });
+    assert.equal(tplDefaults.status, 200);
+    const tplDefaultsJson = await tplDefaults.json();
+    assert.equal(tplDefaultsJson.sources.google, "default");
+    assert.equal(tplDefaultsJson.chapterVersion, 0);
+
+    const tplLeaderPut = await worker.fetch(
+      url("/api/onboarding/template?chapter=in"),
+      json(leaderCookie, "PUT", { google: { subject: "Welcome aboard", body: "Sign in with Google soon." } }),
+    );
+    assert.equal(tplLeaderPut.status, 403);
+    const tplInvalid = await worker.fetch(
+      url("/api/onboarding/template?chapter=in"),
+      json(coordCookie, "PUT", { google: { subject: "Hi", body: "short" } }),
+    );
+    assert.equal(tplInvalid.status, 400);
+    const tplPut = await worker.fetch(
+      url("/api/onboarding/template?chapter=in"),
+      json(coordCookie, "PUT", {
+        google: { subject: "Welcome to GeoHive, {{name}}", body: "Hi {{firstName}}, sign in with Google using {{email}}:\n{{loginUrl}}" },
+        password: { subject: "Your GeoHive account, {{name}}", body: "Hi {{firstName}}, check your inbox for the Firebase password-reset email, then sign in:\n{{loginUrl}}" },
+      }),
+    );
+    assert.equal(tplPut.status, 200);
+    const tplPutJson = await tplPut.json();
+    assert.equal(tplPutJson.hasChapterOverride, true);
+    assert.equal(tplPutJson.sources.google, "chapter");
+
+    const globalCoordPut = await worker.fetch(
+      url("/api/onboarding/global"),
+      json(coordCookie, "PUT", { google: { subject: "Global welcome", body: "Global google body that is long enough." } }),
+    );
+    assert.equal(globalCoordPut.status, 403);
+    const globalAdminPut = await worker.fetch(
+      url("/api/onboarding/global"),
+      json(onboardAdminCookie, "PUT", { google: { subject: "Global welcome", body: "Global google body that is long enough." } }),
+    );
+    assert.equal(globalAdminPut.status, 200);
+
+    const onboardSend = await worker.fetch(
+      url("/api/onboarding/send"),
+      json(coordCookie, "POST", {
+        chapterCode: "in",
+        items: [
+          { memberId: gitaId, email: "gita.onboard@gmail.com" },
+          { memberId: pavanId },
+          { memberId: newMemberId, email: "ravi.newleader@example.org" },
+          { memberId: "mem_does_not_exist", email: "x@example.org" },
+        ],
+      }),
+    );
+    assert.equal(onboardSend.status, 200);
+    const onboardSendJson = await onboardSend.json();
+    const byMember = Object.fromEntries(onboardSendJson.results.map((r) => [r.memberId, r]));
+    assert.equal(byMember[gitaId].method, "google", "gmail address auto-selects Google sign-in");
+    assert.equal(byMember[gitaId].createdUser, true);
+    assert.equal(byMember[gitaId].emailSent, false, "no provider keys in tests: delivery attempted and recorded");
+    assert.equal(byMember[pavanId].firebaseResult, "create-failed", "password path fails gracefully offline");
+    assert.equal(byMember[pavanId].ok, false);
+    assert.equal(byMember[newMemberId].skipped, "already_linked");
+    assert.equal(byMember["mem_does_not_exist"].skipped, "not_found");
+
+    const onboardOtherChapterSend = await worker.fetch(
+      url("/api/onboarding/send"),
+      json(coordCookie, "POST", { chapterCode: "ca", items: [{ memberId: pavanId, email: "pavan.pw@example.org" }] }),
+    );
+    assert.equal(onboardOtherChapterSend.status, 403);
+
+    const onboardAfter = await (await worker.fetch(url("/api/onboarding?chapter=in"), { headers: { cookie: coordCookie } })).json();
+    assert.equal(onboardAfter.people.some((p) => p.id === gitaId), false, "Gita linked after google onboarding");
+    const pavanAfter = onboardAfter.people.find((p) => p.id === pavanId);
+    assert.ok(pavanAfter, "Pavan remains unlinked after failed Firebase sign-up");
+    assert.equal(pavanAfter.lastSent.status, "failed");
+
+    const onboardOutbox = await (
+      await worker.fetch(url("/api/email/outbox?category=invites&limit=100"), { headers: { cookie: onboardAdminCookie } })
+    ).json();
+    const gitaMail = onboardOutbox.emails.find((e) => e.to_address === "gita.onboard@gmail.com");
+    assert.ok(gitaMail, "onboarding email recorded in the outbox ledger");
+    assert.ok(gitaMail.subject.includes("Gita Gmail"), "chapter template subject rendered with the person's name");
 
     // --- Outreach plan lifecycle.
     const created = await worker.fetch(

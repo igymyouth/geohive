@@ -8,17 +8,10 @@ import {
   signOut as firebaseSignOut,
 } from "firebase/auth";
 
-// Dedicated Firebase Auth project for GeoHive (keeps igymweb's API key & rules isolated)
-const firebaseConfig = {
-  apiKey: "AIzaSyCBSpv0siDJgjSqLlORpFJYNVCCRBgMk34",
-  authDomain: "igym-geohive.firebaseapp.com",
-  projectId: "igym-geohive",
-  storageBucket: "igym-geohive.firebasestorage.app",
-  messagingSenderId: "756651957772",
-  appId: "1:756651957772:web:fc5e5df21cf29142c5d829",
-};
+import { FIREBASE_AUTH_CONFIG } from "./firebase-config";
 
-const app = getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
+// Dedicated Firebase Auth project for GeoHive (keeps igymweb's API key & rules isolated)
+const app = getApps().length > 0 ? getApps()[0] : initializeApp(FIREBASE_AUTH_CONFIG);
 export const auth = getAuth(app);
 
 export interface SessionExchangeResult {

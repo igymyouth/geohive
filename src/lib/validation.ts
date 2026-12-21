@@ -783,6 +783,26 @@ export function validateKnownConfigPayload(
         }
       }
     }
+  } else if (key === "geohive.onboarding_email" || /^geohive\.onboarding_email\.[a-z]{2}$/.test(key)) {
+    // Partial shape: google/password variants are optional (inheritance),
+    // but any present variant must carry sane subject/body lengths. The
+    // onboarding API is the normal writer; this guards generic config PUTs.
+    for (const variantKey of ["google", "password"]) {
+      const variant = obj[variantKey];
+      if (variant === undefined || variant === null) continue;
+      if (!variant || typeof variant !== "object" || Array.isArray(variant)) {
+        return { ok: false, error: `Onboarding "${variantKey}" template must be an object or omitted.` };
+      }
+      const v = variant as Record<string, unknown>;
+      const subject = String(v.subject ?? "").trim();
+      const body = String(v.body ?? "").trim();
+      if (subject.length < 3 || subject.length > 160) {
+        return { ok: false, error: `Onboarding "${variantKey}" subject must be 3–160 characters.` };
+      }
+      if (body.length < 10 || body.length > 4000) {
+        return { ok: false, error: `Onboarding "${variantKey}" body must be 10–4000 characters.` };
+      }
+    }
   } else if (key === "geohive.feature_toggles") {
     const allowedFeatures = new Set([
       "events",

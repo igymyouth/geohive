@@ -38,6 +38,7 @@ describe("GeoHive Project Structure & Configs", () => {
     assert.ok(fs.existsSync(path.join(ROOT, "migrations", "0012_m5_cms_enrichment.sql")));
     assert.ok(fs.existsSync(path.join(ROOT, "migrations", "0013_geolinks.sql")));
     assert.ok(fs.existsSync(path.join(ROOT, "migrations", "0022_email_oracle_outbox.sql")));
+    assert.ok(fs.existsSync(path.join(ROOT, "migrations", "0025_member_onboarding.sql")));
   });
 
   it("produces built worker output in dist/", () => {
@@ -74,10 +75,12 @@ describe("GeoHive Core Libraries", () => {
   let geoMapsLib;
   let mediaServerLib;
   let inviteEmailLib;
+  let onboardingLib;
+  let firebaseAuthRestLib;
 
   before(async () => {
     fs.mkdirSync(TMP_TEST_OUT, { recursive: true });
-    [rbac, tickets, emailLib, validation, firestore, firebaseJwt, icsLib, tlmLib, githubLib, b2Lib, membersLib, financeLib, eventsEmailLib, cmsLib, linksLib, qrLib, htmlSanitize, sessionLib, cfPurgeLib, previewLib, dashboardTabsLib, chaptersCsvLib, turnstileLib, dashboardEventsLib, cmsEventsLib, geoMapsLib, mediaServerLib, inviteEmailLib] = await Promise.all([
+    [rbac, tickets, emailLib, validation, firestore, firebaseJwt, icsLib, tlmLib, githubLib, b2Lib, membersLib, financeLib, eventsEmailLib, cmsLib, linksLib, qrLib, htmlSanitize, sessionLib, cfPurgeLib, previewLib, dashboardTabsLib, chaptersCsvLib, turnstileLib, dashboardEventsLib, cmsEventsLib, geoMapsLib, mediaServerLib, inviteEmailLib, onboardingLib, firebaseAuthRestLib] = await Promise.all([
       loadTsModule("src/lib/rbac.ts"),
       loadTsModule("src/lib/tickets.ts"),
       loadTsModule("src/lib/email.ts"),
@@ -106,6 +109,8 @@ describe("GeoHive Core Libraries", () => {
       loadTsModule("src/lib/geo-maps.ts"),
       loadTsModule("src/lib/media-server.ts"),
       loadTsModule("src/lib/invite-email.ts"),
+      loadTsModule("src/lib/onboarding.ts"),
+      loadTsModule("src/lib/firebase-auth-rest.ts"),
     ]);
   });
 
@@ -471,6 +476,141 @@ describe("GeoHive Core Libraries", () => {
     assert.equal(roleChange.subject, "Your I-GYM GeoHive role changed");
     assert.ok(roleChange.text.includes("from Member to Core Admin"));
     assert.ok(roleChange.text.includes("https://geohive.example.org/login"));
+  });
+
+  it("suggests Google onboarding for Gmail addresses and extracts sheet emails", () => {
+    assert.equal(onboardingLib.suggestOnboardingMethod("Asha@Gmail.com"), "google");
+    assert.equal(onboardingLib.suggestOnboardingMethod("asha@googlemail.com"), "google");
+    assert.equal(onboardingLib.suggestOnboardingMethod("asha@iiserpune.ac.in"), "password");
+    assert.equal(onboardingLib.extractEmailFromContact("Asha <asha.k@example.org> (lead)"), "asha.k@example.org");
+    assert.equal(onboardingLib.extractEmailFromContact("+91 98200 00000"), "");
+    assert.equal(onboardingLib.extractEmailFromContact(""), "");
+  });
+
+  it("validates onboarding templates and resolves chapter over global over defaults", () => {
+    const parsed = onboardingLib.parseOnboardingTemplates({
+      google: { subject: "Welcome {{name}}", body: "Sign in here soon please." },
+      password: { subject: "Set up GeoHive", body: "Check your inbox for Firebase mail." },
+    });
+    assert.equal(parsed.ok, true);
+
+    const short = onboardingLib.parseOnboardingTemplates({
+      google: { subject: "Hi", body: "short" },
+      password: { subject: "Set up GeoHive", body: "Check your inbox for Firebase mail." },
+    });
+    assert.equal(short.ok, false);
+
+    const defaultsParsed = onboardingLib.parseOnboardingTemplates(structuredClone(onboardingLib.DEFAULT_ONBOARDING_TEMPLATES));
+    assert.equal(defaultsParsed.ok, true);
+
+    const chapterOnly = onboardingLib.resolveOnboardingTemplates({}, {
+      google: { subject: "Chapter Google", body: "Chapter Google body text." },
+    });
+    assert.equal(chapterOnly.sources.google, "chapter");
+    assert.equal(chapterOnly.sources.password, "default");
+    assert.equal(chapterOnly.templates.google.subject, "Chapter Google");
+
+    const globalOnly = onboardingLib.resolveOnboardingTemplates(
+      { password: { subject: "Global Password", body: "Global password body text." } },
+      {},
+    );
+    assert.equal(globalOnly.sources.password, "global");
+    assert.equal(globalOnly.sources.google, "default");
+
+    assert.equal(onboardingLib.onboardingConfigKey("IN"), "geohive.onboarding_email.in");
+    assert.equal(onboardingLib.ONBOARDING_GLOBAL_CONFIG_KEY, "geohive.onboarding_email");
+  });
+
+  it("renders onboarding email placeholders, buttons, and HTML escaping", () => {
+    const rendered = onboardingLib.renderOnboardingEmail({
+      origin: "https://geohive.example.org/",
+      template: {
+        subject: "Welcome, {{name}}",
+        body: [
+          "Hi {{firstName}}, welcome to {{chapterName}}.",
+          "Sign in:",
+          "{{loginUrl}}",
+          "Page: {{publicPageUrl}}",
+          "Unknown stays: {{notAPlaceholder}}",
+        ].join("\n"),
+      },
+      vars: {
+        name: "Asha <script>alert(1)</script> Sharma",
+        firstName: "Asha",
+        email: "asha@example.org",
+        chapterName: "India",
+        chapterCode: "in",
+        roleTitle: "Youth Leader",
+        role: "Member",
+        loginUrl: "https://geohive.example.org/login",
+        publicPageUrl: "https://i-gymyouth.org/members/in-asha-sharma",
+        senderName: "India Lead",
+        senderEmail: "coord@i-gymyouth.org",
+      },
+    });
+    assert.equal(rendered.subject, "Welcome, Asha <script>alert(1)</script> Sharma");
+    assert.ok(rendered.text.includes("Hi Asha, welcome to India."));
+    assert.ok(rendered.text.includes("{{notAPlaceholder}}"), "unknown placeholders stay visible");
+    assert.ok(rendered.text.includes("Privacy Policy: https://geohive.example.org/privacy"));
+    assert.ok(!rendered.html.includes("<script>alert(1)</script>"));
+    assert.ok(rendered.html.includes("&lt;script&gt;"));
+    assert.ok(rendered.html.includes("Sign in to GeoHive"));
+    assert.ok(rendered.html.includes("https://i-gymyouth.org/members/in-asha-sharma"));
+  });
+
+  it("creates Firebase Auth users and sends OOB codes over REST (stubbed fetch)", async () => {
+    const originalFetch = globalThis.fetch;
+    const calls = [];
+    globalThis.fetch = async (url, init) => {
+      calls.push({ url: String(url), body: JSON.parse(init.body) });
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ localId: "fb_uid_1", email: "asha@example.org" }),
+      };
+    };
+    try {
+      const created = await firebaseAuthRestLib.createAuthUserByEmail({}, "asha@example.org", "Asha Sharma");
+      assert.deepEqual(created, { status: "created", uid: "fb_uid_1" });
+      assert.ok(calls[0].url.startsWith("https://identitytoolkit.googleapis.com/v1/accounts:signUp?key="));
+      assert.equal(calls[0].body.email, "asha@example.org");
+      assert.ok(typeof calls[0].body.password === "string" && calls[0].body.password.length >= 20);
+
+      const oob = await firebaseAuthRestLib.sendAuthOobCode({}, "asha@example.org", "PASSWORD_RESET");
+      assert.equal(oob.ok, true);
+      assert.ok(calls[1].url.includes("/v1/accounts:sendOobCode"));
+      assert.equal(calls[1].body.requestType, "PASSWORD_RESET");
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+
+    globalThis.fetch = async () => ({
+      ok: false,
+      status: 400,
+      json: async () => ({ error: { message: "EMAIL_EXISTS" } }),
+    });
+    try {
+      const exists = await firebaseAuthRestLib.createAuthUserByEmail({}, "asha@example.org", "Asha");
+      assert.deepEqual(exists, { status: "exists" });
+
+      globalThis.fetch = async () => ({
+        ok: false,
+        status: 400,
+        json: async () => ({ error: { message: "OPERATION_NOT_ALLOWED" } }),
+      });
+      const disabled = await firebaseAuthRestLib.createAuthUserByEmail({}, "asha@example.org", "Asha");
+      assert.equal(disabled.status, "error");
+      assert.ok(disabled.error.includes("not enabled"));
+
+      globalThis.fetch = async () => {
+        throw new Error("socket hang up");
+      };
+      const unreachable = await firebaseAuthRestLib.sendAuthOobCode({}, "asha@example.org", "VERIFY_EMAIL");
+      assert.equal(unreachable.ok, false);
+      assert.ok(unreachable.error.includes("unreachable"));
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 
   it("decodes Firestore typed REST fields accurately", () => {

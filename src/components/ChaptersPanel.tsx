@@ -12,6 +12,7 @@ import {
 } from "../lib/chapters-csv";
 import MemberSheetTable, { type DraftRowPatch } from "./MemberSheetTable";
 import MemberFormPanel from "./MemberFormPanel";
+import OnboardingPanel from "./OnboardingPanel";
 import BulkImportPanel from "./BulkImportPanel";
 import ChapterListCard from "./ChapterListCard";
 import ChapterShowcaseCard from "./ChapterShowcaseCard";
@@ -30,7 +31,7 @@ interface Props {
   onBanner: (b: { kind: "ok" | "err"; text: string }) => void;
 }
 
-type SubView = "sheet" | "chapters" | "cms_events" | "pages";
+type SubView = "sheet" | "onboarding" | "chapters" | "cms_events" | "pages";
 
 export default function ChaptersPanel({ user, onBanner }: Props) {
   const isCoreAdmin = checkCoreAdmin(user);
@@ -444,6 +445,17 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
           </button>
           <button
             type="button"
+            onClick={() => setSubView("onboarding")}
+            className={`btn btn-sm ${subView === "onboarding" ? "btn-primary" : "btn-ghost"}`}
+          >
+            Onboarding (
+            {allMembers.filter(
+              (m) => !m.user_id && (isCoreAdmin || m.chapter_code.toLowerCase() === (user.chapterCode || "").toLowerCase()),
+            ).length}
+            )
+          </button>
+          <button
+            type="button"
             onClick={() => setSubView("chapters")}
             className={`btn btn-sm ${subView === "chapters" ? "btn-primary" : "btn-ghost"}`}
           >
@@ -544,6 +556,10 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
             />
           </div>
         </div>
+      )}
+
+      {subView === "onboarding" && (
+        <OnboardingPanel user={user} chapters={chapters} onBanner={onBanner} onReloadMembers={loadChaptersAndMembers} />
       )}
 
       {subView === "chapters" && (

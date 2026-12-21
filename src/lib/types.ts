@@ -347,6 +347,24 @@ export interface EmailOutboxRecord {
   updated_at: string;
 }
 
+/** One onboarding attempt from the Members Sheet (migration 0025). */
+export interface MemberOnboardingSendRecord {
+  id: string;
+  member_id: string;
+  chapter_code: string;
+  user_id: string | null;
+  email: string;
+  method: string;
+  status: "sent" | "failed";
+  provider_used: string | null;
+  firebase_result: string;
+  error: string | null;
+  sent_by_id: string | null;
+  sent_by_email: string;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface TlmCollectionRecord {
   id: string;
   slug: string;
@@ -600,6 +618,8 @@ export interface GeoHiveEnv {
   ENVIRONMENT?: string;
   FIREBASE_AUTH_PROJECT_ID?: string;
   FIREBASE_SERVICE_ACCOUNT?: string;
+  /** Optional Identity Toolkit REST base override (tests point this locally). */
+  FIREBASE_AUTH_REST_BASE_URL?: string;
   BOOTSTRAP_ADMIN_EMAILS?: string;
   B2_ENDPOINT?: string;
   B2_BUCKET?: string;

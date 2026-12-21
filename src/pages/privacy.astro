@@ -23,7 +23,7 @@ const user = await getSessionUser(Astro.request, env);
         <code>geohive.i-gymyouth.org</code>.
       </p>
       <p class="mono" style="font-size: 0.85rem; margin: 0.75rem 0 0;">
-        Last updated: December 19, 2026 · Companion site policies:{" "}
+        Last updated: December 21, 2026 · Companion site policies:{" "}
         <a href="https://i-gymyouth.org/privacy" target="_blank" rel="noopener noreferrer">i-gymyouth.org/privacy</a> ·{" "}
         <a href="https://links.i-gymyouth.org/privacy" target="_blank" rel="noopener noreferrer">links.i-gymyouth.org/privacy</a> ·{" "}
         <a href="/terms">Terms of Use</a>
@@ -61,7 +61,11 @@ const user = await getSessionUser(Astro.request, env);
             <code>SameSite=Lax</code> session cookie (<code>geohive_session</code>) stored in your browser, carrying the{" "}
             <code>Secure</code> attribute whenever the site is served over HTTPS (and on localhost development
             hosts). The session cookie expires after 12 hours; logging out additionally revokes the token
-            server-side.
+            server-side. Chapter coordinators can onboard directory members from the Members Sheet: people with
+            a Google address are allowlisted and sign in with Google, while other addresses have a Firebase
+            email/password account created for them and receive Firebase's own password-reset and verification
+            emails (GeoHive never generates or emails a password). Each onboarding attempt — address, method,
+            outcome, and sender — is logged in GeoHive.
             Signed event pass links (<code>/events/[slug]/pass?t=...</code>) are valid for 180 days from issuance unless
             the registration is cancelled. We do not use advertising, behavioral, or cross-site tracking cookies.
           </li>
@@ -117,8 +121,9 @@ const user = await getSessionUser(Astro.request, env);
             <code>[GeoHive · Events Broadcast]</code> update includes your personal signed pass link so you can cancel
             your registration and stop future updates for that event at any time. Human-authored event and broadcast
             emails are first queued in GeoHive (Email Oracle) and are only delivered after a Core Admin approves
-            them; queued messages, plus a send record for automatic mail such as registration/ticket confirmations
-            and roster invite or role-change emails sent to allowlisted addresses, are stored in GeoHive D1 and
+            them; queued messages, plus a send record for automatic mail such as registration/ticket confirmations,
+            roster invite or role-change emails sent to allowlisted addresses, and member onboarding invitations
+            sent from the Members Sheet, are stored in GeoHive D1 and
             visible only to Core Admins. Queued-mail alerts are sent to <code>igymyouth@gmail.com</code>.
           </li>
           <li>
@@ -167,7 +172,8 @@ const user = await getSessionUser(Astro.request, env);
           Retention periods: session cookies expire after 12 hours (revoked-token hashes are pruned at expiry);
           signed event pass links remain valid for 180 days unless the registration is cancelled; shortlink hit
           rate-limiting addresses are processed only transiently in memory (hours at most) and are not stored.
-          Event registrations, access requests, Email Oracle outbox records (queued messages and send ledger for automatic mail),
+          Event registrations, access requests, member onboarding send records (address, method, outcome, sender),
+          Email Oracle outbox records (queued messages and send ledger for automatic mail),
           TLM progress records, application-triage records, deploy-job history (which records
           the initiating operator's name and email, also sent as GitHub Actions dispatch inputs), and organizational
           finance/audit logs (whose metadata may include actor/registrant names and emails for accountability) are
