@@ -6,7 +6,7 @@ import {
   type OnboardingTemplateVariant,
   type OnboardingTemplates,
 } from "../lib/onboarding";
-import { isCoreAdmin as checkCoreAdmin } from "../lib/rbac";
+import { hasAllChapterScope, isCoreAdmin as checkCoreAdmin } from "../lib/rbac";
 import type { ChapterRecord, SessionUser } from "../lib/types";
 import { isValidEmail } from "../lib/validation";
 
@@ -80,12 +80,15 @@ function cloneTemplates(t: OnboardingTemplates): OnboardingTemplates {
 
 export default function OnboardingPanel({ user, chapters, onBanner, onReloadMembers }: Props) {
   const isCoreAdmin = checkCoreAdmin(user);
+  // Core Admins and the I-GYM-wide lead coordinator (chapter-less
+  // coordinator) may onboard any chapter; chapter coordinators own theirs.
+  const allChapters = hasAllChapterScope(user);
   const chapterOptions = useMemo(
     () =>
-      isCoreAdmin
+      allChapters
         ? chapters
         : chapters.filter((c) => c.code.toLowerCase() === (user.chapterCode || "").toLowerCase()),
-    [chapters, isCoreAdmin, user.chapterCode],
+    [chapters, allChapters, user.chapterCode],
   );
   const [chapterCode, setChapterCode] = useState(
     user.chapterCode || chapterOptions[0]?.code || chapters[0]?.code || "",
@@ -380,7 +383,7 @@ export default function OnboardingPanel({ user, chapters, onBanner, onReloadMemb
             <select
               id="onboard-chapter"
               value={chapterCode}
-              disabled={!isCoreAdmin}
+              disabled={!allChapters}
               onChange={(e) => setChapterCode(e.target.value)}
             >
               {chapterOptions.map((c) => (

@@ -453,7 +453,7 @@ export default function ChaptersPanel({ user, onBanner }: Props) {
           >
             Onboarding (
             {allMembers.filter(
-              (m) => !m.user_id && (isCoreAdmin || m.chapter_code.toLowerCase() === (user.chapterCode || "").toLowerCase()),
+              (m) => !m.user_id && (allChapters || m.chapter_code.toLowerCase() === (user.chapterCode || "").toLowerCase()),
             ).length}
             )
           </button>
