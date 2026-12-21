@@ -90,9 +90,9 @@ export const TAB_META: Record<DashboardTabKey, TabMeta> = {
   },
   profile: {
     group: "mine",
-    blurb: "Your public page on i-gymyouth.org: photo, bio, interests and links.",
+    blurb: "Your public page on i-gymyouth.org: name, photo, bio, interests and links.",
     steps: [
-      "Add a photo, your school or university, and one line about you. The rest is optional.",
+      "Add your name as you'd like it shown, a photo, your school or university, and one line about you. The rest is optional.",
       "Tick the box and press Send for review; your coordinator checks it, then it goes live. (Coordinators see Save changes.)",
       "Use View my page to see how it looks.",
     ],

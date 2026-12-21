@@ -39,6 +39,7 @@ interface Props {
 }
 
 const FIELD_LABELS: Array<[keyof ProfileEdit, string]> = [
+  ["fullName", "Name"],
   ["slug", "Web address"],
   ["photoUrl", "Photo"],
   ["institution", "Institution"],

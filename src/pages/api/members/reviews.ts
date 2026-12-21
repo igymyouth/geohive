@@ -38,7 +38,7 @@ export const GET: APIRoute = async ({ request }) => {
       roleTitle: m.role_title,
       submittedAt: m.pending_submitted_at ?? null,
       current: profileEditFromMember(m),
-      proposed: parsePendingProfile(m.pending_json),
+      proposed: parsePendingProfile(m.pending_json, m.full_name),
     }));
   return Response.json({ reviews }, { headers: { "cache-control": "no-store" } });
 };
@@ -58,7 +58,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   if (!canReviewChapter(user, member.chapter_code)) {
     return Response.json({ error: "Forbidden for this chapter." }, { status: 403 });
   }
-  const proposed = parsePendingProfile(member.pending_json);
+  const proposed = parsePendingProfile(member.pending_json, member.full_name);
   if (!proposed) return Response.json({ error: "Nothing is waiting for review." }, { status: 409 });
   const note = String(body.note ?? "").trim().slice(0, 1000);
 
@@ -91,7 +91,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     action: body.action === "approve" ? "member_profile.approved" : "member_profile.returned",
     targetType: "chapter_member",
     targetId: member.id,
-    metadata: { chapterCode: member.chapter_code, note },
+    metadata: { chapterCode: member.chapter_code, note, fullName: proposed.fullName },
   });
   return Response.json({ ok: true });
 };

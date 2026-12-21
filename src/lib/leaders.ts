@@ -25,6 +25,7 @@ export function canReviewChapter(user: SessionUser, chapterCode: string | null):
 // ---------------------------------------------------------------------------
 
 export interface ProfileEdit {
+  fullName: string;
   slug: string;
   institution: string;
   photoUrl: string;
@@ -35,6 +36,7 @@ export interface ProfileEdit {
 }
 
 export interface ProfileEditBody {
+  fullName?: string;
   slug?: string;
   institution?: string;
   photoUrl?: string;
@@ -46,6 +48,7 @@ export interface ProfileEditBody {
 
 export function profileEditFromMember(m: ChapterMemberRecord): ProfileEdit {
   return {
+    fullName: m.full_name,
     slug: m.slug || "",
     institution: m.institution,
     photoUrl: m.photo_url,
@@ -62,6 +65,13 @@ export function buildProfileEdit(
   body: ProfileEditBody,
 ): { ok: true; edit: ProfileEdit } | { ok: false; error: string } {
   const edit = { ...base };
+  if (body.fullName !== undefined) {
+    const fullName = String(body.fullName).trim();
+    if (fullName.length < 2 || fullName.length > 120) {
+      return { ok: false, error: "Member full name must be 2–120 characters." };
+    }
+    edit.fullName = fullName;
+  }
   if (body.slug !== undefined) {
     const slug = normalizeSlug(String(body.slug));
     if (!slug || slug.length < 2) return { ok: false, error: "Profile slug must be at least 2 characters." };
@@ -82,12 +92,18 @@ export function buildProfileEdit(
   return { ok: true, edit };
 }
 
-export function parsePendingProfile(raw: string | null | undefined): ProfileEdit | null {
+/** Pending edits stored before names were editable have no fullName; fall
+ * back to the live name so approving one never blanks it. */
+export function parsePendingProfile(
+  raw: string | null | undefined,
+  fallbackFullName = "",
+): ProfileEdit | null {
   if (!raw) return null;
   try {
     const v = JSON.parse(raw) as Partial<ProfileEdit>;
     if (!v || typeof v !== "object") return null;
     return {
+      fullName: String(v.fullName ?? "") || fallbackFullName,
       slug: String(v.slug ?? ""),
       institution: String(v.institution ?? ""),
       photoUrl: String(v.photoUrl ?? ""),
@@ -119,13 +135,14 @@ export async function applyProfileEdit(
   await db
     .prepare(
       `UPDATE chapter_members
-       SET slug = ?1, institution = ?2, photo_url = ?3, bio = ?4, bio_md = ?5,
-           research_interests = ?6, links_json = ?7,
+       SET full_name = ?1, slug = ?2, institution = ?3, photo_url = ?4, bio = ?5,
+           bio_md = ?6, research_interests = ?7, links_json = ?8,
            pending_json = NULL, pending_submitted_at = NULL, review_note = '',
-           updated_by = ?8, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-       WHERE id = ?9`,
+           updated_by = ?9, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+       WHERE id = ?10`,
     )
     .bind(
+      edit.fullName,
       edit.slug,
       edit.institution,
       edit.photoUrl,

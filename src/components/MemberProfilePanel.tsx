@@ -22,6 +22,7 @@ interface Props {
 export default function MemberProfilePanel({ user, onBanner }: Props) {
   const [loading, setLoading] = useState(true);
   const [profile, setProfile] = useState<ChapterMemberRecord | null>(null);
+  const [fullName, setFullName] = useState("");
   const [slug, setSlug] = useState("");
   const [institution, setInstitution] = useState("");
   const [photoUrl, setPhotoUrl] = useState("");
@@ -50,6 +51,7 @@ export default function MemberProfilePanel({ user, onBanner }: Props) {
     if (!p) return;
     // Show the version the member is working on: their pending edit if any.
     const src = data.pending;
+    setFullName(src?.fullName || p.full_name || "");
     setSlug(src ? src.slug : p.slug || "");
     setInstitution(src ? src.institution : p.institution || "");
     setPhotoUrl(src ? src.photoUrl : p.photo_url || "");
@@ -92,6 +94,7 @@ export default function MemberProfilePanel({ user, onBanner }: Props) {
         method: "PUT",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
+          fullName: fullName.trim(),
           slug,
           institution,
           photoUrl,
@@ -221,6 +224,22 @@ export default function MemberProfilePanel({ user, onBanner }: Props) {
         </div>
 
         <div className="mypage-fields">
+          <div className="field">
+            <label htmlFor="mp-name">Your name</label>
+            <input
+              id="mp-name"
+              required
+              minLength={2}
+              maxLength={120}
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+              autoComplete="name"
+            />
+            <span className="field-hint">
+              This is the name shown with your page on i-gymyouth.org
+              {canSelfPublish ? "." : " — your coordinator checks a new name before it goes live."}
+            </span>
+          </div>
           <div className="field">
             <label htmlFor="mp-inst">School or university</label>
             <input

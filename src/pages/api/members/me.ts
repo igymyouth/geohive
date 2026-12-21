@@ -23,7 +23,7 @@ function serializeSelf(profile: ChapterMemberRecord | null, user: SessionUser) {
   const { pending_json, pending_submitted_at, review_note, ...live } = profile;
   return {
     profile: live,
-    pending: parsePendingProfile(pending_json),
+    pending: parsePendingProfile(pending_json, profile.full_name),
     pendingSubmittedAt: pending_submitted_at ?? null,
     reviewNote: review_note ?? "",
     canSelfPublish: canReviewChapter(user, profile.chapter_code),
@@ -76,7 +76,9 @@ export const PUT: APIRoute = async ({ request, locals }) => {
 
   const selfPublish = canReviewChapter(user, existing.chapter_code);
   // Successive edits build on the pending version so nothing typed is lost.
-  const base = (!selfPublish && parsePendingProfile(existing.pending_json)) || profileEditFromMember(existing);
+  const base =
+    (!selfPublish && parsePendingProfile(existing.pending_json, existing.full_name)) ||
+    profileEditFromMember(existing);
   const built = buildProfileEdit(base, body);
   if (!built.ok) return Response.json({ error: built.error }, { status: 400 });
   const edit = built.edit;
@@ -103,7 +105,7 @@ export const PUT: APIRoute = async ({ request, locals }) => {
     action: selfPublish ? "member_profile.updated" : "member_profile.submitted",
     targetType: "chapter_member",
     targetId: existing.id,
-    metadata: { slug: edit.slug, consentAccepted: true, awaitingReview: !selfPublish },
+    metadata: { slug: edit.slug, fullName: edit.fullName, consentAccepted: true, awaitingReview: !selfPublish },
   });
 
   const updated = await env.DB.prepare("SELECT * FROM chapter_members WHERE id = ?1")

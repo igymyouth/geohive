@@ -27,7 +27,7 @@ export const ROLE_GUIDES: Record<GuideRole, RoleGuide> = {
     steps: [
       {
         title: "Fill in your page",
-        text: "Add a photo, a short bio and your interests. Your coordinator checks it, then it appears on i-gymyouth.org.",
+        text: "Add your name as you'd like it shown, a photo, a short bio and your interests. Your coordinator checks it, then it appears on i-gymyouth.org.",
         tab: "profile",
       },
       {

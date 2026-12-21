@@ -94,6 +94,10 @@ describe("GeoHive Built Worker + D1 Integration", () => {
        VALUES ('cm_ca_scope', 'ca', 'Canada Scope Test', 'Youth Leader', 'ca-canada-scope-test', 1);
        INSERT INTO chapter_members (id, chapter_code, full_name, role_title, user_id, slug, published)
        VALUES ('cm_leader', 'in', 'Asha Leader', 'Youth Leader', 'usr_leader', 'in-asha-leader', 1);
+       INSERT INTO users (id, email, display_name, role, chapter_code, status)
+       VALUES ('usr_leader_name', 'name@i-gymyouth.org', 'Nina Oldname', 'member', 'in', 'active');
+       INSERT INTO chapter_members (id, chapter_code, full_name, role_title, user_id, slug, published)
+       VALUES ('cm_leader_name', 'in', 'Nina Oldname', 'Youth Leader', 'usr_leader_name', 'in-nina-oldname', 1);
        INSERT INTO outreach_plans (id, chapter_code, leader_member_id, created_by, title, starts_on, place, audience, goals, status, images_json)
        VALUES ('opl_seed_report', 'in', 'cm_leader', 'usr_leader', 'Fossil Walk at Lonar', '2026-11-20', 'Lonar', 'Grade 7 students',
                'Walk the crater rim and explain impact geology to students.', 'approved',
@@ -2752,6 +2756,45 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     const meAfterApprove = await (await worker.fetch(url("/api/members/me"), { headers: { cookie: leaderCookie } })).json();
     assert.equal(meAfterApprove.pending, null);
     assert.equal(meAfterApprove.reviewNote, "");
+
+    // --- Name change: a youth leader proposes their own new name; the live
+    // public name only changes once the coordinator approves it.
+    const nameCookie = createSignedSessionCookie("usr_leader_name", "name@i-gymyouth.org");
+    const badName = await worker.fetch(
+      url("/api/members/me"),
+      json(nameCookie, "PUT", { fullName: "X", consentAccepted: true }),
+    );
+    assert.equal(badName.status, 400);
+    assert.match((await badName.json()).error, /full name/);
+
+    const putName = await worker.fetch(
+      url("/api/members/me"),
+      json(nameCookie, "PUT", { fullName: "  Nina Newname  ", consentAccepted: true }),
+    );
+    assert.equal(putName.status, 200);
+    const putNameJson = await putName.json();
+    assert.equal(putNameJson.awaitingReview, true);
+    assert.equal(putNameJson.pending.fullName, "Nina Newname");
+    assert.equal(putNameJson.profile.full_name, "Nina Oldname");
+    pub = await (await worker.fetch(url("/api/public/members?slug=in-nina-oldname"))).json();
+    assert.equal(pub.member.fullName, "Nina Oldname");
+
+    const nameReviewsRes = await worker.fetch(url("/api/members/reviews"), { headers: { cookie: coordCookie } });
+    const nameReview = (await nameReviewsRes.json()).reviews.find((r) => r.memberId === "cm_leader_name");
+    assert.ok(nameReview);
+    assert.equal(nameReview.current.fullName, "Nina Oldname");
+    assert.equal(nameReview.proposed.fullName, "Nina Newname");
+
+    const approveName = await worker.fetch(
+      url("/api/members/reviews"),
+      json(coordCookie, "POST", { memberId: "cm_leader_name", action: "approve" }),
+    );
+    assert.equal(approveName.status, 200);
+    pub = await (await worker.fetch(url("/api/public/members?slug=in-nina-oldname"))).json();
+    assert.equal(pub.member.fullName, "Nina Newname");
+    const meAfterName = await (await worker.fetch(url("/api/members/me"), { headers: { cookie: nameCookie } })).json();
+    assert.equal(meAfterName.pending, null);
+    assert.equal(meAfterName.profile.full_name, "Nina Newname");
 
     // Self-service photo upload: type-checked, and 503 when B2 is not configured.
     const badType = await worker.fetch(url("/api/members/me/photo"), {

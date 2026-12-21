@@ -111,6 +111,7 @@ export function demoSeedStatements(now = new Date()): string[] {
 
   const pendingEdit = JSON.stringify({
     slug: "in-apurva-patil",
+    fullName: "Apurva Patil",
     institution: "Fergusson College, Pune",
     photoUrl: "",
     bio: "Geology student and science communicator in Pune.",

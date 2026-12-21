@@ -2080,6 +2080,39 @@ describe("Plain-language guides & messages", () => {
     assert.equal(JSON.parse(editJson[1]).slug, "in-apurva-patil");
   });
 
+  it("lets a youth leader propose a new name, and keeps legacy pending edits safe", async () => {
+    const leaders = await loadTsModule("src/lib/leaders.ts");
+    const member = {
+      full_name: "Old Name",
+      slug: "in-old-name",
+      institution: "",
+      photo_url: "",
+      bio: "",
+      bio_md: "",
+      research_interests: "",
+      links_json: "{}",
+    };
+    const base = leaders.profileEditFromMember(member);
+    assert.equal(base.fullName, "Old Name");
+
+    const renamed = leaders.buildProfileEdit(base, { fullName: "  New Name  " });
+    assert.equal(renamed.ok, true);
+    assert.equal(renamed.edit.fullName, "New Name");
+
+    // Too-short and over-long names are refused (same limits as the member sheet).
+    assert.equal(leaders.buildProfileEdit(base, { fullName: "X" }).ok, false);
+    assert.equal(leaders.buildProfileEdit(base, { fullName: "x".repeat(121) }).ok, false);
+    assert.equal(leaders.buildProfileEdit(base, { fullName: "   " }).ok, false);
+    // Omitting the name leaves the current one untouched.
+    assert.equal(leaders.buildProfileEdit(base, {}).edit.fullName, "Old Name");
+
+    // Pending edits stored before names were editable fall back to the live name.
+    const legacy = leaders.parsePendingProfile(JSON.stringify({ slug: "in-old-name" }), "Old Name");
+    assert.equal(legacy.fullName, "Old Name");
+    const pending = leaders.parsePendingProfile(JSON.stringify({ fullName: "New Name" }), "Old Name");
+    assert.equal(pending.fullName, "New Name");
+  });
+
   it("keeps the outreach story format identical in editor, preview and publishing", async () => {
     const st = await loadTsModule("src/lib/outreach-story.ts");
     const md = st.joinStory("  The summary.  ", ["First para.", "", "Second\n\n\npara."]);
