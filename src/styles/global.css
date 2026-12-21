@@ -1311,17 +1311,9 @@ section { position: relative; }
 .add-panel { position: relative; }
 .add-panel-head { position: absolute; top: 1rem; right: 1.1rem; z-index: 1; display: flex; gap: 0.75rem; align-items: center; }
 .add-panel-title { font-weight: 600; }
-.add-panel-close {
-  background: none;
-  border: 0;
-  padding: 0;
-  font: inherit;
-  font-size: 0.88rem;
-  color: var(--ink-soft);
-  text-decoration: underline;
-  cursor: pointer;
-}
-.add-panel-close:hover { color: var(--rust); }
+/* Boxed like the in-form Cancel Edit buttons (btn btn-ghost btn-sm); the paper
+   background keeps it legible where it sits over the form card's top corner. */
+.add-panel-close { background: var(--paper); }
 @media (max-width: 640px) { .add-row { grid-template-columns: 1fr; } }
 
 .members-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; margin-bottom: 0.9rem; }
