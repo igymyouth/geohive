@@ -22,7 +22,7 @@
   4. Optional: Dedicated Chapter Geo Maps CMS Panel and GeoLinks 1-click shortlink shortcuts.
   5. Visual redesign of the GeoHive control panel (dashboard) — see dedicated section below.
 
-## Recently Completed (2026-12-21 — One dismiss button per editing form; committed locally, not pushed)
+## Recently Completed (2026-12-21 — One dismiss button per editing form; pushed + deployed same day, CI `50815655146`)
 
 - [x] **Duplicate Close / Cancel Edit removed:** the four `AddPanel` editing forms (event, member, link, role) showed both the panel's absolute top-right plain-text **Close** and the form's boxed **Cancel Edit** in the same corner — and both called the identical reset (`onClose` = the form's `onCancelEdit`). `AddPanel` now hides its Close while `forceOpen` (editing), leaving the in-flow boxed **Cancel Edit** as the single dismiss; in new-form mode Close is now a boxed `btn btn-ghost btn-sm` button like Cancel Edit, so the two states look the same. *Touches:* `src/components/AddPanel.tsx`, `src/styles/global.css`.
 - *Verify:* lint:style + `astro check` 0 errors + `tsc --noEmit` green; build green; `npm test` **70/70**. No migration, no API/env change, no igymweb/geolinks change.
