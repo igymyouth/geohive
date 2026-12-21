@@ -2113,6 +2113,44 @@ describe("Plain-language guides & messages", () => {
     assert.equal(pending.fullName, "New Name");
   });
 
+  it("keeps a linked login name and public name in step (one person, one name)", async () => {
+    const members = await loadTsModule("src/lib/members.ts");
+    const calls = [];
+    const fakeDb = {
+      prepare(sql) {
+        calls.push({ sql });
+        return {
+          bind(...args) {
+            calls.push({ bind: args });
+            return { run: async () => {} };
+          },
+        };
+      },
+    };
+
+    // Public name -> login name (explicit value, trimmed).
+    await members.syncUserDisplayName(fakeDb, "usr_1", "  New Name ");
+    assert.match(calls[0].sql, /UPDATE users[\s\S]*SET display_name = \?1/);
+    assert.deepEqual(calls[1].bind, ["New Name", "usr_1"]);
+
+    // Blank names never overwrite either column.
+    calls.length = 0;
+    await members.syncUserDisplayName(fakeDb, "usr_1", "   ");
+    await members.syncMemberFullName(fakeDb, "usr_1", "");
+    assert.equal(calls.length, 0);
+
+    // Public name -> login name, derived from the member record (link paths).
+    await members.syncUserDisplayNameFromMember(fakeDb, "cm_1");
+    assert.match(calls[0].sql, /SELECT full_name FROM chapter_members/);
+    assert.deepEqual(calls[1].bind, ["cm_1"]);
+
+    // Login name -> public name (admin login-name edit).
+    calls.length = 0;
+    await members.syncMemberFullName(fakeDb, "usr_1", "Login Name");
+    assert.match(calls[0].sql, /UPDATE chapter_members[\s\S]*SET full_name = \?1/);
+    assert.deepEqual(calls[1].bind, ["Login Name", "usr_1"]);
+  });
+
   it("keeps the outreach story format identical in editor, preview and publishing", async () => {
     const st = await loadTsModule("src/lib/outreach-story.ts");
     const md = st.joinStory("  The summary.  ", ["First para.", "", "Second\n\n\npara."]);

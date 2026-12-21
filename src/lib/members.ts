@@ -131,6 +131,60 @@ export async function findMatchingUserIdForMember(
   return rows.length === 1 ? rows[0].id : null;
 }
 
+/**
+ * One person, one name: a linked login (`users.display_name`, shown inside
+ * GeoHive) and its directory record (`chapter_members.full_name`, shown
+ * publicly) are separate columns but must never disagree. The directory
+ * name is the curated one (coordinator-reviewed when a leader proposes it),
+ * so by default the login name follows it; the explicit reverse sync is for
+ * admin login-name edits. Every helper is a no-op when the names already
+ * match, and blank names never overwrite.
+ */
+export async function syncUserDisplayName(
+  db: D1Database,
+  userId: string,
+  fullName: string,
+): Promise<void> {
+  const name = fullName.trim();
+  if (!name) return;
+  await db
+    .prepare(
+      `UPDATE users
+       SET display_name = ?1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+       WHERE id = ?2 AND display_name != ?1`,
+    )
+    .bind(name, userId)
+    .run();
+}
+
+/** Same, deriving the name from the member record (link/correlation paths). */
+export async function syncUserDisplayNameFromMember(db: D1Database, memberId: string): Promise<void> {
+  await db
+    .prepare(
+      `UPDATE users
+       SET display_name = (SELECT full_name FROM chapter_members WHERE id = ?1),
+           updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+       WHERE id = (SELECT user_id FROM chapter_members WHERE id = ?1)
+         AND display_name != (SELECT full_name FROM chapter_members WHERE id = ?1)`,
+    )
+    .bind(memberId)
+    .run();
+}
+
+/** Reverse direction (admin login-name edit): the public name follows. */
+export async function syncMemberFullName(db: D1Database, userId: string, fullName: string): Promise<void> {
+  const name = fullName.trim();
+  if (!name) return;
+  await db
+    .prepare(
+      `UPDATE chapter_members
+       SET full_name = ?1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+       WHERE user_id = ?2 AND full_name != ?1`,
+    )
+    .bind(name, userId)
+    .run();
+}
+
 export async function correlateUserWithChapterMembers(
   db: D1Database,
   user: Pick<SessionUser, "id" | "email" | "displayName" | "chapterCode">,
@@ -139,7 +193,12 @@ export async function correlateUserWithChapterMembers(
     .prepare("SELECT id FROM chapter_members WHERE user_id = ?1 LIMIT 1")
     .bind(user.id)
     .first<{ id: string }>();
-  if (already?.id) return already.id;
+  if (already?.id) {
+    // Self-heal: a linked pair whose names drifted (e.g. Firebase filled an
+    // empty login name at sign-in) realigns to the directory name.
+    await syncUserDisplayNameFromMember(db, already.id).catch(() => null);
+    return already.id;
+  }
 
   const emailLower = user.email.trim().toLowerCase();
   if (emailLower) {
@@ -150,6 +209,7 @@ export async function correlateUserWithChapterMembers(
     const rows = byEmail.results ?? [];
     if (rows.length === 1) {
       await db.prepare("UPDATE chapter_members SET user_id = ?1 WHERE id = ?2").bind(user.id, rows[0].id).run();
+      await syncUserDisplayNameFromMember(db, rows[0].id).catch(() => null);
       return rows[0].id;
     }
   }
@@ -166,6 +226,7 @@ export async function correlateUserWithChapterMembers(
     const rows = byName.results ?? [];
     if (rows.length === 1) {
       await db.prepare("UPDATE chapter_members SET user_id = ?1 WHERE id = ?2").bind(user.id, rows[0].id).run();
+      await syncUserDisplayNameFromMember(db, rows[0].id).catch(() => null);
       return rows[0].id;
     }
   }

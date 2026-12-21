@@ -6,6 +6,7 @@ import { isValidEmail, normalizeChapterCode } from "../../../../../lib/validatio
 import { sendEmail } from "../../../../../lib/email";
 import { buildInviteEmail } from "../../../../../lib/invite-email";
 import { writeAuditLog } from "../../../../../lib/audit";
+import { syncUserDisplayNameFromMember } from "../../../../../lib/members";
 import type { ChapterMemberRecord, DbUser } from "../../../../../lib/types";
 
 export const prerender = false;
@@ -68,6 +69,8 @@ export const POST: APIRoute = async ({ params, request, url }) => {
   )
     .bind(target.id, email, actor.id, member.id)
     .run();
+  // Linking an existing login aligns its display name to the directory name.
+  await syncUserDisplayNameFromMember(env.DB, member.id);
 
   let emailSent = false;
   if (created && body.sendInvite !== false) {

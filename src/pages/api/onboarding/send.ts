@@ -12,6 +12,7 @@ import {
   type OnboardingMethod,
 } from "../../../lib/onboarding";
 import { loadEffectiveOnboardingTemplates, requireOnboardingChapter } from "../../../lib/onboarding-server";
+import { syncUserDisplayNameFromMember } from "../../../lib/members";
 import type { ChapterMemberRecord, DbUser, GeoHiveEnv, SessionUser } from "../../../lib/types";
 import { isValidEmail } from "../../../lib/validation";
 
@@ -252,6 +253,8 @@ export const POST: APIRoute = async ({ request, url }) => {
       )
         .bind(target.id, email, actor.id, member.id)
         .run();
+      // Align an already-existing login's display name to the directory name.
+      await syncUserDisplayNameFromMember(env.DB, member.id);
 
       const rendered = renderOnboardingEmail({
         template: effective.templates[method],

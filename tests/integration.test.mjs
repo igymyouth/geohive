@@ -98,6 +98,10 @@ describe("GeoHive Built Worker + D1 Integration", () => {
        VALUES ('usr_leader_name', 'name@i-gymyouth.org', 'Nina Oldname', 'member', 'in', 'active');
        INSERT INTO chapter_members (id, chapter_code, full_name, role_title, user_id, slug, published)
        VALUES ('cm_leader_name', 'in', 'Nina Oldname', 'Youth Leader', 'usr_leader_name', 'in-nina-oldname', 1);
+       INSERT INTO users (id, email, display_name, role, chapter_code, status)
+       VALUES ('usr_leader_corr', 'corr@i-gymyouth.org', 'Corr Loginname', 'member', 'in', 'active');
+       INSERT INTO chapter_members (id, chapter_code, full_name, role_title, contact, slug, published)
+       VALUES ('cm_leader_corr', 'in', 'Corr Publicname', 'Youth Leader', 'corr@i-gymyouth.org', 'in-corr-publicname', 1);
        INSERT INTO outreach_plans (id, chapter_code, leader_member_id, created_by, title, starts_on, place, audience, goals, status, images_json)
        VALUES ('opl_seed_report', 'in', 'cm_leader', 'usr_leader', 'Fossil Walk at Lonar', '2026-11-20', 'Lonar', 'Grade 7 students',
                'Walk the crater rim and explain impact geology to students.', 'approved',
@@ -2795,6 +2799,62 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     const meAfterName = await (await worker.fetch(url("/api/members/me"), { headers: { cookie: nameCookie } })).json();
     assert.equal(meAfterName.pending, null);
     assert.equal(meAfterName.profile.full_name, "Nina Newname");
+
+    // --- One person, one name: the linked login name follows the public
+    // name (approval, Member Sheet) and a login-name edit follows back.
+    const adminCookie = createSignedSessionCookie("usr_admin", "admin@i-gymyouth.org");
+    const loginNameOf = async (uid) => {
+      const res = await worker.fetch(url("/api/users"), { headers: { cookie: adminCookie } });
+      assert.equal(res.status, 200);
+      return ((await res.json()).users ?? []).find((u) => u.id === uid)?.display_name;
+    };
+    assert.equal(await loginNameOf("usr_leader_name"), "Nina Newname");
+
+    const sheetRename = await worker.fetch(
+      url("/api/chapters/in/members"),
+      json(coordCookie, "PATCH", { id: "cm_leader_name", fullName: "Nina Thirdname" }),
+    );
+    assert.equal(sheetRename.status, 200);
+    pub = await (await worker.fetch(url("/api/public/members?slug=in-nina-oldname"))).json();
+    assert.equal(pub.member.fullName, "Nina Thirdname");
+    assert.equal(await loginNameOf("usr_leader_name"), "Nina Thirdname");
+
+    const badLoginName = await worker.fetch(url("/api/users"), json(adminCookie, "PATCH", { id: "usr_leader_name", displayName: "X" }));
+    assert.equal(badLoginName.status, 400);
+    const loginRename = await worker.fetch(
+      url("/api/users"),
+      json(adminCookie, "PATCH", { id: "usr_leader_name", displayName: "Nina Loginname" }),
+    );
+    assert.equal(loginRename.status, 200);
+    pub = await (await worker.fetch(url("/api/public/members?slug=in-nina-oldname"))).json();
+    assert.equal(pub.member.fullName, "Nina Loginname");
+    assert.equal(await loginNameOf("usr_leader_name"), "Nina Loginname");
+
+    // Auto-correlation by contact email aligns the login name to the
+    // directory name, and manual Link account does the same.
+    const corrCookie = createSignedSessionCookie("usr_leader_corr", "corr@i-gymyouth.org");
+    const corrMe = await (await worker.fetch(url("/api/members/me"), { headers: { cookie: corrCookie } })).json();
+    assert.equal(corrMe.profile.id, "cm_leader_corr");
+    assert.equal(await loginNameOf("usr_leader_corr"), "Corr Publicname");
+
+    const corrUnlink = await worker.fetch(
+      url("/api/chapters/in/members/unlink"),
+      json(coordCookie, "POST", { memberId: "cm_leader_corr" }),
+    );
+    assert.equal(corrUnlink.status, 200);
+    const linkMember = await worker.fetch(
+      url("/api/chapters/in/members"),
+      json(coordCookie, "POST", { fullName: "Link Publicname", roleTitle: "Youth Leader", published: true }),
+    );
+    assert.equal(linkMember.status, 201);
+    const linkMemberId = (await linkMember.json()).member.id;
+    const manualLink = await worker.fetch(
+      url("/api/chapters/in/members/link"),
+      json(coordCookie, "POST", { memberId: linkMemberId, email: "corr@i-gymyouth.org", sendInvite: false }),
+    );
+    assert.equal(manualLink.status, 200);
+    assert.equal((await manualLink.json()).created, false);
+    assert.equal(await loginNameOf("usr_leader_corr"), "Link Publicname");
 
     // Self-service photo upload: type-checked, and 503 when B2 is not configured.
     const badType = await worker.fetch(url("/api/members/me/photo"), {

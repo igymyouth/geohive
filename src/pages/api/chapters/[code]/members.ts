@@ -8,6 +8,7 @@ import {
   buildUniqueMemberSlug,
   findMatchingUserIdForMember,
   sanitizePublicUrl,
+  syncUserDisplayName,
   validateMemberLinks,
 } from "../../../../lib/members";
 import { writeAuditLog } from "../../../../lib/audit";
@@ -156,6 +157,8 @@ export const POST: APIRoute = async ({ params, request }) => {
       user.id,
     )
     .run();
+  // A member created already-linked to a login shares that login's name.
+  if (correlatedUserId) await syncUserDisplayName(env.DB, correlatedUserId, fullName);
 
   await writeAuditLog(env, {
     actorId: user.id,
@@ -242,6 +245,8 @@ export const PATCH: APIRoute = async ({ params, request }) => {
     nextUserId = candidate;
   }
 
+  const nextFullName = body.fullName !== undefined ? body.fullName.trim() : existing.full_name;
+
   await env.DB.prepare(
     `UPDATE chapter_members
      SET full_name = ?1, role_title = ?2, bio = ?3, contact = ?4,
@@ -252,7 +257,7 @@ export const PATCH: APIRoute = async ({ params, request }) => {
      WHERE id = ?16`,
   )
     .bind(
-      body.fullName !== undefined ? body.fullName.trim() : existing.full_name,
+      nextFullName,
       body.roleTitle !== undefined ? body.roleTitle.trim().slice(0, 80) : existing.role_title,
       body.bio !== undefined ? body.bio.trim().slice(0, 1000) : existing.bio,
       body.contact !== undefined ? body.contact.trim().slice(0, 160) : existing.contact,
@@ -272,6 +277,8 @@ export const PATCH: APIRoute = async ({ params, request }) => {
       existing.id,
     )
     .run();
+  // Keep the linked login name identical to the directory name.
+  if (nextUserId) await syncUserDisplayName(env.DB, nextUserId, nextFullName);
 
   await writeAuditLog(env, {
     actorId: user.id,

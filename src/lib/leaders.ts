@@ -4,7 +4,7 @@
 import { buildMediaObjectKey, parseB2Config, putB2Object } from "./b2";
 import { splitStory, storyImageLayouts, type PlanImage } from "./outreach-story";
 import { buildMediaPublicUrl, recordMediaAsset } from "./media-server";
-import { sanitizePublicUrl, validateMemberLinks } from "./members";
+import { sanitizePublicUrl, syncUserDisplayNameFromMember, validateMemberLinks } from "./members";
 import { canManageEvent } from "./rbac";
 import { normalizeSlug } from "./validation";
 import type {
@@ -154,6 +154,9 @@ export async function applyProfileEdit(
       memberId,
     )
     .run();
+  // The linked login name follows the published directory name, so GeoHive
+  // and the public page never show two different names for one person.
+  await syncUserDisplayNameFromMember(db, memberId);
 }
 
 export function memberPagePurgeUrls(...slugs: Array<string | null | undefined>): string[] {

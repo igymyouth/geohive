@@ -1,4 +1,4 @@
-import { buildDeterministicMemberId, buildUniqueMemberSlug } from "./members";
+import { buildDeterministicMemberId, buildUniqueMemberSlug, syncUserDisplayNameFromMember } from "./members";
 import type { GeoHiveEnv, SessionUser } from "./types";
 
 export type AccessRequestStatus = "pending" | "approved" | "declined";
@@ -152,6 +152,11 @@ export async function approveAccessRequest(
       .bind(userId, req.email, actor.id, memberId)
       .run();
   }
+
+  // The login name follows the member record's name (identical when the
+  // record was just created from the request; aligning when an existing
+  // unclaimed entry was chosen).
+  await syncUserDisplayNameFromMember(db, memberId);
 
   await db
     .prepare(

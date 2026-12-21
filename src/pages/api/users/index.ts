@@ -9,6 +9,7 @@ import {
 } from "../../../lib/rbac";
 import { isValidEmail, normalizeChapterCode } from "../../../lib/validation";
 import { sendEmail, type EmailResult } from "../../../lib/email";
+import { syncMemberFullName } from "../../../lib/members";
 import { buildInviteEmail, type InviteEmailKind } from "../../../lib/invite-email";
 import { writeAuditLog } from "../../../lib/audit";
 import type { DbUser, GeoHiveEnv, RbacRoleRecord, SessionUser, UserStatus } from "../../../lib/types";
@@ -248,6 +249,7 @@ export const PATCH: APIRoute = async ({ request, url }) => {
 
   const body = (await request.json().catch(() => ({}))) as {
     id?: string;
+    displayName?: string;
     role?: string;
     chapterCode?: string | null;
     status?: UserStatus;
@@ -257,6 +259,10 @@ export const PATCH: APIRoute = async ({ request, url }) => {
   };
 
   if (!body.id) return Response.json({ error: "User id is required." }, { status: 400 });
+  const nextDisplayName = body.displayName !== undefined ? String(body.displayName).trim() : null;
+  if (nextDisplayName !== null && (nextDisplayName.length < 2 || nextDisplayName.length > 120)) {
+    return Response.json({ error: "Display name must be 2–120 characters." }, { status: 400 });
+  }
   const existing = await env.DB.prepare("SELECT * FROM users WHERE id = ?1")
     .bind(body.id)
     .first<DbUser>();
@@ -371,12 +377,14 @@ export const PATCH: APIRoute = async ({ request, url }) => {
 
   await env.DB.prepare(
     `UPDATE users
-     SET role = ?1, chapter_code = ?2, status = ?3, feature_overrides_json = ?4,
+     SET display_name = ?1, role = ?2, chapter_code = ?3, status = ?4, feature_overrides_json = ?5,
          updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-     WHERE id = ?5`,
+     WHERE id = ?6`,
   )
-    .bind(nextRole, nextChapter, nextStatus, nextOverridesJson, existing.id)
+    .bind(nextDisplayName ?? existing.display_name, nextRole, nextChapter, nextStatus, nextOverridesJson, existing.id)
     .run();
+  // One person, one name: a login-name edit carries to the public record.
+  if (nextDisplayName !== null) await syncMemberFullName(env.DB, existing.id, nextDisplayName);
 
   await writeAuditLog(env, {
     actorId: user.id,
@@ -388,6 +396,7 @@ export const PATCH: APIRoute = async ({ request, url }) => {
       nextRole,
       nextChapter,
       nextStatus,
+      displayName: nextDisplayName ?? existing.display_name,
       featureOverrides: nextOverridesJson,
       sendEmailNotification: body.sendEmailNotification !== false,
     },
