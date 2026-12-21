@@ -52,27 +52,38 @@ const bodyHtml = event ? formatSimpleMarkdown(event.description_md || event.summ
 
       <section style="padding-block: 2.5rem;">
         <div class="container event-layout">
-          <div class="card">
-            <span class="eyebrow">Event Brief</span>
+          <div class="card event-brief">
+            <span class="eyebrow">About this event</span>
             <div class="prose" set:html={bodyHtml} />
-            <hr class="sheet-rule" style="margin-block: 1.25rem;" />
-            <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
-              <p class="mono" style="font-size: 0.84rem; margin: 0;">
-                {event.registration_required === 0 ? (
-                  "Registration: Not required (open attendance)"
-                ) : (
-                  <>
-                    Capacity:{" "}
-                    {event.capacity
-                      ? `${event.registered_count} / ${event.capacity} registered`
-                      : `${event.registered_count} registered (unlimited)`}
-                  </>
-                )}
-              </p>
-              <a href={`/api/events/${encodeURIComponent(event.slug)}/ics`} class="btn btn-ghost btn-sm">
-                Add to Calendar (.ics)
-              </a>
-            </div>
+            <dl class="event-facts">
+              <div>
+                <dt>When</dt>
+                <dd>{formatEventDateRange(event.starts_at, event.ends_at, event.timezone)}</dd>
+              </div>
+              <div>
+                <dt>Where</dt>
+                <dd>{event.location_text || (event.is_virtual ? "Online" : "To be announced")}</dd>
+              </div>
+              <div>
+                <dt>Places</dt>
+                <dd>
+                  {event.registration_required === 0
+                    ? "Open to all, no registration needed"
+                    : event.capacity
+                      ? `${event.registered_count} of ${event.capacity} taken`
+                      : `${event.registered_count} registered`}
+                </dd>
+              </div>
+              {event.chapter_code && (
+                <div>
+                  <dt>Hosted by</dt>
+                  <dd>I-GYM {event.chapter_code.toUpperCase()} chapter</dd>
+                </div>
+              )}
+            </dl>
+            <a href={`/api/events/${encodeURIComponent(event.slug)}/ics`} class="btn btn-ghost btn-sm">
+              Add to calendar
+            </a>
           </div>
 
           <div>
@@ -92,6 +103,24 @@ const bodyHtml = event ? formatSimpleMarkdown(event.description_md || event.summ
 </Layout>
 
 <style>
+  .event-brief .prose { margin-bottom: 1.25rem; }
+  .event-facts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 0.9rem 1.25rem;
+    margin: 0 0 1.25rem;
+    padding-top: 1.1rem;
+    border-top: 1px solid var(--line);
+  }
+  .event-facts dt {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--rust);
+    margin-bottom: 0.2rem;
+  }
+  .event-facts dd { margin: 0; font-size: 0.95rem; }
   .event-layout {
     display: grid;
     grid-template-columns: 1.1fr 0.9fr;

@@ -1,0 +1,287 @@
+---
+import Layout from "../layouts/Layout.astro";
+import { getSessionUser } from "../lib/session";
+import { getRuntimeEnv } from "../lib/cf-env";
+
+export const prerender = false;
+
+const env = await getRuntimeEnv();
+const user = await getSessionUser(Astro.request, env);
+---
+
+<Layout
+  title="Help & how-tos"
+  description="How to sign in to GeoHive, get access, edit your youth leader page, plan outreach, and review requests."
+  user={user}
+>
+  <section class="intro">
+    <div class="container">
+      <span class="eyebrow">GeoHive · Help</span>
+      <h1>Help &amp; how-tos.</h1>
+      <p class="lede">
+        Short answers for youth leaders, the coordinator and Core Admins. Pick what you need below.
+      </p>
+    </div>
+  </section>
+
+  <section class="help-body">
+    <div class="container help-grid">
+      <nav class="help-toc" aria-label="On this page">
+        <p class="eyebrow">On this page</p>
+        <ol>
+          <li><a href="#sign-in">Signing in &amp; getting access</a></li>
+          <li><a href="#leaders">For youth leaders</a></li>
+          <li><a href="#coordinators">For the I-GYM coordinator</a></li>
+          <li><a href="#admins">For Core Admins (technical team)</a></li>
+          <li><a href="#roles">Who can do what</a></li>
+          <li><a href="#problems">Something's not working</a></li>
+        </ol>
+      </nav>
+
+      <div class="help-content">
+        <article id="sign-in" class="card help-card">
+          <h2>Signing in &amp; getting access</h2>
+          <p>
+            GeoHive is only for people in I-GYM, so it keeps a list of who can sign in. Signing in has two parts:
+            first Google (or your email and password) confirms it's you, then GeoHive checks that you're on its list.
+          </p>
+          <h3>Signing in for the first time</h3>
+          <ol class="help-steps">
+            <li>Go to <a href="/login">Sign in</a> and choose <strong>Continue with Google</strong>, or use an email and password.</li>
+            <li>If you're on the list, you go straight to your dashboard.</li>
+            <li>
+              If you're not on the list yet, you'll see <strong>Request access</strong>. Pick your chapter, pick your
+              name from your chapter's list (or say you're new), add a short note and send it.
+            </li>
+            <li>The I-GYM coordinator gets an email and approves you. You then get a "You're in" email.</li>
+            <li>Sign in again: you'll now see your dashboard.</li>
+          </ol>
+          <p class="help-note">
+            Always sign in with the <strong>same</strong> Google account or email. GeoHive remembers which account is
+            yours, and a different one with the same email won't be let in.
+          </p>
+        </article>
+
+        <article id="leaders" class="card help-card">
+          <h2>For youth leaders</h2>
+          <p>You have two sections: <strong>My page</strong> and <strong>My outreach</strong>.</p>
+
+          <h3>Edit your page on i-gymyouth.org</h3>
+          <ol class="help-steps">
+            <li>Open <strong>My page</strong>.</li>
+            <li>Add a photo, your school or university, and one line about you. "More about you" and "Links" are optional.</li>
+            <li>Tick the box and press <strong>Send for review</strong>. Your coordinator checks the changes, then they appear on the website.</li>
+            <li>If your coordinator sends it back, you'll see their note. Make the change and save again.</li>
+          </ol>
+
+          <h3>Plan an outreach</h3>
+          <ol class="help-steps">
+            <li>Open <strong>My outreach</strong> and press <strong>+ Plan one</strong>.</li>
+            <li>Say what it's called, the date, the town, who it's for and what you'll do. The venue stays private.</li>
+            <li>Press <strong>Save draft</strong>, then <strong>Save &amp; Submit for Approval</strong> when it's ready.</li>
+            <li>
+              When your coordinator approves it, it shows as <em>Coming up</em> on the website (only the title, date,
+              town and your name).
+            </li>
+          </ol>
+
+          <h3>After the event: share how it went</h3>
+          <ol class="help-steps">
+            <li>Open the outreach in <strong>My outreach</strong>.</li>
+            <li>Open <strong>Story &amp; photos</strong>. Write a one-line summary, then add as many paragraphs as you need (use <strong>+ Add paragraph</strong>; the arrows reorder them).</li>
+            <li>Press <strong>+ Add photos</strong> (you can pick several at once, up to 24), add a caption to each and choose the cover with <strong>Make cover</strong>.</li>
+            <li>Open <strong>Preview</strong> to see exactly how it will look on i-gymyouth.org, then press <strong>Send for publishing</strong>.</li>
+            <li>Your coordinator publishes it as an outreach story with your name on it.</li>
+          </ol>
+          <p class="help-note">
+            Only share photos where everyone shown agreed to be photographed. For anyone under 16, a parent or
+            teacher must agree too. Photos become public once the story is published.
+          </p>
+
+          <h3>"Your account isn't connected yet"</h3>
+          <p>
+            Your page and your outreach belong to your entry on your chapter's member list. If GeoHive says your account
+            isn't connected, ask your coordinator to press <strong>Link account</strong> next to your name.
+            (If you joined with <em>Request access</em>, this is done for you.)
+          </p>
+        </article>
+
+        <article id="coordinators" class="card help-card">
+          <h2>For the I-GYM coordinator</h2>
+          <p>You lead I-GYM, so you can see and change everything in GeoHive. Most of your day-to-day work is in <strong>Reviews</strong>; the admin jobs (people, emails, settings) are listed under Core Admins below and are yours too.</p>
+
+          <h3>Reviews: everything waiting for you</h3>
+          <ul class="help-list">
+            <li>
+              <strong>Access requests:</strong> someone asked to join. Check the name and email, choose which member
+              entry is theirs (or a new one), then <strong>Approve</strong> or <strong>Decline</strong>. Approving
+              lets them sign in as a youth leader, and they get an email.
+            </li>
+            <li>
+              <strong>Page edits:</strong> compare <em>Live now</em> with <em>Proposed</em>. Press{" "}
+              <strong>Approve &amp; publish</strong>, or write a note and press <strong>Return with note</strong>.
+            </li>
+            <li>
+              <strong>Outreach:</strong> approve a plan before the event, and after it read the report and press{" "}
+              <strong>Publish as story</strong> after checking the preview of how it will look. Use <strong>Request changes</strong> with a note to send it back.
+            </li>
+          </ul>
+          <p class="help-note">You get an email whenever someone asks to join.</p>
+
+          <h3>Your member list</h3>
+          <ol class="help-steps">
+            <li>Open <strong>Chapter &amp; members</strong>, then <strong>Member Sheet</strong>.</li>
+            <li>Pick a chapter, add or edit its people, and choose who is shown on the website.</li>
+            <li>
+              To let someone sign in and edit their page, press <strong>Link account</strong> next to their name and
+              enter their email. If they aren't on GeoHive yet, they get an invite email.
+            </li>
+          </ol>
+
+          <h3>Events</h3>
+          <p>
+            In <strong>Events</strong>, create an event with its date, place and seats. Open it to see who registered,
+            check people in, or move people off the waitlist. Emails you write to attendees are sent once a Core Admin
+            approves them.
+          </p>
+
+          <h3>Your own page</h3>
+          <p>
+            You have <strong>My page</strong> and <strong>My outreach</strong> too. As a coordinator, your own
+            changes go live straight away.
+          </p>
+        </article>
+
+        <article id="admins" class="card help-card">
+          <h2>For Core Admins (technical team)</h2>
+          <p>Core Admins run GeoHive behind the scenes and have the same access as the I-GYM coordinator. The jobs that come up most:</p>
+          <ul class="help-list">
+            <li>
+              <strong>People &amp; roles:</strong> invite someone by email and choose their role and chapter. Change a
+              role or suspend someone at any time; it applies on their next click.
+            </li>
+            <li>
+              <strong>Reviews:</strong> you see requests from every chapter, so you can help the coordinator when needed.
+            </li>
+            <li>
+              <strong>Emails to approve:</strong> emails written by coordinators wait here. Preview them, then
+              approve or reject. Automatic emails (like registration confirmations) are sent straight away.
+            </li>
+            <li>
+              <strong>Publish website</strong> and <strong>Settings:</strong> most changes reach i-gymyouth.org by
+              themselves within a few minutes. Only change a setting if you know what it does.
+            </li>
+          </ul>
+        </article>
+
+        <article id="roles" class="card help-card">
+          <h2>Who can do what</h2>
+          <div class="help-table-wrap">
+            <table class="help-table">
+              <thead>
+                <tr>
+                  <th scope="col"></th>
+                  <th scope="col">Youth leader</th>
+                  <th scope="col">I-GYM Coordinator</th>
+                  <th scope="col">Core Admin</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row">Edit their own page</th><td>Yes, checked first</td><td>Yes</td><td>Yes</td></tr>
+                <tr><th scope="row">Plan outreach</th><td>Yes, approved first</td><td>Yes</td><td>Yes</td></tr>
+                <tr><th scope="row">Approve pages, outreach, new people</th><td>No</td><td>All chapters</td><td>All chapters</td></tr>
+                <tr><th scope="row">Member list, chapter page, events</th><td>No</td><td>All chapters</td><td>All chapters</td></tr>
+                <tr><th scope="row">Invite people, change roles</th><td>No</td><td>Yes</td><td>Yes</td></tr>
+                <tr><th scope="row">Approve emails, settings, publishing</th><td>No</td><td>Yes</td><td>Yes</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="help-note">
+            A Core Admin can also give one person extra access (for example photos and files) without changing their role.
+          </p>
+        </article>
+
+        <article id="problems" class="card help-card">
+          <h2>Something's not working</h2>
+          <dl class="help-faq">
+            <div>
+              <dt>"You're not on GeoHive yet"</dt>
+              <dd>Use <strong>Request access</strong> on the sign-in page, or ask your coordinator to invite you.</dd>
+            </div>
+            <div>
+              <dt>"Your sign-in identity does not match the account on file"</dt>
+              <dd>You signed in with a different Google account than before. Sign out and use the one you used first.</dd>
+            </div>
+            <div>
+              <dt>"Please verify your email address"</dt>
+              <dd>Find the verification email in your inbox, click its link, then try again. Signing in with Google avoids this step.</dd>
+            </div>
+            <div>
+              <dt>I can't see a section I need</dt>
+              <dd>Each role sees different sections. Ask your coordinator or a Core Admin to give you access.</dd>
+            </div>
+            <div>
+              <dt>My changes aren't on the website yet</dt>
+              <dd>Youth leaders' changes wait for the coordinator to approve them. After that, allow a few minutes.</dd>
+            </div>
+            <div>
+              <dt>I was signed out</dt>
+              <dd>For safety, you're signed out after 12 hours. Just sign in again.</dd>
+            </div>
+          </dl>
+          <p>
+            Still stuck? Email <a href="mailto:igymyouth@gmail.com">igymyouth@gmail.com</a>.
+          </p>
+        </article>
+      </div>
+    </div>
+  </section>
+</Layout>
+
+<style>
+  .intro { padding-block: clamp(2.5rem, 6vw, 4rem); }
+  .intro h1 { font-size: var(--step-3); margin-bottom: 0.4rem; }
+  .intro .lede { font-size: var(--step-1); max-width: 56ch; margin: 0; }
+  .help-body { padding-block: clamp(2rem, 5vw, 3.5rem) clamp(3rem, 6vw, 4.5rem); }
+  .help-grid {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    gap: clamp(1.5rem, 4vw, 3rem);
+    align-items: start;
+  }
+  .help-toc { position: sticky; top: 92px; }
+  .help-toc ol { margin: 0.4rem 0 0; padding-left: 1.1rem; line-height: 1.9; }
+  .help-toc a { color: var(--ink-soft); text-decoration: none; font-weight: 500; }
+  .help-toc a:hover { color: var(--rust); }
+  .help-content { display: grid; gap: 1.5rem; min-width: 0; }
+  .help-card { margin: 0; scroll-margin-top: 90px; }
+  .help-card h2 { font-size: var(--step-2); margin-top: 0; }
+  .help-card h3 { font-size: var(--step-1); margin: 1.4rem 0 0.4rem; }
+  .help-card p,
+  .help-card li,
+  .help-card dd { max-width: 70ch; line-height: 1.6; }
+  .help-steps,
+  .help-list { padding-left: 1.3rem; }
+  .help-steps li + li,
+  .help-list li + li { margin-top: 0.35rem; }
+  .help-note {
+    border-left: 3px solid var(--rust);
+    padding: 0.5rem 0.9rem;
+    background: var(--stone);
+    font-size: 0.93rem;
+  }
+  .help-table-wrap { overflow-x: auto; }
+  .help-table { width: 100%; border-collapse: collapse; font-size: 0.92rem; min-width: 540px; }
+  .help-table th,
+  .help-table td { text-align: left; padding: 0.55rem 0.6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .help-table thead th { font-family: var(--font-mono); font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--rust); }
+  .help-table tbody th { font-weight: 600; }
+  .help-faq { margin: 0; }
+  .help-faq div { padding-block: 0.75rem; border-bottom: 1px solid var(--line); }
+  .help-faq dt { font-weight: 600; }
+  .help-faq dd { margin: 0.2rem 0 0; color: var(--ink-soft); }
+  @media (max-width: 860px) {
+    .help-grid { grid-template-columns: 1fr; }
+    .help-toc { position: static; }
+  }
+</style>

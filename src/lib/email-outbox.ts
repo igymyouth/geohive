@@ -67,7 +67,7 @@ async function sendQueueAlert(
       to,
       toName: "I-GYM GeoHive Ops",
       category: "transactional",
-      subject: `${pending} email(s) awaiting approval in Email Oracle`,
+      subject: `${pending} email(s) awaiting approval in GeoHive`,
       text: [
         `Hi,`,
         "",
@@ -76,23 +76,23 @@ async function sendQueueAlert(
         campaignId ? `Campaign: ${campaignId}` : null,
         `Total queued awaiting approval: ${pending}`,
         "",
-        `Review and approve/reject in GeoHive: ${cleanOrigin}/dashboard`,
+        `Approve or reject them in GeoHive (Emails to approve): ${cleanOrigin}/dashboard#emails`,
         "",
-        "— I-GYM GeoHive Email Oracle",
+        "— I-GYM GeoHive",
       ]
         .filter((line): line is string => line !== null)
         .join("\n"),
       html: `<div style="font-family: Figtree, Arial, sans-serif; color: #2B1D12; max-width: 560px; margin: 0 auto; padding: 24px; background: #FFFBF3; border: 1px solid #D8BE9C;">
-        <p style="font-family: monospace; font-size: 12px; letter-spacing: 0.1em; color: #B04E17; text-transform: uppercase;">I-GYM GeoHive · Email Oracle</p>
+        <p style="font-family: monospace; font-size: 12px; letter-spacing: 0.1em; color: #B04E17; text-transform: uppercase;">I-GYM GeoHive · Emails to approve</p>
         <h2 style="margin: 8px 0 12px; font-size: 1.15rem;">${pending} email(s) awaiting approval</h2>
         <p>${messages.length} new email(s) from <strong>${escapeHtml(actor.displayName)}</strong> (${escapeHtml(actor.email)}) were queued (${escapeHtml(categoryLabel)}).</p>
         <p><strong>Subject:</strong> ${escapeHtml(firstSubject)}<br/>
         ${campaignId ? `<strong>Campaign:</strong> <code>${escapeHtml(campaignId)}</code><br/>` : ""}
         <strong>Total queued:</strong> ${pending}</p>
         <p style="margin: 20px 0;">
-          <a href="${escapeHtml(cleanOrigin)}/dashboard" style="display: inline-block; padding: 10px 18px; background: #B04E17; color: #fff; text-decoration: none; font-weight: 600;">Open Email Oracle</a>
+          <a href="${escapeHtml(cleanOrigin)}/dashboard#emails" style="display: inline-block; padding: 10px 18px; background: #B04E17; color: #fff; text-decoration: none; font-weight: 600;">Open Emails to approve</a>
         </p>
-        <p style="font-size: 13px; color: #5F4A38;">Nothing has been sent yet. Core Admins approve or reject queued mail in the Email Oracle panel.</p>
+        <p style="font-size: 13px; color: #5F4A38;">Nothing has been sent yet. Core Admins approve or reject queued mail in GeoHive under Emails to approve.</p>
       </div>`,
     },
     "transactional",

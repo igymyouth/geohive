@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../../lib/cf-env";
 import { requireFeatureAccess } from "../../../../lib/features-server";
-import { canManageEvent, isCoreAdmin } from "../../../../lib/rbac";
+import { canManageEvent, hasAllChapterScope, isCoreAdmin } from "../../../../lib/rbac";
 import { normalizeChapterCode, normalizeSlug } from "../../../../lib/validation";
 import {
   buildDeterministicMemberId,
@@ -25,7 +25,7 @@ export const GET: APIRoute = async ({ params, request }) => {
   if (rawCode === "all") {
     // Chapter-scoped reads: non-admins only ever see their own chapter's
     // sheet (which includes contact PII), matching POST/PATCH/DELETE scoping.
-    if (!isCoreAdmin(user)) {
+    if (!hasAllChapterScope(user)) {
       if (!user.chapterCode) {
         return Response.json({ error: "Forbidden: no chapter scope for this account." }, { status: 403 });
       }

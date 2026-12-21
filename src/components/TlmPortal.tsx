@@ -15,6 +15,8 @@ interface Props {
   collections: PortalCollection[];
   initialProgress: TlmProgressRecord[];
   actorLabel: string;
+  /** Hides the Sign in button in the empty state for signed-in people. */
+  signedIn?: boolean;
   canTrackProgress: boolean;
   ticketToken?: string;
 }
@@ -24,6 +26,7 @@ export default function TlmPortal({
   initialProgress,
   actorLabel,
   canTrackProgress,
+  signedIn = false,
   ticketToken,
 }: Props) {
   const [selectedColId, setSelectedColId] = useState(collections[0]?.id || "");
@@ -38,10 +41,22 @@ export default function TlmPortal({
   const activeCol = collections.find((c) => c.id === selectedColId) || collections[0];
   if (!activeCol) {
     return (
-      <div className="card">
-        <p style={{ margin: 0 }}>
-          No teaching &amp; learning materials are currently unlocked for your account ({actorLabel}).
+      <div className="card" style={{ maxWidth: "760px" }}>
+        <h3 style={{ marginTop: 0, fontSize: "1.3rem" }}>No materials available to you yet</h3>
+        <p style={{ color: "var(--ink-soft)" }}>
+          Some modules are open to everyone; others open after you register for an I-GYM event (use the link in your
+          event pass email) or when you sign in as an I-GYM member.
         </p>
+        <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap" }}>
+          <a href="/events" className="btn btn-primary btn-sm">
+            Browse events
+          </a>
+          {!signedIn && (
+            <a href="/login" className="btn btn-ghost btn-sm">
+              Sign in
+            </a>
+          )}
+        </div>
       </div>
     );
   }

@@ -2,7 +2,7 @@ import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../lib/cf-env";
 import { getSessionUser } from "../../../lib/session";
 import { getEffectiveCapabilities, requireFeatureAccess } from "../../../lib/features-server";
-import { canManageEvent, isCoreAdmin } from "../../../lib/rbac";
+import { canManageEvent, hasAllChapterScope, isCoreAdmin } from "../../../lib/rbac";
 import { normalizeChapterCode } from "../../../lib/validation";
 import { sanitizeCustomHtml } from "../../../lib/html-sanitize";
 import { verifyRunnerSecret } from "../../../lib/github";
@@ -35,8 +35,9 @@ export const GET: APIRoute = async ({ request, url }) => {
        ORDER BY c.name ASC`,
     ).all<ChapterRecord & { member_count: number }>(),
     includeMembers
-      ? // Member rows carry contact PII: non-admins only get their own chapter.
-        isCoreAdmin(gate.user)
+      ? // Member rows carry contact PII: only all-chapter users (Core Admins, the
+        // I-GYM-wide coordinator) see every chapter; others get their own.
+        hasAllChapterScope(gate.user)
         ? env.DB.prepare(
             "SELECT * FROM chapter_members ORDER BY chapter_code ASC, is_lead DESC, sort_order ASC, full_name ASC LIMIT 2000",
           ).all<ChapterMemberRecord>()
@@ -48,7 +49,7 @@ export const GET: APIRoute = async ({ request, url }) => {
       : Promise.resolve({ results: [] as ChapterMemberRecord[] }),
   ]);
 
-  const visibleChapters = isCoreAdmin(gate.user)
+  const visibleChapters = hasAllChapterScope(gate.user)
     ? (res.results ?? [])
     : (res.results ?? []).filter((c) => c.published === 1 || c.code === gate.user.chapterCode);
   const chapters = visibleChapters.map((chapter) => ({

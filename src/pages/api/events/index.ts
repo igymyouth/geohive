@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../lib/cf-env";
 import { requireFeatureAccess } from "../../../lib/features-server";
-import { canCreateEvent, isCoreAdmin } from "../../../lib/rbac";
+import { canCreateEvent, hasAllChapterScope } from "../../../lib/rbac";
 import {
   externalRegistrationError,
   normalizeChapterCode,
@@ -20,7 +20,7 @@ export const GET: APIRoute = async ({ request }) => {
   const user = gate.user;
 
   let rows: EventRecord[] = [];
-  if (isCoreAdmin(user)) {
+  if (hasAllChapterScope(user)) {
     const res = await env.DB.prepare("SELECT * FROM events ORDER BY starts_at DESC LIMIT 200").all<EventRecord>();
     rows = res.results ?? [];
   } else if (user.chapterCode) {

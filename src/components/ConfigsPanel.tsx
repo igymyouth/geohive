@@ -52,7 +52,7 @@ export default function ConfigsPanel({ isCoreAdmin, onBanner }: Props) {
   return (
         <div className="grid-2" style={{ alignItems: "start" }}>
           <div className="card">
-            <h3 style={{ marginTop: 0 }}>Stored Config Keys</h3>
+            <h3 style={{ marginTop: 0 }}>Saved settings</h3>
             <div className="table-wrap">
               <table className="data-table">
                 <thead>

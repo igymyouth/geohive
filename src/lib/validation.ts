@@ -739,7 +739,9 @@ function renderMarkdownBlocks(md: string): string[] {
 }
 
 export function formatSimpleMarkdown(md: string): string {
-  return renderMarkdownBlocks(md || "").join("\n");
+  // Literal "\n" sequences (e.g. text seeded via SQL, where '\n' is not an
+  // escape) are treated as real line breaks.
+  return renderMarkdownBlocks((md || "").replace(/\\n/g, "\n")).join("\n");
 }
 
 export function validateKnownConfigPayload(

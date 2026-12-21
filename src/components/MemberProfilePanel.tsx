@@ -82,7 +82,7 @@ export default function MemberProfilePanel({ user, onBanner }: Props) {
     if (!publishConsent) {
       onBanner({
         kind: "err",
-        text: "Please confirm the public profile & under-16 guardian notice before saving your page.",
+        text: "Please tick the box to say your page can be shown publicly.",
       });
       return;
     }
@@ -111,7 +111,7 @@ export default function MemberProfilePanel({ user, onBanner }: Props) {
       onBanner({
         kind: "ok",
         text: data.awaitingReview
-          ? "Sent to your chapter coordinator for review. Your current page stays up until they approve it."
+          ? "Sent to your coordinator for review. Your current page stays up until they approve it."
           : "Saved and published your personal page.",
       });
     } finally {
@@ -138,7 +138,7 @@ export default function MemberProfilePanel({ user, onBanner }: Props) {
   if (loading) {
     return (
       <div className="card">
-        <p style={{ margin: 0 }}>Loading your linked GeoHive member profile...</p>
+        <p style={{ margin: 0 }}>Loading your page…</p>
       </div>
     );
   }
@@ -146,89 +146,64 @@ export default function MemberProfilePanel({ user, onBanner }: Props) {
   if (!profile) {
     return (
       <div className="card">
-        <h3 style={{ marginTop: 0 }}>My Personal Member Page</h3>
+        <h3 style={{ marginTop: 0 }}>My page</h3>
         <p>
-          Your signed-in account (<code>{user.email}</code>) is not linked to a youth leader record yet. Ask your
-          chapter coordinator to use <strong>Link account</strong> on your entry in the{" "}
-          <strong>Members Sheet &amp; CMS</strong> tab.
+          Your account (<code>{user.email}</code>) isn't connected to your entry on your chapter's member list yet,
+          so there's no page to edit. Ask your coordinator to press <strong>Link account</strong> next to
+          your name (in <strong>Chapter &amp; members</strong>). Then come back here.
         </p>
       </div>
     );
   }
 
+  const pageSlug = slug || profile.slug || "";
+  const linkCount = [website, orcid, linkedin, github].filter((v) => v.trim()).length;
+  const moreCount = [bioMd, researchInterests].filter((v) => v.trim()).length;
+
   return (
-    <form onSubmit={handleSave} className="card" style={{ maxWidth: "780px" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap", marginBottom: "1rem" }}>
+    <form onSubmit={handleSave} className="card mypage">
+      <header className="mypage-head">
         <div>
-          <span className="eyebrow" style={{ marginBottom: "0.25rem" }}>
-            Correlated Member ID · {profile.id}
-          </span>
-          <h3 style={{ margin: 0 }}>
-            {profile.full_name} ({profile.chapter_code.toUpperCase()} · {profile.role_title})
-          </h3>
+          <h3>{profile.full_name}</h3>
+          <p className="mypage-sub">
+            {profile.role_title} · {profile.chapter_code.toUpperCase()}
+          </p>
         </div>
-        {(profile.slug || slug) && (
-          <a
-            href={`/members/${encodeURIComponent(profile.slug || slug)}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn btn-ghost btn-sm"
-          >
-            Preview /members/{profile.slug || slug} &#8599;
+        {pageSlug && (
+          <a href={`/members/${encodeURIComponent(pageSlug)}`} target="_blank" rel="noopener noreferrer" className="btn btn-ghost btn-sm">
+            View my page
           </a>
         )}
-      </div>
+      </header>
 
-      {pending && pendingSubmittedAt && (
-        <div className="notice" style={{ marginBottom: "1rem", padding: "0.75rem 0.9rem", border: "1px solid var(--line)" }}>
-          <strong>Waiting for review.</strong> Your changes were sent to your chapter coordinator. Your current page
-          stays public until they approve them. You can keep editing; saving again updates what they will see.
+      {reviewNote ? (
+        <div className="mypage-status mypage-status--returned">
+          <strong>Your coordinator sent this back:</strong> {reviewNote} Make the change and send it again.
         </div>
-      )}
-      {reviewNote && (
-        <div className="notice" style={{ marginBottom: "1rem", padding: "0.75rem 0.9rem", border: "1px solid var(--rust)" }}>
-          <strong>Returned by your coordinator:</strong> {reviewNote}
-          <br />
-          Make the changes and save again to resubmit.
+      ) : pending && pendingSubmittedAt ? (
+        <div className="mypage-status">
+          <strong>Waiting for your coordinator.</strong> Your current page stays up until they approve the changes.
         </div>
-      )}
-      {!canSelfPublish && !pending && !reviewNote && (
-        <p style={{ marginTop: 0, fontSize: "0.88rem" }}>
-          Changes you save go to your chapter coordinator for a quick check before they appear on the website.
-        </p>
-      )}
+      ) : !canSelfPublish ? (
+        <p className="mypage-hint">Your coordinator checks changes before they appear on i-gymyouth.org.</p>
+      ) : null}
 
-      <div className="grid-2">
-        <div className="field">
-          <label htmlFor="mp-slug">Personal URL Handle *</label>
-          <input
-            id="mp-slug"
-            required
-            value={slug}
-            onChange={(e) => setSlug(e.target.value)}
-            placeholder="in-aarav-sharma"
-          />
-        </div>
-        <div className="field">
-          <label htmlFor="mp-inst">School / University / Organization</label>
-          <input
-            id="mp-inst"
-            value={institution}
-            onChange={(e) => setInstitution(e.target.value)}
-            placeholder="IISER / University / High School"
-          />
-        </div>
-      </div>
-
-      <div className="grid-2">
-        <div className="field">
-          <label htmlFor="mp-photo">Portrait photo</label>
-          <div style={{ display: "flex", gap: "0.75rem", alignItems: "center" }}>
-            {photoUrl ? (
-              <img src={photoUrl} alt="" width={64} height={64} style={{ objectFit: "cover", borderRadius: "50%" }} />
-            ) : null}
+      <section className="mypage-essentials">
+        <div className="mypage-photo">
+          {photoUrl ? (
+            <img src={photoUrl} alt="Your photo" width={96} height={96} />
+          ) : (
+            <span className="mypage-photo-empty" aria-hidden="true">
+              {profile.full_name
+                .split(/\s+/)
+                .map((w) => w[0])
+                .slice(0, 2)
+                .join("")}
+            </span>
+          )}
+          <label className="btn btn-ghost btn-sm mypage-upload">
+            {uploading ? "Uploading…" : photoUrl ? "Change photo" : "Add a photo"}
             <input
-              id="mp-photo"
               type="file"
               accept="image/jpeg,image/png,image/webp"
               disabled={uploading}
@@ -237,108 +212,110 @@ export default function MemberProfilePanel({ user, onBanner }: Props) {
                 e.target.value = "";
               }}
             />
-            {photoUrl && (
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPhotoUrl("")}>
-                Remove
-              </button>
-            )}
-          </div>
-          {uploading && <small>Uploading…</small>}
+          </label>
+          {photoUrl && (
+            <button type="button" className="mypage-remove" onClick={() => setPhotoUrl("")}>
+              Remove
+            </button>
+          )}
         </div>
+
+        <div className="mypage-fields">
+          <div className="field">
+            <label htmlFor="mp-inst">School or university</label>
+            <input
+              id="mp-inst"
+              value={institution}
+              onChange={(e) => setInstitution(e.target.value)}
+              placeholder="e.g. Fergusson College, Pune"
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="mp-bio">About you, in one line</label>
+            <input
+              id="mp-bio"
+              value={bio}
+              onChange={(e) => setBio(e.target.value)}
+              maxLength={200}
+              placeholder="e.g. Geology student who loves volcanoes"
+            />
+          </div>
+        </div>
+      </section>
+
+      <details className="mypage-more">
+        <summary>
+          More about you <span>optional{moreCount ? ` · ${moreCount} filled in` : ""}</span>
+        </summary>
         <div className="field">
-          <label htmlFor="mp-topics">Geoscience Interests</label>
+          <label htmlFor="mp-topics">Interests</label>
           <input
             id="mp-topics"
             value={researchInterests}
             onChange={(e) => setResearchInterests(e.target.value)}
-            placeholder="Paleoclimatology, GIS, Seismology..."
+            placeholder="e.g. Volcanology, GIS, Fossils"
           />
         </div>
-      </div>
-
-      <div className="field">
-        <label htmlFor="mp-bio">Short Card Bio</label>
-        <input
-          id="mp-bio"
-          value={bio}
-          onChange={(e) => setBio(e.target.value)}
-          placeholder="1–2 sentence summary shown on chapter cards"
-        />
-      </div>
-
-      <div className="field">
-        <label htmlFor="mp-md">Full Personal Page Bio (Markdown)</label>
-        <textarea
-          id="mp-md"
-          value={bioMd}
-          onChange={(e) => setBioMd(e.target.value)}
-          placeholder="Projects, Olympiad notes, fieldwork highlights..."
-        />
-        <p style={{ margin: "0.35rem 0 0", fontSize: "0.78rem", color: "var(--ink-soft)" }}>
-          Markdown supported: headings, **bold**, *italic*, `code`, links, images, lists,
-          quotes, tables and code blocks. Raw HTML is shown as plain text.
-        </p>
-      </div>
-
-      <div className="grid-2">
         <div className="field">
-          <label htmlFor="mp-web">Website</label>
-          <input id="mp-web" value={website} onChange={(e) => setWebsite(e.target.value)} placeholder="https://..." />
-        </div>
-        <div className="field">
-          <label htmlFor="mp-orcid">ORCID</label>
-          <input id="mp-orcid" value={orcid} onChange={(e) => setOrcid(e.target.value)} placeholder="https://orcid.org/..." />
-        </div>
-      </div>
-
-      <div className="grid-2">
-        <div className="field">
-          <label htmlFor="mp-li">LinkedIn</label>
-          <input id="mp-li" value={linkedin} onChange={(e) => setLinkedin(e.target.value)} placeholder="https://linkedin.com/in/..." />
-        </div>
-        <div className="field">
-          <label htmlFor="mp-gh">GitHub</label>
-          <input id="mp-gh" value={github} onChange={(e) => setGithub(e.target.value)} placeholder="https://github.com/..." />
-        </div>
-      </div>
-
-      <div
-        className="notice"
-        style={{
-          marginBottom: "1rem",
-          padding: "0.75rem 0.9rem",
-          background: "rgba(255, 251, 243, 0.75)",
-          border: "1px solid var(--line)",
-        }}
-      >
-        <label style={{ display: "flex", gap: "0.6rem", alignItems: "flex-start", margin: 0, fontWeight: 400, fontSize: "0.86rem", cursor: "pointer" }}>
-          <input
-            type="checkbox"
-            required
-            checked={publishConsent}
-            onChange={(e) => setPublishConsent(e.target.checked)}
-            style={{ width: "auto", marginTop: "0.22rem", flexShrink: 0 }}
+          <label htmlFor="mp-md">A longer introduction</label>
+          <textarea
+            id="mp-md"
+            value={bioMd}
+            onChange={(e) => setBioMd(e.target.value)}
+            placeholder="Projects, field trips, competitions… a few short paragraphs."
           />
-          <span>
-            <strong>Public directory &amp; minor consent notice:</strong> Fields saved above appear publicly on{" "}
-            <code>/members/{slug || profile.slug || "your-handle"}</code>. Under GDPR / India DPDP / COPPA guidelines,
-            members under 16 (or below local digital consent age) must only publish a profile with parent, guardian, or
-            educator consent. See{" "}
-            <a href="/privacy" target="_blank" rel="noopener noreferrer" style={{ color: "var(--rust)" }}>
-              Privacy Policy
-            </a>{" "}
-            &amp;{" "}
-            <a href="/terms" target="_blank" rel="noopener noreferrer" style={{ color: "var(--rust)" }}>
-              Terms of Use
-            </a>
-            .
-          </span>
-        </label>
-      </div>
+          <span className="field-hint">You can use simple formatting: **bold**, *italic*, links, lists and headings.</span>
+        </div>
+        <div className="field">
+          <label htmlFor="mp-slug">Page address</label>
+          <div className="mypage-slug">
+            <span>i-gymyouth.org/members/</span>
+            <input id="mp-slug" required value={slug} onChange={(e) => setSlug(e.target.value)} placeholder="in-your-name" />
+          </div>
+        </div>
+      </details>
 
-      <button type="submit" disabled={saving || !publishConsent} className="btn btn-primary">
-        {saving ? "Saving..." : canSelfPublish ? "Save & Publish" : "Save & Send for Review"}
-      </button>
+      <details className="mypage-more">
+        <summary>
+          Links <span>optional{linkCount ? ` · ${linkCount} added` : ""}</span>
+        </summary>
+        <div className="grid-2">
+          <div className="field">
+            <label htmlFor="mp-web">Website</label>
+            <input id="mp-web" value={website} onChange={(e) => setWebsite(e.target.value)} placeholder="https://…" />
+          </div>
+          <div className="field">
+            <label htmlFor="mp-li">LinkedIn</label>
+            <input id="mp-li" value={linkedin} onChange={(e) => setLinkedin(e.target.value)} placeholder="https://linkedin.com/in/…" />
+          </div>
+          <div className="field">
+            <label htmlFor="mp-orcid">ORCID</label>
+            <input id="mp-orcid" value={orcid} onChange={(e) => setOrcid(e.target.value)} placeholder="https://orcid.org/…" />
+          </div>
+          <div className="field">
+            <label htmlFor="mp-gh">GitHub</label>
+            <input id="mp-gh" value={github} onChange={(e) => setGithub(e.target.value)} placeholder="https://github.com/…" />
+          </div>
+        </div>
+      </details>
+
+      <label className="mypage-consent">
+        <input type="checkbox" required checked={publishConsent} onChange={(e) => setPublishConsent(e.target.checked)} />
+        <span>
+          I'm happy for this to be shown publicly on i-gymyouth.org. If I'm under 16, a parent, guardian or teacher has
+          agreed.{" "}
+          <a href="/privacy" target="_blank" rel="noopener noreferrer">
+            Privacy
+          </a>
+        </span>
+      </label>
+
+      <div className="mypage-actions">
+        <button type="submit" disabled={saving || !publishConsent} className="btn btn-primary">
+          {saving ? "Saving…" : canSelfPublish ? "Save changes" : "Send for review"}
+        </button>
+        {!publishConsent && <span className="mypage-hint">Tick the box above to save.</span>}
+      </div>
     </form>
   );
 }

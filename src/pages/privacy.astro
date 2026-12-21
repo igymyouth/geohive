@@ -68,14 +68,17 @@ const user = await getSessionUser(Astro.request, env);
             outcome, and sender — is logged in GeoHive.
             Signed event pass links (<code>/events/[slug]/pass?t=...</code>) are valid for 180 days from issuance unless
             the registration is cancelled. We do not use advertising, behavioral, or cross-site tracking cookies.
+            If you hide the dashboard's &ldquo;Start here&rdquo; guide, that choice is remembered only in your own
+            browser&rsquo;s local storage (<code>geohive.guide.hidden.&lt;role&gt;</code>); it contains no personal data
+            and is never sent to us.
           </li>
           <li>
             <strong>Correlated Member Personal Profiles (<code>/members/[slug]</code>):</strong> Signed-in members linked
             to an I-GYM chapter directory record can manage their own personal page handle, school/university
             affiliation, portrait photo, geoscience interests, biography, and public academic links (Website, ORCID,
             LinkedIn, GitHub). Only fields you save to your published chapter profile are displayed publicly. Changes by
-            youth leaders are first reviewed by their chapter coordinator; until approved, the proposed version is
-            visible only to the leader, chapter coordinators, and Core Admins. Uploaded portraits (JPEG/PNG/WebP, up to
+            youth leaders are first reviewed by the coordinator; until approved, the proposed version is
+            visible only to the leader, the coordinator, and Core Admins. Uploaded portraits (JPEG/PNG/WebP, up to
             2&nbsp;MB, converted to WebP in your browser) are stored in our Backblaze B2 public media bucket at upload
             time but are only shown on the website once approved. Coordinators may link a chapter record to an account
             by email; if no account exists, one is created and an invitation email is sent. A coordinator may also
@@ -93,7 +96,7 @@ const user = await getSessionUser(Astro.request, env);
           </li>
           <li>
             <strong>Outreach Planner:</strong> Youth leaders can plan outreach (title, date, town, venue, audience,
-            goals, team, and needs) for chapter coordinator approval. Once approved, only the title, date, town, and
+            goals, team, and needs) for coordinator approval. Once approved, only the title, date, town, and
             leader name/page appear publicly as upcoming outreach on <code>i-gymyouth.org</code>; venue details, goals,
             and needs stay internal. After the event, the leader's report and photos are published as an outreach
             story credited to them when the coordinator publishes it. Only upload photos where everyone shown agreed to

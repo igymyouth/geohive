@@ -71,7 +71,7 @@ export default function FinancePortfolioAdmin(props: Props) {
   return (
         <div className="grid-2" style={{ alignItems: "start" }}>
           <form onSubmit={onCreatePortfolio} className="card">
-            <h3 style={{ marginTop: 0 }}>Create / Link Budget Portfolio</h3>
+            <h3 style={{ marginTop: 0 }}>New budget portfolio</h3>
             <div className="grid-2">
               <div className="field">
                 <label htmlFor="pf-name">Portfolio Name *</label>
@@ -168,7 +168,7 @@ export default function FinancePortfolioAdmin(props: Props) {
 
           {managedPortfolios.length > 0 && (
             <div className="card">
-              <h3 style={{ marginTop: 0 }}>Surgical Portfolio RBAC &amp; Cross-Links</h3>
+              <h3 style={{ marginTop: 0 }}>Who can use this portfolio</h3>
 
               <form onSubmit={onGrantSubmit} style={{ marginBottom: "1.15rem" }}>
                 <div className="grid-3">
@@ -278,7 +278,7 @@ export default function FinancePortfolioAdmin(props: Props) {
 
         {isCoreAdmin && (
           <div className="card">
-            <h3 style={{ marginTop: 0 }}>Global Finance Viewers (Read-Only)</h3>
+            <h3 style={{ marginTop: 0 }}>Read-only viewers (all portfolios)</h3>
             <p style={{ fontSize: "0.78rem", color: "var(--ink-soft)", marginTop: 0 }}>
               Core-Admin-granted read-only visibility across every active portfolio (the global
               register) — no submit, approve, pay, or admin rights.

@@ -347,7 +347,7 @@ export default function GeoMapsPanel({ user, onBanner }: Props) {
     <div style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}>
       <form onSubmit={handleSave} className="card">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap", marginBottom: "0.75rem" }}>
-          <h3 style={{ margin: 0 }}>Chapter Geo Map</h3>
+          <h3 style={{ margin: 0 }}>Chapter map</h3>
           <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexWrap: "wrap" }}>
             {published && hasSavedMap && (
               <a
@@ -374,7 +374,30 @@ export default function GeoMapsPanel({ user, onBanner }: Props) {
           </div>
         </div>
 
-        <p style={{ fontSize: "0.84rem" }}>
+        <p className="geo-count">
+          {featureCount ? `${featureCount} site${featureCount === 1 ? "" : "s"} on this map` : "No sites yet. Add one below, then save."}
+          {categories.length > 0 ? ` · ${categories.join(", ")}` : ""}
+        </p>
+
+          <div className="field">
+            <label htmlFor="geo-title">Map title</label>
+            <input
+              id="geo-title"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Field sites of the India chapter"
+            />
+          </div>
+
+        <div className="field">
+          <label htmlFor="geo-summary">Summary</label>
+          <textarea id="geo-summary" value={summary} onChange={(e) => setSummary(e.target.value)} />
+        </div>
+
+
+        <details className="geo-advanced">
+          <summary>Advanced: GeoJSON, credit line and map position</summary>
+          <p style={{ fontSize: "0.84rem" }}>
           One structured map per chapter: paste a GeoJSON <strong>FeatureCollection</strong> (or a single
           Feature). Feature properties: <code>name</code>, <code>description</code>, <code>category</code>,{" "}
           <code>region</code>, <code>sub</code>, <code>period</code>, <code>ageText</code>, <code>ageMa</code> (numeric age in millions of years, drives the deep-time bar), <code>visiting</code>,{" "}
@@ -385,19 +408,8 @@ export default function GeoMapsPanel({ user, onBanner }: Props) {
           geometries are accepted (max 500 features). Published maps appear on the chapter page at{" "}
           <code>i-gymyouth.org/&lt;chapter-code&gt;#geo-map</code> and in the homepage global map.
         </p>
-
-        <div className="grid-2">
           <div className="field">
-            <label htmlFor="geo-title">Map Title</label>
-            <input
-              id="geo-title"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Field sites of the India chapter"
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="geo-attr">Attribution</label>
+            <label htmlFor="geo-attr">Credit line</label>
             <input
               id="geo-attr"
               value={attribution}
@@ -405,13 +417,6 @@ export default function GeoMapsPanel({ user, onBanner }: Props) {
               placeholder="Data: I-GYM India chapter"
             />
           </div>
-        </div>
-
-        <div className="field">
-          <label htmlFor="geo-summary">Summary</label>
-          <textarea id="geo-summary" value={summary} onChange={(e) => setSummary(e.target.value)} />
-        </div>
-
         <div className="grid-3">
           <div className="field">
             <label htmlFor="geo-clat">Center Latitude (optional)</label>
@@ -442,7 +447,7 @@ export default function GeoMapsPanel({ user, onBanner }: Props) {
           />
           <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginTop: "0.45rem" }}>
             <button type="button" onClick={handleLoadTemplate} className="btn btn-ghost btn-sm">
-              Load Sample Template
+              Load an example
             </button>
             <button type="button" onClick={handleDownloadGeojson} className="btn btn-ghost btn-sm" disabled={!geojsonText.trim()}>
               Download GeoJSON
@@ -450,27 +455,29 @@ export default function GeoMapsPanel({ user, onBanner }: Props) {
           </div>
         </div>
 
+        </details>
+
         <label style={{ display: "flex", alignItems: "center", gap: "0.45rem", marginBottom: "0.85rem" }}>
           <input type="checkbox" checked={published} onChange={(e) => setPublished(e.target.checked)} />
-          Published on the public chapter page and homepage global map
+          Show this map on i-gymyouth.org (chapter page and world map)
         </label>
 
         <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
           <button type="submit" className="btn btn-primary btn-sm" disabled={busy || !selectedCode}>
-            {busy ? "Saving..." : "Save Geo Map"}
+            {busy ? "Saving…" : "Save map"}
           </button>
           {hasSavedMap && (
             <button type="button" onClick={handleDelete} className="btn btn-ghost btn-sm">
-              Delete Geo Map
+              Delete map
             </button>
           )}
         </div>
       </form>
 
       <div className="card">
-        <h3 style={{ marginTop: 0 }}>Quick-Add a Point Site</h3>
+        <h3 style={{ marginTop: 0 }}>Add a site</h3>
         <p style={{ fontSize: "0.84rem" }}>
-          No GIS tools handy? Append a point feature below — it lands in the GeoJSON above, then Save the map.
+          Add a place by its name and coordinates. It is added to the map above; press Save map to keep it.
         </p>
         <div className="grid-3">
           <div className="field">
@@ -562,7 +569,7 @@ export default function GeoMapsPanel({ user, onBanner }: Props) {
           </div>
         </details>
         <button type="button" onClick={handleAppendPoint} className="btn btn-ghost btn-sm">
-          Append Point to GeoJSON
+          Add to map
         </button>
       </div>
     </div>

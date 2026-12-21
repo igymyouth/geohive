@@ -12,6 +12,7 @@ const user = await getSessionUser(Astro.request, env);
 
 let upcomingEvents: EventRecord[] = [];
 let dbError = "";
+let stats: { chapters: number; members: number; upcoming: number; stories: number } | null = null;
 try {
   const res = await env.DB.prepare(
     `SELECT * FROM events
@@ -22,48 +23,70 @@ try {
     .bind(new Date().toISOString())
     .all<EventRecord>();
   upcomingEvents = res.results ?? [];
+  const counts = await env.DB.prepare(
+    `SELECT
+       (SELECT COUNT(*) FROM chapters WHERE published = 1) AS chapters,
+       (SELECT COUNT(*) FROM chapter_members WHERE published = 1) AS members,
+       (SELECT COUNT(*) FROM events WHERE published = 1 AND starts_at >= ?1) AS upcoming,
+       (SELECT COUNT(*) FROM outreach_items WHERE published = 1) AS stories`,
+  )
+    .bind(new Date().toISOString())
+    .first<{ chapters: number; members: number; upcoming: number; stories: number }>();
+  if (counts) stats = counts;
 } catch (err) {
   console.error(err);
   dbError = "Database unavailable";
 }
 ---
 
-<Layout title="Operations & Event Hub" user={user}>
+<Layout title="Events, chapters & learning" user={user}>
   <section class="intro">
     <div class="container">
-      <span class="eyebrow">I-GYM GeoHive · Operations &amp; Events</span>
-      <h1>One central hub for I-GYM chapters, events, and deployments.</h1>
-      <p>
-        Manage chapter schedules and participant registrations, coordinate regional outreach,
-        triage incoming member applications, and trigger deploys for{" "}
+      <span class="eyebrow">I-GYM GeoHive</span>
+      <h1>Where I-GYM chapters run their events, people and outreach.</h1>
+      <p class="lede">
+        Register for workshops and talks, open learning materials, and, if you're a youth leader or coordinator,
+        manage your chapter's page and outreach for{" "}
         <a href="https://i-gymyouth.org" target="_blank" rel="noopener noreferrer">i-gymyouth.org</a>.
       </p>
       <div class="hero-actions">
-        <a href="/events" class="btn btn-primary">Browse Events &amp; Register</a>
+        <a href="/events" class="btn btn-primary">Browse events</a>
         <a href={user ? "/dashboard" : "/login"} class="btn btn-ghost">
-          {user ? "Open Control Centre" : "Coordinator Sign In"}
+          {user ? "Open dashboard" : "Sign in"}
         </a>
       </div>
     </div>
   </section>
 
+  {stats && (
+    <section class="stats-band" aria-label="I-GYM in numbers">
+      <div class="container stats-grid">
+        <div><span class="stat-num">{stats.chapters}</span><span class="stat-label">chapters</span></div>
+        <div><span class="stat-num">{stats.members}</span><span class="stat-label">youth leaders</span></div>
+        <div><span class="stat-num">{stats.upcoming}</span><span class="stat-label">upcoming events</span></div>
+        <div><span class="stat-num">{stats.stories}</span><span class="stat-label">outreach stories</span></div>
+      </div>
+    </section>
+  )}
+
   <section class="section-pad">
     <div class="container">
       <div class="section-head">
         <div>
-          <span class="eyebrow">Live Schedule</span>
-          <h2>Upcoming Events</h2>
+          <span class="eyebrow">Coming up</span>
+          <h2>Upcoming events</h2>
         </div>
-        <a href="/events" class="btn btn-ghost btn-sm">View all events &rarr;</a>
+        <a href="/events" class="btn btn-ghost btn-sm">All events &rarr;</a>
       </div>
 
       {dbError ? (
         <div class="notice notice--err">
-          Database notice: {dbError}. Run <code>npm run db:migrate:local</code> to initialize local D1 tables.
+          Events can't be loaded right now. Please try again in a few minutes.
         </div>
       ) : upcomingEvents.length === 0 ? (
-        <div class="card">
-          <p style="margin: 0;">No upcoming public events are scheduled right now. Check back soon or create one in the Control Centre.</p>
+        <div class="card empty-state">
+          <h3>No events scheduled right now</h3>
+          <p>New workshops and talks are added regularly. Check back soon, or follow I-GYM on i-gymyouth.org.</p>
         </div>
       ) : (
         <div class="grid-3">
@@ -79,13 +102,13 @@ try {
               <div class="event-foot">
                 <span class="mono" style="font-size: 0.8rem; color: var(--ink-soft);">
                   {ev.registration_required === 0
-                    ? "No registration required"
+                    ? "No registration needed"
                     : ev.capacity
-                      ? `${ev.registered_count}/${ev.capacity} spots`
+                      ? `${ev.registered_count} / ${ev.capacity} places taken`
                       : `${ev.registered_count} registered`}
                 </span>
                 <a href={`/events/${ev.slug}`} class="btn btn-primary btn-sm">
-                  {ev.registration_required === 0 ? "View Details" : "Details & Register"}
+                  {ev.registration_required === 0 ? "View details" : "Details & register"}
                 </a>
               </div>
             </article>
@@ -98,31 +121,45 @@ try {
   <hr class="sheet-rule" />
 
   <section class="section-pad">
-    <div class="container grid-3">
-      <div class="card">
-        <span class="eyebrow">Centralized Events</span>
-        <h4>Live Schedule &amp; Registration</h4>
-        <p>
-          Backed by Cloudflare D1 with atomic capacity limits, waitlist fallback, Cloudflare Turnstile protection,
-          and multi-provider email confirmations (Gmail API, Brevo, Resend).
-        </p>
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">What's here</span>
+          <h2>One place for the whole network</h2>
+        </div>
       </div>
-      <div class="card">
-        <span class="eyebrow">Hybrid RBAC</span>
-        <h4>Core Team &amp; Chapters</h4>
-        <p>
-          Google Sign-In with verified email fallback. Core Admins manage global configs and rosters;
-          Chapter Coordinators manage events scoped to their ISO-2 chapter.
-        </p>
+      <div class="grid-3 feature-grid">
+        <a class="card feature-card" href="/events">
+          <span class="feature-num mono">01</span>
+          <h3>Events &amp; registration</h3>
+          <p>
+            Workshops, talks and field days run by I-GYM chapters. Register in a minute, no account needed, and get your
+            event pass by email.
+          </p>
+          <span class="feature-link">Browse events &rarr;</span>
+        </a>
+        <a class="card feature-card" href="/learn">
+          <span class="feature-num mono">02</span>
+          <h3>Learning hub</h3>
+          <p>
+            Field guides, modules and quizzes prepared by I-GYM. Some are open to everyone; others unlock with an event
+            pass or a member account.
+          </p>
+          <span class="feature-link">Open the learning hub &rarr;</span>
+        </a>
+        <a class="card feature-card" href={user ? "/dashboard" : "/login"}>
+          <span class="feature-num mono">03</span>
+          <h3>For youth leaders &amp; coordinators</h3>
+          <p>
+            Keep your page on i-gymyouth.org up to date, plan outreach, and look after your chapter's members and events
+            in your dashboard.
+          </p>
+          <span class="feature-link">{user ? "Open dashboard" : "Sign in"} &rarr;</span>
+        </a>
       </div>
-      <div class="card">
-        <span class="eyebrow">Deploys</span>
-        <h4>Bot Runner, User Credit</h4>
-        <p>
-          Every rebuild of <code>igymyouth/igymweb</code> runs on GitHub Actions as IGYM Bot while
-          recording the initiating coordinator in D1 and commit metadata.
-        </p>
-      </div>
+      <p class="feature-help">
+        New to GeoHive? <a href="/help">Read how it works</a>.
+      </p>
     </div>
   </section>
 </Layout>
@@ -165,6 +202,55 @@ try {
     color: var(--rust);
     margin: 0;
   }
+  .intro .lede { font-size: var(--step-1); max-width: 60ch; }
+  .intro h1 { max-width: 22ch; }
+  .stats-band { border-bottom: 1px solid var(--line); background: var(--paper); }
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .stats-grid > div {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    padding: 1.5rem 1.25rem;
+    border-left: 1px solid var(--line);
+  }
+  .stats-grid > div:first-child { border-left: 0; padding-left: 0; }
+  .stat-num { font-family: var(--font-display); font-size: clamp(2rem, 1.6rem + 1.4vw, 2.8rem); line-height: 1; color: var(--ink); }
+  .stat-label {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--rust);
+  }
+  @media (max-width: 720px) {
+    .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .stats-grid > div:nth-child(3) { border-left: 0; padding-left: 0; }
+    .stats-grid > div { padding: 1.1rem 1rem; }
+  }
+  .empty-state h3 { font-size: 1.25rem; margin: 0 0 0.35rem; }
+  .empty-state p { margin: 0; color: var(--ink-soft); }
+  .feature-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    color: inherit;
+    text-decoration: none;
+    transition: border-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
+  }
+  .feature-card:hover {
+    border-color: var(--rust);
+    transform: translateY(-2px);
+    box-shadow: 0 6px 18px rgba(43, 29, 18, 0.07);
+  }
+  .feature-card h3 { font-size: 1.3rem; margin: 0; }
+  .feature-card p { margin: 0; color: var(--ink-soft); line-height: 1.6; }
+  .feature-num { font-size: 0.78rem; color: var(--rust); letter-spacing: 0.1em; }
+  .feature-link { margin-top: auto; padding-top: 0.6rem; font-weight: 600; color: var(--rust); font-size: 0.92rem; }
+  .feature-help { margin: 1.5rem 0 0; color: var(--ink-soft); }
+  .feature-help a { color: var(--rust); }
   .event-foot {
     margin-top: auto;
     padding-top: 0.85rem;

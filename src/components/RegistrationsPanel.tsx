@@ -120,9 +120,9 @@ export default function RegistrationsPanel(props: Props) {
                 <form onSubmit={onBroadcast} className="card" style={{ marginTop: "1rem", background: "var(--stone)" }}>
                   <h4 style={{ marginTop: 0 }}>Broadcast Update / Reminder Email</h4>
                   <p style={{ fontSize: "0.84rem" }}>
-                    Queued in Email Oracle for Core Admin approval, then routed via Brevo / Resend (
+                    Waits in Emails to approve for a Core Admin, then routed via Brevo / Resend (
                     <code>mode=&quot;broadcast&quot;</code>) to protect <code>igymyouth@gmail.com</code> from
-                    bulk limits. Requires the <code>email</code> capability (RBAC &amp; Roles).
+                    bulk limits. Requires the <code>email</code> capability (People &amp; roles).
                   </p>
                   <div className="grid-2">
                     <div className="field">

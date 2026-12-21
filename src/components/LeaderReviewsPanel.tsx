@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { ProfileEdit } from "../lib/leaders";
 import type { SessionUser } from "../lib/types";
 import { PLAN_STATUS_LABELS, type PlanView } from "./OutreachPlannerPanel";
+import OutreachStoryPreview from "./OutreachStoryPreview";
 
 interface PageReview {
   memberId: string;
@@ -38,7 +39,7 @@ interface Props {
 }
 
 const FIELD_LABELS: Array<[keyof ProfileEdit, string]> = [
-  ["slug", "URL handle"],
+  ["slug", "Web address"],
   ["photoUrl", "Photo"],
   ["institution", "Institution"],
   ["researchInterests", "Interests"],
@@ -65,6 +66,8 @@ export default function LeaderReviewsPanel({ onBanner }: Props) {
   const [requests, setRequests] = useState<AccessRequestView[]>([]);
   const [claimable, setClaimable] = useState<Record<string, MemberOption[]>>({});
   const [linkChoice, setLinkChoice] = useState<Record<string, string>>({});
+  const [show, setShow] = useState<"all" | "access" | "pages" | "outreach">("all");
+  const [noteOpen, setNoteOpen] = useState<Record<string, boolean>>({});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -110,7 +113,7 @@ export default function LeaderReviewsPanel({ onBanner }: Props) {
         action === "decline"
           ? `Declined ${r.fullName}'s request.`
           : `${r.fullName} can now sign in${data.emailSent ? " (email sent)" : ""}.` +
-            (data.createdMember ? " A new unpublished member entry was created; publish it from the Members Sheet when ready." : ""),
+            (data.createdMember ? " A new member entry was made for them, hidden from the website until you show it in Chapter & members." : ""),
     });
     setRequests((prev) => prev.filter((x) => x.id !== r.id));
   }
@@ -156,59 +159,129 @@ export default function LeaderReviewsPanel({ onBanner }: Props) {
   const waitingPlans = plans.filter((p) => p.status === "submitted" || p.status === "report_submitted");
   const otherPlans = plans.filter((p) => !waitingPlans.includes(p));
 
+  const total = requests.length + pages.length + waitingPlans.length;
+  const filters: Array<[typeof show, string, number]> = [
+    ["all", "Everything", total],
+    ["access", "Join requests", requests.length],
+    ["pages", "Page edits", pages.length],
+    ["outreach", "Outreach", waitingPlans.length],
+  ];
+
   return (
     <div style={{ display: "grid", gap: "1.25rem" }}>
-      <div className="card">
-        <h3 style={{ marginTop: 0 }}>Access requests ({requests.length})</h3>
-        {requests.length === 0 && <p style={{ fontSize: "0.9rem" }}>Nobody is waiting to join.</p>}
-        {requests.map((r) => (
-          <div key={r.id} style={{ borderTop: "1px solid var(--line)", paddingTop: "0.9rem", marginTop: "0.9rem" }}>
-            <strong>{r.fullName}</strong> <code>{r.email}</code>{" "}
-            <small>
-              · {(r.chapterName || r.chapterCode).toString()} · asked {r.createdAt.slice(0, 10)}
-            </small>
-            {r.message && <p style={{ margin: "0.4rem 0", fontSize: "0.9rem", whiteSpace: "pre-wrap" }}>“{r.message}”</p>}
-            <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", alignItems: "center", marginTop: "0.5rem" }}>
-              <label htmlFor={`ar-${r.id}`} style={{ margin: 0, fontSize: "0.85rem" }}>
-                Link to
-              </label>
-              <select
-                id={`ar-${r.id}`}
-                value={linkChoice[r.id] || "new"}
-                onChange={(e) => setLinkChoice({ ...linkChoice, [r.id]: e.target.value })}
-                style={{ maxWidth: "260px" }}
-              >
-                <option value="new">New member entry (unpublished)</option>
-                {(claimable[r.chapterCode] || []).map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.fullName} — {m.roleTitle}
-                    {m.id === r.memberId ? " (they picked this)" : ""}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginTop: "0.6rem" }}>
-              {noteBox(r.id)}
-              <button type="button" className="btn btn-primary btn-sm" disabled={busy === r.id} onClick={() => void reviewAccess(r, "approve")}>
-                Approve
-              </button>
-              <button type="button" className="btn btn-ghost btn-sm" disabled={busy === r.id} onClick={() => void reviewAccess(r, "decline")}>
-                Decline
-              </button>
-            </div>
-          </div>
-        ))}
+      <div className="reviews-bar">
+        <div className="seg" role="group" aria-label="Show">
+          {filters.map(([key, label, n]) => (
+            <button key={key} type="button" className={`btn btn-sm ${show === key ? "btn-primary" : "btn-ghost"}`} onClick={() => setShow(key)}>
+              {label} <span className="reviews-n">{n}</span>
+            </button>
+          ))}
+        </div>
       </div>
 
+      {total === 0 && (
+        <div className="card reviews-empty">
+          <span className="overview-check" aria-hidden="true">
+            ✓
+          </span>
+          <div>
+            <strong>All caught up.</strong>
+            <p>Nobody is waiting to join, and there are no page edits or outreach to review.</p>
+          </div>
+        </div>
+      )}
+
+      {(show === "all" ? requests.length > 0 : show === "access") && (
       <div className="card">
-        <h3 style={{ marginTop: 0 }}>Personal page edits ({pages.length})</h3>
+        <h3 style={{ marginTop: 0 }}>Join requests ({requests.length})</h3>
+        {requests.length === 0 && <p style={{ fontSize: "0.9rem" }}>Nobody is waiting to join.</p>}
+        <div className="jr-list">
+          {requests.map((r) => {
+            const initials = r.fullName
+              .split(/\s+/)
+              .map((w) => w[0] || "")
+              .slice(0, 2)
+              .join("")
+              .toUpperCase();
+            const choice = linkChoice[r.id] || "new";
+            return (
+              <article key={r.id} className="jr-card">
+                <header className="jr-head">
+                  <span className="jr-avatar" aria-hidden="true">
+                    {initials}
+                  </span>
+                  <div className="jr-who">
+                    <strong>{r.fullName}</strong>
+                    <span className="jr-email">{r.email}</span>
+                  </div>
+                  <div className="jr-tags">
+                    <span className="tag">{(r.chapterName || r.chapterCode).toString()}</span>
+                    <span className="jr-date">{r.createdAt.slice(0, 10)}</span>
+                  </div>
+                </header>
+
+                {r.message && <blockquote className="jr-message">{r.message}</blockquote>}
+
+                <div className="jr-match">
+                  <label htmlFor={`ar-${r.id}`}>Which member entry is theirs?</label>
+                  <select id={`ar-${r.id}`} value={choice} onChange={(e) => setLinkChoice({ ...linkChoice, [r.id]: e.target.value })}>
+                    <option value="new">They're new: create an entry for them</option>
+                    {(claimable[r.chapterCode] || []).map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.fullName} ({m.roleTitle}){m.id === r.memberId ? ": they chose this" : ""}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="field-hint">
+                    {choice === "new"
+                      ? "A new entry is made, hidden from the website until you show it in Chapter & members."
+                      : choice === r.memberId
+                        ? "They picked this entry themselves when asking to join."
+                        : "Their account will be linked to this entry."}
+                  </span>
+                </div>
+
+                {noteOpen[r.id] && (
+                  <input
+                    className="jr-note"
+                    value={notes[r.id] || ""}
+                    onChange={(e) => setNotes({ ...notes, [r.id]: e.target.value })}
+                    placeholder="Optional note, included in the email to them"
+                  />
+                )}
+
+                <footer className="jr-actions">
+                  {!noteOpen[r.id] && (
+                    <button type="button" className="jr-link" onClick={() => setNoteOpen({ ...noteOpen, [r.id]: true })}>
+                      Add a note
+                    </button>
+                  )}
+                  <span className="jr-spacer" />
+                  <button type="button" className="btn btn-ghost btn-sm" disabled={busy === r.id} onClick={() => void reviewAccess(r, "decline")}>
+                    Decline
+                  </button>
+                  <button type="button" className="btn btn-primary btn-sm" disabled={busy === r.id} onClick={() => void reviewAccess(r, "approve")}>
+                    Approve
+                  </button>
+                </footer>
+              </article>
+            );
+          })}
+        </div>
+      </div>
+
+      )}
+
+      {(show === "all" ? pages.length > 0 : show === "pages") && (
+      <div className="card">
+        <h3 style={{ marginTop: 0 }}>Page edits ({pages.length})</h3>
         {pages.length === 0 && <p style={{ fontSize: "0.9rem" }}>Nothing waiting.</p>}
         {pages.map((r) => (
           <div key={r.memberId} style={{ borderTop: "1px solid var(--line)", paddingTop: "0.9rem", marginTop: "0.9rem" }}>
             <strong>
               {r.fullName} · {r.roleTitle} ({r.chapterCode.toUpperCase()})
             </strong>{" "}
-            <small>submitted {r.submittedAt}</small>
+            <small>sent {String(r.submittedAt).slice(0, 10)}</small>
             <table style={{ width: "100%", fontSize: "0.86rem", marginTop: "0.5rem", borderCollapse: "collapse" }}>
               <thead>
                 <tr>
@@ -247,6 +320,9 @@ export default function LeaderReviewsPanel({ onBanner }: Props) {
         ))}
       </div>
 
+      )}
+
+      {(show === "all" ? waitingPlans.length > 0 : show === "outreach") && (
       <div className="card">
         <h3 style={{ marginTop: 0 }}>Outreach waiting for you ({waitingPlans.length})</h3>
         {waitingPlans.length === 0 && <p style={{ fontSize: "0.9rem" }}>Nothing waiting.</p>}
@@ -277,24 +353,25 @@ export default function LeaderReviewsPanel({ onBanner }: Props) {
                   <dd style={{ margin: 0, whiteSpace: "pre-wrap" }}>{p.needs}</dd>
                 </>
               )}
-              {p.status === "report_submitted" && (
-                <>
-                  <dt>Report</dt>
-                  <dd style={{ margin: 0, whiteSpace: "pre-wrap" }}>
-                    {p.reportMd}
-                    {p.actualReach ? `\n\nPeople reached: ${p.actualReach}` : ""}
-                  </dd>
-                </>
-              )}
             </dl>
-            {p.status === "report_submitted" && p.images.length > 0 && (
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(130px, 1fr))", gap: "0.5rem", margin: "0.6rem 0" }}>
-                {p.images.map((img) => (
-                  <figure key={img.url} style={{ margin: 0 }}>
-                    <img src={img.url} alt={img.alt} style={{ width: "100%", aspectRatio: "4 / 3", objectFit: "cover" }} />
-                    <figcaption style={{ fontSize: "0.78rem" }}>{img.caption}</figcaption>
-                  </figure>
-                ))}
+            {p.status === "report_submitted" && (
+              <div style={{ margin: "0.9rem 0" }}>
+                <p className="field-hint" style={{ marginBottom: "0.5rem" }}>
+                  This is exactly how the story will appear on i-gymyouth.org when you publish it ({p.images.length} photo
+                  {p.images.length === 1 ? "" : "s"}).
+                </p>
+                <OutreachStoryPreview
+                  title={p.title}
+                  startsOn={p.startsOn}
+                  place={p.place}
+                  audience={p.audience}
+                  team={p.team}
+                  actualReach={p.actualReach}
+                  reportMd={p.reportMd}
+                  images={p.images}
+                  leaderName={p.leaderName ?? null}
+                  chapterCode={p.chapterCode}
+                />
               </div>
             )}
             <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginTop: "0.6rem" }}>
@@ -316,7 +393,9 @@ export default function LeaderReviewsPanel({ onBanner }: Props) {
         ))}
       </div>
 
-      {otherPlans.length > 0 && (
+      )}
+
+      {(show === "all" || show === "outreach") && otherPlans.length > 0 && (
         <div className="card">
           <h3 style={{ marginTop: 0 }}>Other chapter outreach</h3>
           <ul style={{ margin: 0, paddingLeft: "1.1rem", fontSize: "0.9rem" }}>

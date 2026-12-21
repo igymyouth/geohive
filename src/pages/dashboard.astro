@@ -4,7 +4,7 @@ import DashboardApp from "../components/DashboardApp";
 import { getRuntimeEnv } from "../lib/cf-env";
 import { getSessionUser } from "../lib/session";
 import { getEffectiveCapabilities } from "../lib/features-server";
-import { getEffectiveBaseRole } from "../lib/rbac";
+import { getEffectiveBaseRole, isLeadCoordinator } from "../lib/rbac";
 
 export const prerender = false;
 
@@ -22,18 +22,19 @@ Astro.response.headers.set("Cache-Control", "no-store");
 
 const firstName = (user.displayName || "").trim().split(/\s+/)[0] || "there";
 const role = getEffectiveBaseRole(user);
-const lede =
-  role === "core_admin"
+const lede = isLeadCoordinator(user)
+  ? "You lead I-GYM: every chapter, its people, events, outreach and the public website, all in one place."
+  : role === "core_admin"
     ? "Everything across I-GYM in one place: chapters, events, people, content and the public website."
     : role === "chapter_coordinator"
-      ? "Look after your chapter: review your youth leaders' pages and outreach, keep the member sheet current, and run events."
+      ? "Look after I-GYM's chapters: review youth leaders' pages and outreach, keep the member lists current, and run events."
       : "Keep your page on i-gymyouth.org up to date, and plan outreach in your community.";
 ---
 
-<Layout title="Control Centre" user={user} noindex={true}>
+<Layout title="Dashboard" user={user} noindex={true}>
   <section class="intro dash-intro">
     <div class="container">
-      <span class="eyebrow">GeoHive · Control Centre</span>
+      <span class="eyebrow">GeoHive · Dashboard</span>
       <h1>Hello, {firstName}.</h1>
       <p class="lede">{lede}</p>
     </div>
@@ -47,10 +48,12 @@ const lede =
 </Layout>
 
 <style>
-  .dash-intro { padding-block: clamp(2.25rem, 5vw, 3.5rem); }
-  .dash-intro h1 { font-size: var(--step-3); margin-bottom: 0.4rem; }
-  .dash-intro .lede { font-size: var(--step-1); max-width: 58ch; margin: 0; }
-  .dash-body { padding-block: clamp(1.75rem, 4vw, 3rem) clamp(3rem, 6vw, 4.5rem); }
+  /* Compact: the dashboard is a workspace, so the work starts near the top. */
+  .dash-intro { padding-block: clamp(1.6rem, 3.2vw, 2.25rem); }
+  .dash-intro .eyebrow { margin-bottom: 0.35rem; }
+  .dash-intro h1 { font-size: var(--step-2); margin-bottom: 0.25rem; }
+  .dash-intro .lede { font-size: var(--step-0); color: var(--ink-soft); max-width: 72ch; margin: 0; }
+  .dash-body { padding-block: clamp(1.5rem, 3vw, 2.25rem) clamp(3rem, 6vw, 4.5rem); }
   /* Data-heavy panels (member sheet, ledgers) get more room than content pages. */
   .dash-body .container { max-width: 1440px; }
 </style>

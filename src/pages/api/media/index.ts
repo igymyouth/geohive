@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../lib/cf-env";
 import { requireFeatureAccess } from "../../../lib/features-server";
-import { isGlobalMediaAdmin } from "../../../lib/rbac";
+import { hasAllChapterScope, isGlobalMediaAdmin } from "../../../lib/rbac";
 import { parseB2Config } from "../../../lib/b2";
 import { serializeMediaAsset } from "../../../lib/media-server";
 import type { MediaAssetRecord } from "../../../lib/types";
@@ -25,7 +25,7 @@ export const GET: APIRoute = async ({ request, url }) => {
 
   // Global media admins (incl. Core Admins) list across all chapters; coordinators
   // see their chapter's assets plus their own, everyone else only their own.
-  if (!isGlobalMediaAdmin(user)) {
+  if (!isGlobalMediaAdmin(user) && !hasAllChapterScope(user)) {
     if (user.chapterCode) {
       params.push(user.chapterCode.toLowerCase());
       clauses.push(`(chapter_code = ?${params.length} OR uploaded_by = ?${params.length + 1})`);

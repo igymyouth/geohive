@@ -1,0 +1,88 @@
+---
+import Layout from "../layouts/Layout.astro";
+import { getRuntimeEnv } from "../lib/cf-env";
+import { DEMO_ACCOUNTS, isDemoMode } from "../lib/demo";
+import { getSessionUser } from "../lib/session";
+
+export const prerender = false;
+
+const env = await getRuntimeEnv();
+// Off everywhere except demo copies of GeoHive (see src/lib/demo.ts).
+if (!isDemoMode(env, Astro.url)) {
+  return new Response("Not found", { status: 404 });
+}
+const user = await getSessionUser(Astro.request, env);
+const justReset = Astro.url.searchParams.get("reset") === "1";
+Astro.response.headers.set("Cache-Control", "no-store");
+---
+
+<Layout title="Demo accounts" user={user} noindex={true}>
+  <section class="intro">
+    <div class="container">
+      <span class="eyebrow">GeoHive · Demo</span>
+      <h1>Pick an account to try.</h1>
+      <p class="lede">
+        A copy of GeoHive with sample data. Nothing here touches the live site or its database, so click anything.
+      </p>
+    </div>
+  </section>
+
+  <section class="demo-body">
+    <div class="container">
+      {justReset && <div class="notice notice--ok demo-notice">The sample data has been restored.</div>}
+      {user && (
+        <p class="demo-current">
+          Signed in as <strong>{user.displayName}</strong>. <a href="/dashboard">Back to the dashboard</a>
+        </p>
+      )}
+      <div class="demo-grid">
+        {DEMO_ACCOUNTS.map((a) => (
+          <a class="card demo-acct" href={`/api/demo/signin?as=${a.key}`}>
+            <span class="demo-role mono">{a.label}</span>
+            <span class="demo-name">{a.name}</span>
+            <span class="demo-blurb">{a.blurb}</span>
+            <span class="demo-go">Sign in as {a.name.split(" ")[0]} &rarr;</span>
+          </a>
+        ))}
+      </div>
+
+      <div class="demo-foot">
+        <p>
+          Also try the public pages: <a href="/">Home</a> · <a href="/events">Events</a> · <a href="/learn">Learning hub</a>
+          · <a href="/help">Help</a>
+        </p>
+        <p class="demo-note">
+          Photo uploads and outgoing emails are switched off in the demo. Anyone with this link can change the sample data;
+          use the button below to put it back.
+        </p>
+        <form method="post" action="/api/demo/reset">
+          <button type="submit" class="btn btn-ghost btn-sm">Reset sample data (undoes all demo changes)</button>
+        </form>
+      </div>
+    </div>
+  </section>
+</Layout>
+
+<style>
+  .demo-body { padding-block: clamp(2rem, 4vw, 3rem) clamp(3rem, 6vw, 4rem); }
+  .demo-notice { margin-bottom: 1.25rem; }
+  .demo-current { margin: 0 0 1.25rem; color: var(--ink-soft); }
+  .demo-current a { color: var(--rust); font-weight: 600; }
+  .demo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 1rem; }
+  .demo-acct {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    text-decoration: none;
+    color: inherit;
+    transition: border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+  }
+  .demo-acct:hover { border-color: var(--rust); transform: translateY(-2px); box-shadow: 0 6px 18px rgba(43, 29, 18, 0.07); }
+  .demo-role { font-size: 0.72rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--rust); }
+  .demo-name { font-family: var(--font-display); font-size: 1.4rem; }
+  .demo-blurb { font-size: 0.92rem; color: var(--ink-soft); line-height: 1.5; }
+  .demo-go { margin-top: auto; padding-top: 0.5rem; font-weight: 600; color: var(--rust); font-size: 0.92rem; }
+  .demo-foot { margin-top: 2rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
+  .demo-foot a { color: var(--rust); }
+  .demo-note { font-size: 0.9rem; color: var(--ink-soft); max-width: 70ch; }
+</style>

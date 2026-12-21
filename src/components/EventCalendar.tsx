@@ -176,6 +176,7 @@ export default function EventCalendar({ events, icsHref = "/api/public/events.ic
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => shiftPeriod(1)} aria-label="Next period">
             &rarr;
           </button>
+          <div className="seg" role="group" aria-label="Calendar view">
           <button
             type="button"
             className={`btn btn-sm ${viewMode === "month" ? "btn-primary" : "btn-ghost"}`}
@@ -190,6 +191,7 @@ export default function EventCalendar({ events, icsHref = "/api/public/events.ic
           >
             Week
           </button>
+          </div>
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap", maxWidth: "100%" }}>

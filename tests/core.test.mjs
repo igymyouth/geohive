@@ -263,6 +263,9 @@ describe("GeoHive Core Libraries", () => {
     assert.equal(validation.normalizeChapterCode("india"), null);
 
     const html = validation.formatSimpleMarkdown("## Hello <script>alert(1)</script>\n- Item 1");
+    const seeded = validation.formatSimpleMarkdown("Intro text.\\n\\n- One\\n- Two");
+    assert.ok(!seeded.includes("\\n"), "literal \\n must not reach the page");
+    assert.ok(seeded.includes("<li>One</li>") && seeded.includes("<li>Two</li>"));
     assert.ok(html.includes("&lt;script&gt;alert(1)&lt;/script&gt;"));
     assert.ok(!html.includes("<script>"));
     assert.ok(html.includes("<ul>\n<li>Item 1</li>\n</ul>"));
@@ -930,7 +933,7 @@ describe("GeoHive Core Libraries", () => {
     };
     assert.deepEqual(
       dashboardTabsLib.visibleTabsForUser(admin, allCaps).map(([k]) => k),
-      ["events", "chapters", "reviews", "geomaps", "links", "tlm", "media", "expenses", "deploys", "igymweb", "configs", "users", "emails", "profile", "outreach"],
+      ["reviews", "chapters", "events", "geomaps", "links", "tlm", "media", "expenses", "deploys", "igymweb", "configs", "users", "emails", "profile", "outreach"],
     );
     // Email Oracle tab is Core-Admin-only even with the email capability on.
     assert.deepEqual(
@@ -1906,5 +1909,184 @@ describe("GeoHive Core Libraries", () => {
       }),
       "",
     );
+  });
+});
+
+describe("Plain-language guides & messages", () => {
+  let guidesLib;
+  let messagesLib;
+  let tabsLib;
+  let overviewLib;
+
+  before(async () => {
+    fs.mkdirSync(TMP_TEST_OUT, { recursive: true });
+    [guidesLib, messagesLib, tabsLib, overviewLib] = await Promise.all([
+      loadTsModule("src/lib/guides.ts"),
+      loadTsModule("src/lib/friendly-messages.ts"),
+      loadTsModule("src/lib/dashboard-tabs.ts"),
+      loadTsModule("src/lib/overview.ts"),
+    ]);
+  });
+
+  after(() => {
+    fs.rmSync(TMP_TEST_OUT, { recursive: true, force: true });
+  });
+
+  it("gives every role a guide whose steps only point at tabs that role can see", () => {
+    const member = guidesLib.guideForRole("member", ["profile", "outreach"]);
+    assert.ok(member.steps.length >= 3);
+    assert.ok(member.steps.every((s) => !s.tab || ["profile", "outreach"].includes(s.tab)));
+    // A Media Admin (base role member) also gets the photos step.
+    const mediaAdmin = guidesLib.guideForRole("member", ["media", "profile", "outreach"]);
+    assert.ok(mediaAdmin.steps.some((s) => s.tab === "media"));
+    // A coordinator without the events capability gets no events step.
+    const coord = guidesLib.guideForRole("chapter_coordinator", ["chapters", "reviews", "profile", "outreach"]);
+    assert.ok(coord.steps.some((s) => s.tab === "reviews"));
+    assert.ok(!coord.steps.some((s) => s.tab === "events"));
+    assert.ok(guidesLib.guideForRole("core_admin", ["users", "reviews", "emails", "chapters"]).steps.length >= 4);
+    // Unknown/custom base roles fall back to the member guide.
+    assert.equal(guidesLib.guideForRole("something_else", ["profile"]).intro, guidesLib.ROLE_GUIDES.member.intro);
+  });
+
+  it("has plain tab names and a how-this-works list for every tab", () => {
+    const admin = { id: "1", email: "a@x.org", displayName: "A", role: "core_admin", chapterCode: null, status: "active" };
+    const allCaps = {
+      events: true, cms: true, links: true, tlm: true, media: true, expenses: true,
+      profile: true, configs: true, deploys: true, applications: true, roles: true, email: true,
+    };
+    const labels = tabsLib.visibleTabsForUser(admin, allCaps).map(([, label]) => label);
+    for (const jargon of ["RBAC", "CMS", "B2", "TLM", "Oracle", "Deploys", "Config & Flags"]) {
+      assert.ok(!labels.some((l) => l.includes(jargon)), `tab label still says ${jargon}`);
+    }
+    for (const [key, meta] of Object.entries(tabsLib.TAB_META)) {
+      assert.ok(meta.steps.length >= 2, `${key} needs how-this-works steps`);
+    }
+  });
+
+  it("turns technical server errors into everyday words and leaves plain ones alone", () => {
+    const f = messagesLib.friendlyMessage;
+    assert.match(f("Unauthorized"), /sign in again/);
+    assert.match(f("Forbidden."), /permission/);
+    assert.match(f("Forbidden for this chapter."), /your own chapter/);
+    assert.match(f("Forbidden: Core Admin required."), /Only Core Admins/);
+    assert.equal(f('Forbidden: "media" access is disabled for your account.'), "Your account can't use Photos & files. Ask a Core Admin if you need it.");
+    assert.match(f("userId is required."), /form is missing/);
+    assert.match(f("Failed to fetch"), /internet connection/);
+    assert.equal(f("Plan not found."), "Plan not found.");
+    assert.equal(f("This email is already registered for this event."), "This email is already registered for this event.");
+    assert.match(f(""), /went wrong/);
+  });
+  it("builds the Overview: attention items, stats and shortcuts per role", () => {
+    const ov = overviewLib;
+    const coordInput = {
+      today: "2026-12-20",
+      accessRequests: 2,
+      pageEdits: 1,
+      reviewPlans: [
+        { id: "a", title: "A", status: "submitted", startsOn: "2027-01-10" },
+        { id: "b", title: "B", status: "report_submitted", startsOn: "2026-12-10" },
+        { id: "c", title: "C", status: "approved", startsOn: "2027-01-05" },
+      ],
+      events: [
+        { title: "E", starts_at: "2027-01-02T10:00:00Z", published: 1, registered_count: 3, capacity: 40, chapter_code: "in" },
+        { title: "Past", starts_at: "2026-11-02T10:00:00Z", published: 1, registered_count: 9, capacity: 40, chapter_code: "in" },
+      ],
+    };
+    const items = ov.attentionItems(coordInput).map((i) => i.text);
+    assert.deepEqual(items, [
+      "2 people are asking to join",
+      "1 page edit to review",
+      "1 outreach plan to approve",
+      "1 outreach report ready to publish",
+    ]);
+    const stats = ov.overviewStats(coordInput, ["reviews", "events"]);
+    assert.equal(stats.find((s) => s.tab === "reviews").value, "5");
+    assert.equal(stats.find((s) => s.tab === "events").value, "1");
+
+    const leader = ov.attentionItems({
+      today: "2026-12-20",
+      myPlans: [
+        { id: "1", title: "Returned", status: "changes_requested", startsOn: "2027-01-01", reviewNote: "x" },
+        { id: "2", title: "Soon", status: "approved", startsOn: "2026-12-22" },
+        { id: "3", title: "Done", status: "approved", startsOn: "2026-12-01" },
+      ],
+      myPagePending: true,
+    });
+    assert.equal(leader[0].tone, "action");
+    assert.ok(leader.some((i) => i.text === '"Done" has happened: add your report and photos'));
+    assert.ok(leader.some((i) => i.text === '"Soon" is approved and happens in 2 days'));
+    assert.ok(leader.some((i) => i.text === "Your page edits are waiting for your coordinator"));
+    assert.deepEqual(ov.attentionItems({ today: "2026-12-20" }), []);
+
+    assert.deepEqual(ov.quickActions(["profile", "outreach"]).map((a) => a.tab), ["outreach", "profile"]);
+    assert.ok(ov.quickActions(["users", "reviews"]).every((a) => ["users", "reviews"].includes(a.tab)));
+    // Overview always leads the tab list without changing the capability rules.
+    assert.deepEqual(tabsLib.dashboardTabsWithOverview([["profile", "My page"]]).map(([k]) => k), ["overview", "profile"]);
+  });
+  it("treats the I-GYM coordinator (no chapter) as the organisation lead with full powers", async () => {
+    const rbacLib = await loadTsModule("src/lib/rbac.ts");
+    const globalCoord = { id: "g", email: "g@x.org", displayName: "G", role: "chapter_coordinator", chapterCode: null, status: "active" };
+    const inCoord = { ...globalCoord, id: "i", chapterCode: "in" };
+    const admin = { ...globalCoord, id: "a", role: "core_admin" };
+    const member = { ...globalCoord, id: "m", role: "member", chapterCode: "in" };
+    assert.equal(rbacLib.hasAllChapterScope(globalCoord), true);
+    assert.equal(rbacLib.hasAllChapterScope(admin), true);
+    assert.equal(rbacLib.hasAllChapterScope(inCoord), false);
+    assert.equal(rbacLib.hasAllChapterScope(member), false);
+    assert.equal(rbacLib.coversChapter(globalCoord, "ca"), true);
+    assert.equal(rbacLib.coversChapter(inCoord, "ca"), false);
+    assert.equal(rbacLib.coversChapter(inCoord, "IN"), true);
+    assert.equal(rbacLib.coversChapter(member, "in"), false);
+    assert.equal(rbacLib.canManageEvent(globalCoord, "ca"), true);
+    assert.equal(rbacLib.canManageEvent(globalCoord, null), true);
+    assert.equal(rbacLib.canCreateEvent(globalCoord, null), true);
+    assert.equal(rbacLib.canManageEvent(inCoord, "ca"), false);
+    // Leads I-GYM: full (Core Admin) powers, even though the role row is the
+    // one-chapter coordinator template that switches admin features off.
+    assert.equal(rbacLib.isLeadCoordinator(globalCoord), true);
+    assert.equal(rbacLib.isLeadCoordinator(inCoord), false);
+    assert.equal(rbacLib.isCoreAdmin(globalCoord), true);
+    const leadTemplate = { configs: false, deploys: false, roles: false, applications: false, email: false, cms: true, events: true };
+    const caps = rbacLib.resolveUserCapabilities({ ...globalCoord, roleCapabilities: leadTemplate });
+    for (const k of ["roles", "configs", "deploys", "email", "applications", "cms", "events"]) assert.equal(caps[k], true, k);
+    // A one-chapter coordinator keeps the template limits.
+    const inCaps = rbacLib.resolveUserCapabilities({ ...inCoord, roleCapabilities: leadTemplate });
+    assert.equal(inCaps.roles, false);
+    assert.equal(inCaps.configs, false);
+    assert.equal(rbacLib.isCoreAdmin(inCoord), false);
+  });
+  it("keeps demo mode off unless explicitly enabled, and never on the live hostname", async () => {
+    const demo = await loadTsModule("src/lib/demo.ts");
+    const local = new URL("http://127.0.0.1:8799/demo");
+    const live = new URL("https://geohive.i-gymyouth.org/demo");
+    const demoHost = new URL("https://geohive-demo.geohive.workers.dev/demo");
+    assert.equal(demo.isDemoMode({}, local), false);
+    assert.equal(demo.isDemoMode({ GEOHIVE_DEMO: "0" }, demoHost), false);
+    assert.equal(demo.isDemoMode({ GEOHIVE_DEMO: "1" }, live), false);
+    assert.equal(demo.isDemoMode({ GEOHIVE_DEMO: "1" }, local), true);
+    assert.equal(demo.isDemoMode({ GEOHIVE_DEMO: "1" }, demoHost), true);
+
+    // One coordinator, for every chapter.
+    const coords = demo.DEMO_ACCOUNTS.filter((a) => a.role === "chapter_coordinator");
+    assert.equal(coords.length, 1);
+    assert.equal(coords[0].chapter, null);
+    assert.equal(demo.findDemoAccount("nope"), null);
+
+    const stmts = demo.demoSeedStatements(new Date("2026-12-20T00:00:00Z"));
+    assert.ok(stmts.length >= 10);
+    // The pending page edit is stored as valid JSON.
+    const editJson = stmts.join("\n").match(/'(\{"slug":"in-apurva-patil"[^']*\})'/);
+    assert.ok(editJson, "pending edit JSON present");
+    assert.equal(JSON.parse(editJson[1]).slug, "in-apurva-patil");
+  });
+
+  it("keeps the outreach story format identical in editor, preview and publishing", async () => {
+    const st = await loadTsModule("src/lib/outreach-story.ts");
+    const md = st.joinStory("  The summary.  ", ["First para.", "", "Second\n\n\npara."]);
+    assert.equal(md, "The summary.\n\nFirst para.\n\nSecond\npara.");
+    assert.deepEqual(st.splitStory(md), { summary: "The summary.", paragraphs: ["First para.", "Second\npara."] });
+    assert.deepEqual(st.splitStory(""), { summary: "", paragraphs: [] });
+    const imgs = Array.from({ length: 7 }, (_, i) => ({ url: `/u/${i}.webp`, alt: "", caption: "" }));
+    assert.deepEqual(st.storyImageLayouts(imgs).map((i) => i.layout), ["lead", "wide", "wide", "wide", "wide", "more", "more"]);
   });
 });

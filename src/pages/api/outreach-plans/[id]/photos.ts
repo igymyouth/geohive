@@ -1,4 +1,5 @@
 import type { APIRoute } from "astro";
+import { isDemoMode } from "../../../../lib/demo";
 import { getRuntimeEnv } from "../../../../lib/cf-env";
 import { requireFeatureAccess } from "../../../../lib/features-server";
 import { writeAuditLog } from "../../../../lib/audit";
@@ -40,6 +41,7 @@ export const POST: APIRoute = async ({ params, request, url }) => {
     filename: `outreach-${plan.id}-${images.length + 1}`,
     contentType: img.contentType,
     bytes: img.bytes,
+    demo: isDemoMode(env, url),
   });
   if (!stored.ok) return Response.json({ error: stored.error }, { status: stored.status });
 

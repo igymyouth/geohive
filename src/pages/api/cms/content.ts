@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../lib/cf-env";
 import { requireFeatureAccess } from "../../../lib/features-server";
-import { canManageEvent, isCoreAdmin } from "../../../lib/rbac";
+import { canManageEvent, hasAllChapterScope, isCoreAdmin } from "../../../lib/rbac";
 import { normalizeChapterCode, normalizeSlug } from "../../../lib/validation";
 import { sanitizePublicUrl } from "../../../lib/members";
 import {
@@ -72,7 +72,7 @@ export const GET: APIRoute = async ({ request }) => {
   const gate = await requireFeatureAccess(env, request, "cms");
   if (!gate.ok) return gate.response;
 
-  const admin = isCoreAdmin(gate.user);
+  const admin = hasAllChapterScope(gate.user);
   const [outreachRes, pastRes] = await Promise.all([
     admin
       ? env.DB.prepare(

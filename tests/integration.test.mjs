@@ -88,7 +88,10 @@ describe("GeoHive Built Worker + D1 Integration", () => {
        VALUES ('in', 'India', 'IN', 1), ('ca', 'Canada', 'CA', 1);
        INSERT INTO users (id, email, display_name, role, chapter_code, status)
        VALUES ('usr_leader', 'leader@i-gymyouth.org', 'Asha Leader', 'member', 'in', 'active'),
-              ('usr_coord_rev', 'coord-rev@i-gymyouth.org', 'India Reviewer', 'chapter_coordinator', 'in', 'active');
+              ('usr_coord_rev', 'coord-rev@i-gymyouth.org', 'India Reviewer', 'chapter_coordinator', 'in', 'active'),
+              ('usr_coord_all', 'coord-all@i-gymyouth.org', 'I-GYM Coordinator', 'chapter_coordinator', NULL, 'active');
+       INSERT INTO chapter_members (id, chapter_code, full_name, role_title, slug, published)
+       VALUES ('cm_ca_scope', 'ca', 'Canada Scope Test', 'Youth Leader', 'ca-canada-scope-test', 1);
        INSERT INTO chapter_members (id, chapter_code, full_name, role_title, user_id, slug, published)
        VALUES ('cm_leader', 'in', 'Asha Leader', 'Youth Leader', 'usr_leader', 'in-asha-leader', 1);
        INSERT INTO outreach_plans (id, chapter_code, leader_member_id, created_by, title, starts_on, place, audience, goals, status, images_json)
@@ -1518,7 +1521,7 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     }
 
     const memberDash = await (await worker.fetch("http://geohive.local/dashboard", { headers: { cookie: memberCookie } })).text();
-    assert.ok(memberDash.includes("Expenses &amp; Budgets"));
+    assert.ok(memberDash.includes("Expenses &amp; budgets"));
 
     // Read-only: submitting and approving both stay forbidden for a global viewer.
     const memberSubmit = await worker.fetch("http://geohive.local/api/finance/entries", {
@@ -1598,7 +1601,7 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     assert.ok(Array.isArray(mediaAdminListJson.assets));
 
     const mediaAdminDash = await (await worker.fetch("http://geohive.local/dashboard", { headers: { cookie: memberCookie } })).text();
-    assert.ok(mediaAdminDash.includes("Media &amp; B2"));
+    assert.ok(mediaAdminDash.includes("Photos &amp; files"));
 
     // Capability passed (503 = B2 unconfigured in harness, not a 403 capability/role denial).
     const mediaAdminUploadUrl = await worker.fetch("http://geohive.local/api/media/upload-url", {
@@ -1646,9 +1649,23 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     assert.ok(termsHtml.includes("Terms of Use"));
     assert.ok(termsHtml.includes("href=\"/privacy\""));
 
+    // Demo mode is off on normal deployments: no demo pages, no demo sign-in.
+    assert.equal((await worker.fetch("http://geohive.local/demo")).status, 404);
+    assert.equal((await worker.fetch("http://geohive.local/api/demo/signin?as=admin", { redirect: "manual" })).status, 404);
+    assert.equal((await worker.fetch("http://geohive.local/api/demo/reset", { method: "POST" })).status, 404);
+    assert.equal((await worker.fetch("http://geohive.local/api/demo/media/sample/at")).status, 404);
+
+    const helpRes = await worker.fetch("http://geohive.local/help");
+    assert.equal(helpRes.status, 200);
+    const helpHtml = await helpRes.text();
+    for (const section of ["id=\"sign-in\"", "id=\"leaders\"", "id=\"coordinators\"", "id=\"admins\"", "Request access", "Link account"]) {
+      assert.ok(helpHtml.includes(section), `/help missing ${section}`);
+    }
+
     const loginRes = await worker.fetch("http://geohive.local/login");
     assert.equal(loginRes.status, 200);
     const loginHtml = await loginRes.text();
+    assert.ok(loginHtml.includes("href=\"/help#sign-in\""));
     assert.ok(loginHtml.includes("href=\"/privacy\""));
     assert.ok(loginHtml.includes("href=\"/terms\""));
 
@@ -1674,7 +1691,7 @@ describe("GeoHive Built Worker + D1 Integration", () => {
       "Expected CSP img-src to allow jsdelivr flag SVGs",
     );
     const homeHtml = await homeRes.text();
-    assert.ok(homeHtml.includes('deploys for <a href="https://i-gymyouth.org"'), "Expected space before i-gymyouth.org link");
+    assert.ok(homeHtml.includes('outreach for <a href="https://i-gymyouth.org"'), "Expected space before i-gymyouth.org link");
     assert.doesNotMatch(homeHtml, /\w<a\b/);
 
     const createCa = await worker.fetch("http://geohive.local/api/chapters", {
@@ -3024,8 +3041,35 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     assert.ok(story);
     assert.equal(story.leader_slug, "in-asha-leader");
     assert.equal(story.byline_name, "Youth Leader Asha Leader");
+    // Summary (first paragraph) becomes the lede and is not repeated in the body.
+    assert.equal(story.lede, "Thirty students walked the Lonar crater rim with us and found shocked basalt.");
+    assert.equal(story.body_md, "We ended with a quiz on impact craters.");
+    assert.equal(story.images[0].layout, "lead");
     pub = await (await worker.fetch(url("/api/public/members?slug=in-asha-leader"))).json();
     assert.ok(pub.member.outreach.stories.some((s) => s.slug === publishJson.storySlug));
+  });
+
+  it("treats a coordinator with no chapter as the I-GYM coordinator: every chapter and full powers", async () => {
+    const allCookie = createSignedSessionCookie("usr_coord_all", "coord-all@i-gymyouth.org");
+    const inCookie = createSignedSessionCookie("usr_coord_rev", "coord-rev@i-gymyouth.org");
+    const get = (p, cookie) => worker.fetch(`http://geohive.local${p}`, { headers: { cookie } });
+
+    // Sees members of every chapter; a one-chapter coordinator still sees only theirs.
+    const all = await (await get("/api/chapters?include=members", allCookie)).json();
+    assert.ok(all.members.some((m) => m.chapter_code === "in"));
+    assert.ok(all.members.some((m) => m.id === "cm_ca_scope"));
+    const inOnly = await (await get("/api/chapters?include=members", inCookie)).json();
+    assert.equal(inOnly.members.some((m) => m.id === "cm_ca_scope"), false);
+
+    // Can review across chapters.
+    assert.equal((await get("/api/access-requests", allCookie)).status, 200);
+    assert.equal((await get("/api/members/reviews", allCookie)).status, 200);
+    assert.equal((await get("/api/outreach-plans?scope=review", allCookie)).status, 200);
+
+    // Leads I-GYM: admin areas are open to them; a one-chapter coordinator's stay closed.
+    assert.equal((await get("/api/users", allCookie)).status, 200);
+    assert.equal((await get("/api/email/outbox", allCookie)).status, 200);
+    assert.equal((await get("/api/email/outbox", inCookie)).status, 403);
   });
 
   it("lets people who are not on the roster request access, reviewed by their chapter coordinator", async () => {

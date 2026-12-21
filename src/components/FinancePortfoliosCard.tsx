@@ -9,7 +9,7 @@ interface Props {
 export default function FinancePortfoliosCard({ portfolios, rollups, portfolioMap }: Props) {
   return (
       <div className="card">
-        <h3 style={{ marginTop: 0 }}>Scoped Finance Portfolios ({portfolios.length})</h3>
+        <h3 style={{ marginTop: 0 }}>Budget portfolios ({portfolios.length})</h3>
         {portfolios.length === 0 ? (
           <p style={{ margin: 0 }}>No expense portfolios created yet. Create a portfolio below to start tracking budgets and bills.</p>
         ) : (

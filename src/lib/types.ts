@@ -593,6 +593,8 @@ export interface GeoHiveEnv {
   PUBLIC_TURNSTILE_SITE_KEY?: string;
   TURNSTILE_SECRET_KEY?: string;
   TICKET_SIGNING_SECRET?: string;
+  /** "1" only on the separate demo Worker / local demo: enables /demo sign-in (never production). */
+  GEOHIVE_DEMO?: string;
   EMAIL_PROVIDER?: string;
   EMAIL_FROM_NAME?: string;
   EMAIL_FROM_ADDRESS?: string;
