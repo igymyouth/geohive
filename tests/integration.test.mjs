@@ -2961,6 +2961,17 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     );
     assert.equal(pavanMember.status, 201);
     const pavanId = (await pavanMember.json()).member.id;
+    const gauriMember = await worker.fetch(
+      url("/api/chapters/in/members"),
+      json(coordCookie, "POST", {
+        fullName: "Gauri Google",
+        roleTitle: "Youth Leader",
+        contact: "Gauri.Google@GoogleMail.com",
+        published: true,
+      }),
+    );
+    assert.equal(gauriMember.status, 201);
+    const gauriId = (await gauriMember.json()).member.id;
 
     const onboardAnon = await worker.fetch(url("/api/onboarding?chapter=in"));
     assert.equal(onboardAnon.status, 401);
@@ -2978,6 +2989,10 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     assert.ok(pavanRow, "Pavan listed as not onboarded");
     assert.equal(pavanRow.contactEmail, "pavan.pw@example.org");
     assert.equal(pavanRow.suggestedMethod, "password");
+    const gauriRow = onboardJson.people.find((p) => p.id === gauriId);
+    assert.ok(gauriRow, "Gauri listed as not onboarded");
+    assert.equal(gauriRow.contactEmail, "gauri.google@googlemail.com");
+    assert.equal(gauriRow.suggestedMethod, "google", "googlemail sheet contact suggests Google sign-in");
 
     const onboardTooMany = await worker.fetch(
       url("/api/onboarding/send"),
@@ -3040,6 +3055,7 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     const onboardSendJson = await onboardSend.json();
     const byMember = Object.fromEntries(onboardSendJson.results.map((r) => [r.memberId, r]));
     assert.equal(byMember[gitaId].method, "google", "gmail address auto-selects Google sign-in");
+    assert.equal(byMember[pavanId].method, "password", "non-google address never auto-selects Google sign-in");
     assert.equal(byMember[gitaId].createdUser, true);
     assert.equal(byMember[gitaId].emailSent, false, "no provider keys in tests: delivery attempted and recorded");
     assert.equal(byMember[pavanId].firebaseResult, "create-failed", "password path fails gracefully offline");

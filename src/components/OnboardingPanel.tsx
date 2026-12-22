@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ONBOARDING_PLACEHOLDERS,
+  suggestOnboardingMethod,
   type OnboardingMethod,
   type OnboardingTemplateSource,
   type OnboardingTemplateVariant,
@@ -476,9 +477,15 @@ export default function OnboardingPanel({ user, chapters, onBanner, onReloadMemb
                           value={emailDrafts[p.id] ?? ""}
                           disabled={sending}
                           placeholder="name@example.org"
-                          onChange={(e) =>
-                            setEmailDrafts((prev) => ({ ...prev, [p.id]: e.target.value }))
-                          }
+                          onChange={(e) => {
+                            setEmailDrafts((prev) => ({ ...prev, [p.id]: e.target.value }));
+                            // Re-suggest from the edited address (@gmail.com/@googlemail.com
+                            // -> Google sign-in); a manual flip after editing still wins.
+                            setMethodDrafts((prev) => ({
+                              ...prev,
+                              [p.id]: suggestOnboardingMethod(e.target.value),
+                            }));
+                          }}
                           className="mono"
                           style={{ minWidth: "170px", padding: "0.28rem 0.45rem", fontSize: "0.8rem" }}
                         />

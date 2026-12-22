@@ -484,10 +484,29 @@ describe("GeoHive Core Libraries", () => {
   it("suggests Google onboarding for Gmail addresses and extracts sheet emails", () => {
     assert.equal(onboardingLib.suggestOnboardingMethod("Asha@Gmail.com"), "google");
     assert.equal(onboardingLib.suggestOnboardingMethod("asha@googlemail.com"), "google");
+    assert.equal(onboardingLib.suggestOnboardingMethod("  Asha@GoogleMail.COM "), "google");
     assert.equal(onboardingLib.suggestOnboardingMethod("asha@iiserpune.ac.in"), "password");
+    // Look-alike / subdomain / suffix tricks are not Google consumer domains.
+    assert.equal(onboardingLib.suggestOnboardingMethod("asha@sub.gmail.com"), "password");
+    assert.equal(onboardingLib.suggestOnboardingMethod("asha@notgmail.com"), "password");
+    assert.equal(onboardingLib.suggestOnboardingMethod("asha@gmail.com.evil.example"), "password");
+    assert.equal(onboardingLib.suggestOnboardingMethod(""), "password");
     assert.equal(onboardingLib.extractEmailFromContact("Asha <asha.k@example.org> (lead)"), "asha.k@example.org");
     assert.equal(onboardingLib.extractEmailFromContact("+91 98200 00000"), "");
     assert.equal(onboardingLib.extractEmailFromContact(""), "");
+  });
+
+  it("onboarding form re-suggests the method when the inline email is edited", () => {
+    // No DOM/component harness exists, so pin the form wiring directly: the
+    // inline email edit must refresh the method draft from the new domain,
+    // otherwise a typed-in Gmail address keeps the blank-contact default
+    // ("password") loaded at page load and the send API honors it.
+    const panel = fs.readFileSync(path.join(ROOT, "src/components/OnboardingPanel.tsx"), "utf8");
+    assert.match(panel, /import \{[^}]*suggestOnboardingMethod[^}]*\} from "\.\.\/lib\/onboarding";/s);
+    assert.match(
+      panel,
+      /setMethodDrafts\(\(prev\)\s*=>\s*\(\{[\s\S]*?\[p\.id\]:\s*suggestOnboardingMethod\(e\.target\.value\)/,
+    );
   });
 
   it("validates onboarding templates and resolves chapter over global over defaults", () => {
