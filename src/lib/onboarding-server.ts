@@ -8,7 +8,7 @@ import {
   resolveOnboardingTemplates,
   type StoredOnboardingTemplates,
 } from "./onboarding";
-import { canManageEvent } from "./rbac";
+import { canManageEvent, hasAllChapterScope } from "./rbac";
 import type { CmsConfigRecord, GeoHiveEnv, SessionUser } from "./types";
 import { normalizeChapterCode } from "./validation";
 
@@ -45,6 +45,34 @@ export async function requireOnboardingChapter(
     .first<{ name: string }>()
     .catch(() => null);
   return { ok: true, user: gate.user, code, chapterName: chapter?.name?.trim() || code.toUpperCase() };
+}
+
+export type GlobalGateResult =
+  | { ok: true; user: SessionUser }
+  | { ok: false; response: Response };
+
+/**
+ * Gate for the Global (all-chapters) onboarding scope: same cms capability
+ * as the chapter gate, plus all-chapter scope (Core Admins and the
+ * I-GYM-wide coordinator). Each send still resolves the person's own
+ * chapter server-side, so this never widens anyone past their scope.
+ */
+export async function requireOnboardingGlobalScope(
+  env: GeoHiveEnv,
+  request: Request,
+): Promise<GlobalGateResult> {
+  const gate = await requireFeatureAccess(env, request, "cms");
+  if (!gate.ok) return { ok: false, response: gate.response };
+  if (!hasAllChapterScope(gate.user)) {
+    return {
+      ok: false,
+      response: Response.json(
+        { error: "Forbidden: the global onboarding view needs all-chapter scope." },
+        { status: 403 },
+      ),
+    };
+  }
+  return { ok: true, user: gate.user };
 }
 
 interface StoredConfigRow {
@@ -99,6 +127,19 @@ export async function loadEffectiveOnboardingTemplates(
     chapterVersion: chapterRow.version,
     hasChapterOverride: Boolean(chapterRow.stored.google || chapterRow.stored.password),
   };
+}
+
+/** Global stored templates resolved over built-in defaults (no chapter). */
+export async function loadGlobalOnboardingTemplates(
+  db: D1Database,
+): Promise<{
+  templates: ReturnType<typeof resolveOnboardingTemplates>["templates"];
+  sources: ReturnType<typeof resolveOnboardingTemplates>["sources"];
+  globalVersion: number;
+}> {
+  const globalRow = await loadStoredConfig(db, ONBOARDING_GLOBAL_CONFIG_KEY);
+  const resolved = resolveOnboardingTemplates(globalRow.stored, {});
+  return { templates: resolved.templates, sources: resolved.sources, globalVersion: globalRow.version };
 }
 
 /** Partial write input: a variant object sets it, explicit null removes it. */

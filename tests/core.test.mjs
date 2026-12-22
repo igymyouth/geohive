@@ -509,6 +509,25 @@ describe("GeoHive Core Libraries", () => {
     );
   });
 
+  it("onboarding chapter dropdown offers a global (all-chapters) scope", () => {
+    assert.equal(onboardingLib.ONBOARDING_GLOBAL_SCOPE, "global");
+    assert.equal(onboardingLib.isOnboardingGlobalScope("global"), true);
+    assert.equal(onboardingLib.isOnboardingGlobalScope(" GLOBAL "), true);
+    assert.equal(onboardingLib.isOnboardingGlobalScope("in"), false);
+    assert.equal(onboardingLib.isOnboardingGlobalScope(""), false);
+    assert.equal(onboardingLib.isOnboardingGlobalScope(null), false);
+    assert.equal(onboardingLib.isOnboardingGlobalScope(undefined), false);
+    // No DOM harness: pin the dropdown wiring (all-scope users only).
+    const panel = fs.readFileSync(path.join(ROOT, "src/components/OnboardingPanel.tsx"), "utf8");
+    assert.match(panel, /import \{[^}]*ONBOARDING_GLOBAL_SCOPE[^}]*\} from "\.\.\/lib\/onboarding";/s);
+    assert.match(
+      panel,
+      /\{allChapters && \(\s*<option value=\{ONBOARDING_GLOBAL_SCOPE\}>Global — all chapters<\/option>/,
+    );
+    assert.match(panel, /const isGlobal = chapterCode === ONBOARDING_GLOBAL_SCOPE;/);
+    assert.match(panel, /\{chapterDraft && !isGlobal && \(/);
+  });
+
   it("validates onboarding templates and resolves chapter over global over defaults", () => {
     const parsed = onboardingLib.parseOnboardingTemplates({
       google: { subject: "Welcome {{name}}", body: "Sign in here soon please." },

@@ -1,9 +1,15 @@
 import type { APIRoute } from "astro";
 import { getRuntimeEnv } from "../../../lib/cf-env";
-import { onboardingConfigKey } from "../../../lib/onboarding";
+import {
+  ONBOARDING_GLOBAL_SCOPE,
+  isOnboardingGlobalScope,
+  onboardingConfigKey,
+} from "../../../lib/onboarding";
 import {
   loadEffectiveOnboardingTemplates,
+  loadGlobalOnboardingTemplates,
   requireOnboardingChapter,
+  requireOnboardingGlobalScope,
   saveOnboardingTemplatePatch,
 } from "../../../lib/onboarding-server";
 
@@ -12,6 +18,27 @@ export const prerender = false;
 /** Effective onboarding templates for a chapter (chapter -> global -> default). */
 export const GET: APIRoute = async ({ request, url }) => {
   const env = await getRuntimeEnv();
+  // Global scope: the panel's Global dropdown option loads just the global
+  // templates (there is no chapter override to resolve).
+  if (isOnboardingGlobalScope(url.searchParams.get("chapter"))) {
+    const globalGate = await requireOnboardingGlobalScope(env, request);
+    if (!globalGate.ok) return globalGate.response;
+    const global = await loadGlobalOnboardingTemplates(env.DB);
+    return Response.json(
+      {
+        chapterCode: ONBOARDING_GLOBAL_SCOPE,
+        chapterName: "All chapters (global)",
+        templates: global.templates,
+        sources: global.sources,
+        globalTemplates: global.templates,
+        chapterOverride: {},
+        globalVersion: global.globalVersion,
+        chapterVersion: 0,
+        hasChapterOverride: false,
+      },
+      { headers: { "cache-control": "no-store" } },
+    );
+  }
   const gate = await requireOnboardingChapter(env, request, url.searchParams.get("chapter"));
   if (!gate.ok) return gate.response;
   const effective = await loadEffectiveOnboardingTemplates(env.DB, gate.code);
@@ -38,6 +65,14 @@ export const GET: APIRoute = async ({ request, url }) => {
  */
 export const PUT: APIRoute = async ({ request, url }) => {
   const env = await getRuntimeEnv();
+  if (isOnboardingGlobalScope(url.searchParams.get("chapter"))) {
+    const globalGate = await requireOnboardingGlobalScope(env, request);
+    if (!globalGate.ok) return globalGate.response;
+    return Response.json(
+      { error: "The global template is saved via PUT /api/onboarding/global, not per chapter." },
+      { status: 400 },
+    );
+  }
   const gate = await requireOnboardingChapter(env, request, url.searchParams.get("chapter"));
   if (!gate.ok) return gate.response;
   const body = (await request.json().catch(() => ({}))) as {

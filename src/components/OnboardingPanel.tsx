@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  ONBOARDING_GLOBAL_SCOPE,
   ONBOARDING_PLACEHOLDERS,
   suggestOnboardingMethod,
   type OnboardingMethod,
@@ -20,6 +21,8 @@ interface Props {
 
 interface OnboardingPerson {
   id: string;
+  chapterCode: string;
+  chapterName: string;
   fullName: string;
   roleTitle: string;
   institution: string;
@@ -35,6 +38,7 @@ interface OnboardingPerson {
 interface PeopleResponse {
   chapterCode: string;
   chapterName: string;
+  scope?: string;
   people: OnboardingPerson[];
   summary: { total: number; ready: number; needsEmail: number; sentBefore: number };
 }
@@ -94,6 +98,9 @@ export default function OnboardingPanel({ user, chapters, onBanner, onReloadMemb
   const [chapterCode, setChapterCode] = useState(
     user.chapterCode || chapterOptions[0]?.code || chapters[0]?.code || "",
   );
+  // Global scope: everyone from every chapter in one list (all-chapter
+  // scope only; the server re-checks and resolves each person's chapter).
+  const isGlobal = chapterCode === ONBOARDING_GLOBAL_SCOPE;
 
   const [people, setPeople] = useState<OnboardingPerson[]>([]);
   const [summary, setSummary] = useState<PeopleResponse["summary"] | null>(null);
@@ -226,7 +233,7 @@ export default function OnboardingPanel({ user, chapters, onBanner, onReloadMemb
 
   const saveChapterTemplate = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!chapterDraft || !chapterCode) return;
+    if (!chapterDraft || !chapterCode || isGlobal) return;
     setSavingChapterTpl(true);
     try {
       const res = await fetch(`/api/onboarding/template?chapter=${encodeURIComponent(chapterCode)}`, {
@@ -251,7 +258,7 @@ export default function OnboardingPanel({ user, chapters, onBanner, onReloadMemb
   };
 
   const removeChapterOverride = async () => {
-    if (!chapterCode) return;
+    if (!chapterCode || isGlobal) return;
     const confirmed = window.confirm(
       `Remove the ${chapterCode.toUpperCase()} chapter template? Sends will fall back to the global template.`,
     );
@@ -387,12 +394,15 @@ export default function OnboardingPanel({ user, chapters, onBanner, onReloadMemb
               disabled={!allChapters}
               onChange={(e) => setChapterCode(e.target.value)}
             >
+              {allChapters && (
+                <option value={ONBOARDING_GLOBAL_SCOPE}>Global — all chapters</option>
+              )}
               {chapterOptions.map((c) => (
                 <option key={c.code} value={c.code}>
                   {c.name} ({c.code.toUpperCase()})
                 </option>
               ))}
-              {chapterOptions.length === 0 && chapterCode && (
+              {chapterOptions.length === 0 && chapterCode && !isGlobal && (
                 <option value={chapterCode}>{chapterCode.toUpperCase()}</option>
               )}
             </select>
@@ -471,6 +481,11 @@ export default function OnboardingPanel({ user, chapters, onBanner, onReloadMemb
                           {p.institution ? ` · ${p.institution}` : ""}
                           {p.isLead ? " · Lead" : ""}
                         </div>
+                        {isGlobal && (
+                          <div style={{ fontSize: "0.76rem" }}>
+                            <span className="tag mono">{(p.chapterName || p.chapterCode || "").toUpperCase()}</span>
+                          </div>
+                        )}
                       </td>
                       <td>
                         <input
@@ -559,7 +574,7 @@ export default function OnboardingPanel({ user, chapters, onBanner, onReloadMemb
         </form>
       )}
 
-      {chapterDraft && (
+      {chapterDraft && !isGlobal && (
         <form onSubmit={saveChapterTemplate} className="card">
           <p className="eyebrow">Chapter</p>
           <h3 style={{ margin: "0.2rem 0 0.4rem" }}>

@@ -4,14 +4,22 @@ import { getRuntimeEnv } from "../../../lib/cf-env";
 import { sendEmail } from "../../../lib/email";
 import { createAuthUserByEmail, sendAuthOobCode } from "../../../lib/firebase-auth-rest";
 import {
+  ONBOARDING_GLOBAL_SCOPE,
   ONBOARDING_METHODS,
   extractEmailFromContact,
   firstNameOf,
+  isOnboardingGlobalScope,
   renderOnboardingEmail,
   suggestOnboardingMethod,
   type OnboardingMethod,
 } from "../../../lib/onboarding";
-import { loadEffectiveOnboardingTemplates, requireOnboardingChapter } from "../../../lib/onboarding-server";
+import {
+  loadEffectiveOnboardingTemplates,
+  requireOnboardingChapter,
+  requireOnboardingGlobalScope,
+  type EffectiveOnboardingTemplates,
+} from "../../../lib/onboarding-server";
+import { canManageEvent } from "../../../lib/rbac";
 import { syncUserDisplayNameFromMember } from "../../../lib/members";
 import type { ChapterMemberRecord, DbUser, GeoHiveEnv, SessionUser } from "../../../lib/types";
 import { isValidEmail } from "../../../lib/validation";
@@ -29,6 +37,7 @@ interface SendItemInput {
 interface SendItemResult {
   memberId: string;
   ok: boolean;
+  chapterCode?: string;
   skipped?: string;
   email?: string;
   method?: OnboardingMethod;
@@ -84,12 +93,16 @@ async function recordSend(
 }
 
 /**
- * Onboard one chapter's people (up to 50 per call; the panel chunks).
- * Google addresses are allowlisted in D1 only; email/password addresses get
- * a Firebase Auth user created server-side plus Firebase password-reset and
- * verification emails, then our chapter template email. Sends are immediate
- * transactional mail (like roster invites) and ledger-recorded; failures
- * are per-item so one bad address never blocks the batch.
+ * Onboard people (up to 50 per call; the panel chunks). With a chapter
+ * code, only that chapter's people are onboarded; with `global`, items may
+ * span chapters and each person is sent under their own chapter (member
+ * record chapter, that chapter's resolved template, ledger/audit chapter)
+ * after a per-chapter manage check. Google addresses are allowlisted in
+ * D1 only; email/password addresses get a Firebase Auth user created
+ * server-side plus Firebase password-reset and verification emails, then
+ * our chapter template email. Sends are immediate transactional mail
+ * (like roster invites) and ledger-recorded; failures are per-item so one
+ * bad address never blocks the batch.
  */
 export const POST: APIRoute = async ({ request, url }) => {
   const env = await getRuntimeEnv();
@@ -97,10 +110,21 @@ export const POST: APIRoute = async ({ request, url }) => {
     chapterCode?: string;
     items?: SendItemInput[];
   };
-  const gate = await requireOnboardingChapter(env, request, body.chapterCode ?? url.searchParams.get("chapter"));
-  if (!gate.ok) return gate.response;
-  const actor = gate.user;
-  const code = gate.code;
+  const requestedScope = body.chapterCode ?? url.searchParams.get("chapter");
+  const isGlobal = isOnboardingGlobalScope(requestedScope);
+  let actor: SessionUser;
+  let code: string;
+  if (isGlobal) {
+    const globalGate = await requireOnboardingGlobalScope(env, request);
+    if (!globalGate.ok) return globalGate.response;
+    actor = globalGate.user;
+    code = ONBOARDING_GLOBAL_SCOPE;
+  } else {
+    const gate = await requireOnboardingChapter(env, request, requestedScope);
+    if (!gate.ok) return gate.response;
+    actor = gate.user;
+    code = gate.code;
+  }
 
   const rawItems = Array.isArray(body.items) ? body.items : [];
   if (rawItems.length === 0) {
@@ -121,23 +145,56 @@ export const POST: APIRoute = async ({ request, url }) => {
     items.push({ ...item, memberId });
   }
 
-  const effective = await loadEffectiveOnboardingTemplates(env.DB, code);
+  // Effective templates + display name per chapter, loaded once per send
+  // batch (a global batch can span several chapters).
+  const contextByChapter = new Map<string, { effective: EffectiveOnboardingTemplates; chapterName: string }>();
+  const contextFor = async (chapterCode: string) => {
+    const cached = contextByChapter.get(chapterCode);
+    if (cached) return cached;
+    const [effective, chapter] = await Promise.all([
+      loadEffectiveOnboardingTemplates(env.DB, chapterCode),
+      env.DB.prepare("SELECT name FROM chapters WHERE code = ?1 LIMIT 1")
+        .bind(chapterCode)
+        .first<{ name: string }>()
+        .catch(() => null),
+    ]);
+    const ctx = { effective, chapterName: chapter?.name?.trim() || chapterCode.toUpperCase() };
+    contextByChapter.set(chapterCode, ctx);
+    return ctx;
+  };
+
   const results: SendItemResult[] = [];
 
   for (const item of items) {
     const memberId = String(item.memberId ?? "");
     try {
-      const member = await env.DB.prepare("SELECT * FROM chapter_members WHERE id = ?1 AND chapter_code = ?2")
-        .bind(memberId, code)
-        .first<ChapterMemberRecord>();
+      const member = isGlobal
+        ? await env.DB.prepare("SELECT * FROM chapter_members WHERE id = ?1").bind(memberId).first<ChapterMemberRecord>()
+        : await env.DB.prepare("SELECT * FROM chapter_members WHERE id = ?1 AND chapter_code = ?2")
+            .bind(memberId, code)
+            .first<ChapterMemberRecord>();
       if (!member) {
-        results.push({ memberId, ok: false, skipped: "not_found", error: "Member not found in this chapter." });
+        results.push({
+          memberId,
+          ok: false,
+          skipped: "not_found",
+          error: isGlobal ? "Member not found." : "Member not found in this chapter.",
+        });
         continue;
       }
       if (member.user_id) {
         results.push({ memberId, ok: false, skipped: "already_linked", error: "This member already has an account." });
         continue;
       }
+
+      // The person's own chapter drives their account, ledger row, and
+      // template. In global mode re-check manage rights for that chapter.
+      const memberCode = String(member.chapter_code || "").trim().toLowerCase();
+      if (!memberCode || !canManageEvent(actor, memberCode) || (!isGlobal && memberCode !== code)) {
+        results.push({ memberId, ok: false, skipped: "not_found", error: "Member not found in a chapter you can onboard." });
+        continue;
+      }
+      const ctx = await contextFor(memberCode);
 
       const email = (String(item.email ?? "").trim() || extractEmailFromContact(member.contact)).toLowerCase();
       if (!isValidEmail(email)) {
@@ -154,10 +211,10 @@ export const POST: APIRoute = async ({ request, url }) => {
         .first<DbUser>();
       if (target?.status === "suspended") {
         await recordSend(env, actor, {
-          memberId, chapterCode: code, userId: target.id, email, method, ok: false,
+          memberId, chapterCode: memberCode, userId: target.id, email, method, ok: false,
           provider: null, firebaseResult: "", error: "Account is suspended.",
         });
-        results.push({ memberId, ok: false, email, method, error: "That email belongs to a suspended account." });
+        results.push({ memberId, ok: false, chapterCode: memberCode, email, method, error: "That email belongs to a suspended account." });
         continue;
       }
       if (target) {
@@ -166,10 +223,10 @@ export const POST: APIRoute = async ({ request, url }) => {
           .first<{ id: string; full_name: string }>();
         if (other) {
           await recordSend(env, actor, {
-            memberId, chapterCode: code, userId: target.id, email, method, ok: false,
+            memberId, chapterCode: memberCode, userId: target.id, email, method, ok: false,
             provider: null, firebaseResult: "", error: `Account already linked to ${other.full_name}.`,
           });
-          results.push({ memberId, ok: false, email, method, error: `That account is already linked to ${other.full_name}.` });
+          results.push({ memberId, ok: false, chapterCode: memberCode, email, method, error: `That account is already linked to ${other.full_name}.` });
           continue;
         }
       }
@@ -187,15 +244,15 @@ export const POST: APIRoute = async ({ request, url }) => {
               `INSERT INTO users (id, email, display_name, role, chapter_code, status, feature_overrides_json)
                VALUES (?1, ?2, ?3, 'member', ?4, 'invited', '{}')`,
             )
-              .bind(id, email, member.full_name, code)
+              .bind(id, email, member.full_name, memberCode)
               .run()
               .catch(() => null);
           }
           await recordSend(env, actor, {
-            memberId, chapterCode: code, userId: target?.id ?? null, email, method, ok: false,
+            memberId, chapterCode: memberCode, userId: target?.id ?? null, email, method, ok: false,
             provider: null, firebaseResult: "create-failed", error: created.error,
           });
-          results.push({ memberId, ok: false, email, method, firebaseResult: "create-failed", error: created.error });
+          results.push({ memberId, ok: false, chapterCode: memberCode, email, method, firebaseResult: "create-failed", error: created.error });
           continue;
         }
         firebaseResult = created.status;
@@ -203,11 +260,11 @@ export const POST: APIRoute = async ({ request, url }) => {
         const reset = await sendAuthOobCode(env, email, "PASSWORD_RESET");
         if (!reset.ok) {
           await recordSend(env, actor, {
-            memberId, chapterCode: code, userId: target?.id ?? null, email, method, ok: false,
+            memberId, chapterCode: memberCode, userId: target?.id ?? null, email, method, ok: false,
             provider: null, firebaseResult: `${firebaseResult};reset-failed`, error: reset.error ?? "Password-reset email failed.",
           });
           results.push({
-            memberId, ok: false, email, method, firebaseResult,
+            memberId, ok: false, chapterCode: memberCode, email, method, firebaseResult,
             error: reset.error ?? "Firebase could not send the password-reset email.",
           });
           continue;
@@ -224,13 +281,13 @@ export const POST: APIRoute = async ({ request, url }) => {
           `INSERT INTO users (id, email, display_name, role, chapter_code, status, feature_overrides_json, auth_providers)
            VALUES (?1, ?2, ?3, 'member', ?4, 'invited', '{}', ?5)`,
         )
-          .bind(id, email, member.full_name, code, providers)
+          .bind(id, email, member.full_name, memberCode, providers)
           .run();
         target = await env.DB.prepare("SELECT * FROM users WHERE id = ?1").bind(id).first<DbUser>();
         createdUser = true;
       }
       if (!target) {
-        results.push({ memberId, ok: false, email, method, error: "Failed to create the account." });
+        results.push({ memberId, ok: false, chapterCode: memberCode, email, method, error: "Failed to create the account." });
         continue;
       }
 
@@ -257,14 +314,14 @@ export const POST: APIRoute = async ({ request, url }) => {
       await syncUserDisplayNameFromMember(env.DB, member.id);
 
       const rendered = renderOnboardingEmail({
-        template: effective.templates[method],
+        template: ctx.effective.templates[method],
         origin: url.origin,
         vars: {
           name: member.full_name,
           firstName: firstNameOf(member.full_name),
           email,
-          chapterName: gate.chapterName,
-          chapterCode: code,
+          chapterName: ctx.chapterName,
+          chapterCode: memberCode,
           roleTitle: member.role_title || "Youth Leader",
           role: "Member",
           loginUrl: `${url.origin.replace(/\/+$/, "")}/login`,
@@ -297,7 +354,7 @@ export const POST: APIRoute = async ({ request, url }) => {
       const emailSent = Boolean(sendRes?.ok);
 
       await recordSend(env, actor, {
-        memberId, chapterCode: code, userId: target.id, email, method,
+        memberId, chapterCode: memberCode, userId: target.id, email, method,
         ok: emailSent, provider: sendRes?.provider ?? null, firebaseResult,
         error: emailSent ? (warning ?? null) : "Onboarding email delivery failed (see Email Oracle).",
       });
@@ -307,10 +364,10 @@ export const POST: APIRoute = async ({ request, url }) => {
         action: "chapter_member.onboarded",
         targetType: "chapter_member",
         targetId: member.id,
-        metadata: { chapterCode: code, method, email, userId: target.id, createdUser, emailSent, firebaseResult },
+        metadata: { chapterCode: memberCode, method, email, userId: target.id, createdUser, emailSent, firebaseResult },
       });
       results.push({
-        memberId, ok: emailSent, email, method, createdUser, firebaseResult,
+        memberId, ok: emailSent, chapterCode: memberCode, email, method, createdUser, firebaseResult,
         emailSent, provider: sendRes?.provider ?? null,
         ...(warning ? { warning } : {}),
         ...(!emailSent ? { error: "Account is ready, but the email could not be delivered (see Email Oracle)." } : {}),

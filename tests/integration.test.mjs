@@ -2994,6 +2994,23 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     assert.equal(gauriRow.contactEmail, "gauri.google@googlemail.com");
     assert.equal(gauriRow.suggestedMethod, "google", "googlemail sheet contact suggests Google sign-in");
 
+    // Global scope: all-chapter-scope users only, everyone in one list.
+    const onboardGlobalAnon = await worker.fetch(url("/api/onboarding?chapter=global"));
+    assert.equal(onboardGlobalAnon.status, 401);
+    const onboardGlobalCoord = await worker.fetch(url("/api/onboarding?chapter=global"), { headers: { cookie: coordCookie } });
+    assert.equal(onboardGlobalCoord.status, 403, "single-chapter coordinator cannot use the global onboarding scope");
+    const onboardGlobalList = await worker.fetch(url("/api/onboarding?chapter=global"), { headers: { cookie: onboardAdminCookie } });
+    assert.equal(onboardGlobalList.status, 200);
+    const onboardGlobalJson = await onboardGlobalList.json();
+    assert.equal(onboardGlobalJson.chapterCode, "global");
+    assert.equal(onboardGlobalJson.scope, "global");
+    const caScopeRow = onboardGlobalJson.people.find((p) => p.id === "cm_ca_scope");
+    assert.ok(caScopeRow, "global list includes other chapters' unlinked members");
+    assert.equal(caScopeRow.chapterCode, "ca");
+    assert.equal(caScopeRow.chapterName, "Canada");
+    assert.equal(onboardGlobalJson.people.find((p) => p.id === pavanId)?.chapterCode, "in");
+    assert.equal(onboardJson.people.some((p) => p.id === "cm_ca_scope"), false, "chapter list stays chapter-scoped");
+
     const onboardTooMany = await worker.fetch(
       url("/api/onboarding/send"),
       json(coordCookie, "POST", { chapterCode: "in", items: Array.from({ length: 51 }, () => ({ memberId: pavanId })) }),
@@ -3039,6 +3056,20 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     );
     assert.equal(globalAdminPut.status, 200);
 
+    const tplGlobalCoord = await worker.fetch(url("/api/onboarding/template?chapter=global"), { headers: { cookie: coordCookie } });
+    assert.equal(tplGlobalCoord.status, 403);
+    const tplGlobal = await worker.fetch(url("/api/onboarding/template?chapter=global"), { headers: { cookie: onboardAdminCookie } });
+    assert.equal(tplGlobal.status, 200);
+    const tplGlobalJson = await tplGlobal.json();
+    assert.equal(tplGlobalJson.chapterCode, "global");
+    assert.equal(tplGlobalJson.sources.google, "global");
+    assert.equal(tplGlobalJson.hasChapterOverride, false);
+    const tplGlobalPut = await worker.fetch(
+      url("/api/onboarding/template?chapter=global"),
+      json(onboardAdminCookie, "PUT", { google: { subject: "Global welcome", body: "Global google body that is long enough." } }),
+    );
+    assert.equal(tplGlobalPut.status, 400, "global scope cannot save a chapter template");
+
     const onboardSend = await worker.fetch(
       url("/api/onboarding/send"),
       json(coordCookie, "POST", {
@@ -3081,6 +3112,61 @@ describe("GeoHive Built Worker + D1 Integration", () => {
     const gitaMail = onboardOutbox.emails.find((e) => e.to_address === "gita.onboard@gmail.com");
     assert.ok(gitaMail, "onboarding email recorded in the outbox ledger");
     assert.ok(gitaMail.subject.includes("Gita Gmail"), "chapter template subject rendered with the person's name");
+
+    // Global-scope send: one batch spanning chapters; each person is sent
+    // under their own chapter (in keeps its chapter template, ca falls
+    // back to the global template).
+    const caraMember = await worker.fetch(
+      url("/api/chapters/ca/members"),
+      json(onboardAdminCookie, "POST", { fullName: "Cara Canada Global", roleTitle: "Youth Leader", published: true }),
+    );
+    assert.equal(caraMember.status, 201);
+    const caraId = (await caraMember.json()).member.id;
+    const iraMember = await worker.fetch(
+      url("/api/chapters/in/members"),
+      json(coordCookie, "POST", { fullName: "Ira India Global", roleTitle: "Youth Leader", published: true }),
+    );
+    assert.equal(iraMember.status, 201);
+    const iraId = (await iraMember.json()).member.id;
+    const globalCoordSend = await worker.fetch(
+      url("/api/onboarding/send"),
+      json(coordCookie, "POST", { chapterCode: "global", items: [{ memberId: caraId, email: "cara.global@gmail.com" }] }),
+    );
+    assert.equal(globalCoordSend.status, 403, "single-chapter coordinator cannot send in global scope");
+    const onboardGlobalSend = await worker.fetch(
+      url("/api/onboarding/send"),
+      json(onboardAdminCookie, "POST", {
+        chapterCode: "global",
+        items: [
+          { memberId: caraId, email: "cara.global@gmail.com" },
+          { memberId: iraId, email: "ira.global@gmail.com" },
+        ],
+      }),
+    );
+    assert.equal(onboardGlobalSend.status, 200);
+    const globalSendJson = await onboardGlobalSend.json();
+    const globalByMember = Object.fromEntries(globalSendJson.results.map((r) => [r.memberId, r]));
+    assert.equal(globalByMember[caraId].chapterCode, "ca");
+    assert.equal(globalByMember[caraId].createdUser, true);
+    assert.equal(globalByMember[caraId].method, "google");
+    assert.equal(globalByMember[iraId].chapterCode, "in");
+    assert.equal(globalByMember[iraId].createdUser, true);
+    assert.equal(globalByMember[iraId].method, "google");
+    const globalOutbox = await (
+      await worker.fetch(url("/api/email/outbox?category=invites&limit=100"), { headers: { cookie: onboardAdminCookie } })
+    ).json();
+    const caraMail = globalOutbox.emails.find((e) => e.to_address === "cara.global@gmail.com");
+    assert.ok(caraMail, "global-scope send recorded in the outbox ledger");
+    assert.ok(caraMail.subject.includes("Global welcome"), "ca has no chapter template, so the global template applies");
+    assert.equal(caraMail.subject.includes("Cara Canada Global"), false, "ca mail did not use a named chapter template");
+    const iraMail = globalOutbox.emails.find((e) => e.to_address === "ira.global@gmail.com");
+    assert.ok(iraMail, "in-chapter global-scope send recorded in the outbox ledger");
+    assert.ok(iraMail.subject.includes("Ira India Global"), "in keeps its chapter template in a global batch");
+    const onboardGlobalAfter = await (
+      await worker.fetch(url("/api/onboarding?chapter=global"), { headers: { cookie: onboardAdminCookie } })
+    ).json();
+    assert.equal(onboardGlobalAfter.people.some((p) => p.id === caraId), false, "Cara linked after global-scope onboarding");
+    assert.equal(onboardGlobalAfter.people.some((p) => p.id === iraId), false, "Ira linked after global-scope onboarding");
 
     // --- Outreach plan lifecycle.
     const created = await worker.fetch(

@@ -43,6 +43,18 @@ export const ONBOARDING_PLACEHOLDERS: readonly string[] = [
 
 export const ONBOARDING_GLOBAL_CONFIG_KEY = "geohive.onboarding_email";
 
+/**
+ * Scope value for the onboarding chapter dropdown's Global option: people
+ * from every chapter in one list (all-chapter-scope users only). It is not
+ * a chapter code (normalizeChapterCode rejects it), so routes must branch
+ * on it before chapter gating.
+ */
+export const ONBOARDING_GLOBAL_SCOPE = "global";
+
+export function isOnboardingGlobalScope(raw: string | null | undefined): boolean {
+  return typeof raw === "string" && raw.trim().toLowerCase() === ONBOARDING_GLOBAL_SCOPE;
+}
+
 export function onboardingConfigKey(chapterCode: string): string {
   return `geohive.onboarding_email.${chapterCode.toLowerCase()}`;
 }
